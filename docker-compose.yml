@@ -1,0 +1,16 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: elevva-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: elevva
+      POSTGRES_PASSWORD: elevva
+      POSTGRES_DB: elevva
+    ports:
+      - "5432:5432"
+    volumes:
+      - elevva_db_data:/var/lib/postgresql/data
+
+volumes:
+  elevva_db_data:

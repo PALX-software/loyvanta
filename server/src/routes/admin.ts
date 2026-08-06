@@ -1,0 +1,178 @@
+import bcrypt from "bcryptjs";
+import { Router } from "express";
+import { z } from "zod";
+import { prisma } from "../lib/prisma";
+import { requireRole } from "../middleware/auth";
+
+const router = Router();
+router.use(requireRole("admin"));
+
+const POINTS_PER_MXN = 10;
+
+router.get("/metrics", async (_req, res) => {
+  const [totalMembers, totalStores, activeStores, earnAgg, redeemAgg, storeGroups, earnTimestamps, pendingStores] =
+    await Promise.all([
+      prisma.user.count(),
+      prisma.store.count(),
+      prisma.store.count({ where: { active: true } }),
+      prisma.pointsTransaction.aggregate({ where: { type: "EARN" }, _sum: { amount: true }, _count: true }),
+      prisma.pointsTransaction.aggregate({ where: { type: "REDEEM" }, _sum: { amount: true }, _count: true }),
+      prisma.pointsTransaction.groupBy({
+        by: ["storeId"],
+        where: { type: "EARN", storeId: { not: null } },
+        _sum: { amount: true },
+        _count: true,
+      }),
+      prisma.pointsTransaction.findMany({ where: { type: "EARN" }, select: { createdAt: true } }),
+      prisma.store.findMany({ where: { active: false } }),
+    ]);
+
+  const totalVisits = earnAgg._count;
+  const pointsIssued = earnAgg._sum.amount ?? 0;
+  const pointsRedeemed = Math.abs(redeemAgg._sum.amount ?? 0);
+  const conversionRate = pointsIssued > 0 ? pointsRedeemed / pointsIssued : 0;
+  const occupancyRate = totalStores > 0 ? activeStores / totalStores : 0;
+  const pointsValueMxn = Math.round(pointsIssued / POINTS_PER_MXN);
+
+  const storeIds = storeGroups.map((g) => g.storeId).filter((id): id is string => !!id);
+  const stores = await prisma.store.findMany({ where: { id: { in: storeIds } } });
+  const storeById = new Map(stores.map((s) => [s.id, s]));
+
+  const ranked = storeGroups
+    .map((g) => ({
+      storeId: g.storeId as string,
+      name: g.storeId ? storeById.get(g.storeId)?.name ?? "Desconocido" : "Desconocido",
+      category: g.storeId ? storeById.get(g.storeId)?.category ?? "" : "",
+      location: g.storeId ? storeById.get(g.storeId)?.location ?? null : null,
+      visits: g._count,
+      pointsIssued: g._sum.amount ?? 0,
+    }))
+    .sort((a, b) => b.pointsIssued - a.pointsIssued);
+
+  const maxPoints = ranked[0]?.pointsIssued ?? 1;
+  const topStores = ranked.slice(0, 5).map((s) => ({
+    ...s,
+    engagement: Math.round((s.pointsIssued / maxPoints) * 1000) / 10,
+  }));
+
+  const lowestStore = ranked.length > 1 ? ranked[ranked.length - 1] : null;
+
+  const hourCounts = new Array(24).fill(0);
+  for (const t of earnTimestamps) {
+    hourCounts[t.createdAt.getHours()] += 1;
+  }
+  const hourlyTraffic = hourCounts.map((visits, hour) => ({ hour, visits }));
+
+  res.json({
+    totalMembers,
+    totalStores,
+    activeStores,
+    occupancyRate,
+    totalVisits,
+    pointsIssued,
+    pointsRedeemed,
+    pointsValueMxn,
+    conversionRate,
+    topStores,
+    lowestStore,
+    pendingStores: pendingStores.map((s) => ({ id: s.id, name: s.name, category: s.category })),
+    hourlyTraffic,
+  });
+});
+
+router.get("/stores", async (_req, res) => {
+  const stores = await prisma.store.findMany({
+    include: { retailer: { select: { id: true, name: true, email: true } } },
+    orderBy: { name: "asc" },
+  });
+  res.json(stores);
+});
+
+const createStoreSchema = z.object({
+  name: z.string().min(2),
+  legalName: z.string().optional(),
+  taxId: z.string().optional(),
+  category: z.string().min(2),
+  location: z.string().optional(),
+  logoUrl: z.string().optional(),
+  coverUrl: z.string().optional(),
+  independent: z.boolean().optional(),
+  pointsPerUnit: z.number().positive().optional(),
+  retailer: z
+    .object({
+      name: z.string().min(2),
+      email: z.string().email(),
+      password: z.string().min(6),
+    })
+    .optional(),
+});
+
+router.post("/stores", async (req, res) => {
+  const parsed = createStoreSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
+  const { name, legalName, taxId, category, location, logoUrl, coverUrl, independent, pointsPerUnit, retailer } =
+    parsed.data;
+
+  const store = await prisma.store.create({
+    data: {
+      name,
+      legalName,
+      taxId,
+      category,
+      location,
+      logoUrl,
+      coverUrl,
+      independent: independent ?? false,
+      pointsPerUnit: pointsPerUnit ?? 1,
+    },
+  });
+
+  if (retailer) {
+    const passwordHash = await bcrypt.hash(retailer.password, 10);
+    await prisma.retailer.create({
+      data: {
+        name: retailer.name,
+        email: retailer.email,
+        passwordHash,
+        storeId: store.id,
+      },
+    });
+  }
+
+  const created = await prisma.store.findUnique({
+    where: { id: store.id },
+    include: { retailer: { select: { id: true, name: true, email: true } } },
+  });
+  res.status(201).json(created);
+});
+
+router.patch("/stores/:id", async (req, res) => {
+  const { id } = req.params;
+  const schema = z.object({ active: z.boolean().optional(), pointsPerUnit: z.number().positive().optional() });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
+
+  const store = await prisma.store.update({ where: { id }, data: parsed.data });
+  res.json(store);
+});
+
+router.get("/promotions", async (_req, res) => {
+  const promotions = await prisma.promotion.findMany({
+    include: { store: { select: { name: true } }, _count: { select: { redemptions: true } } },
+    orderBy: { createdAt: "desc" },
+  });
+  res.json(
+    promotions.map((p) => ({
+      id: p.id,
+      title: p.title,
+      description: p.description,
+      store: p.store.name,
+      pointsCost: p.pointsCost,
+      active: p.active,
+      expiresAt: p.expiresAt,
+      redemptions: p._count.redemptions,
+    }))
+  );
+});
+
+export default router;

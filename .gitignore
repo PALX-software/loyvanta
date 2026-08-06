@@ -1,0 +1,21 @@
+node_modules/
+dist/
+.next/
+.expo/
+web-build/
+ios/
+android/
+.env
+.env.local
+*.log
+.DS_Store
+
+# SQLite dev database
+server/prisma/dev.db
+server/prisma/dev.db-journal
+
+# Uploaded files (generated at runtime)
+server/uploads/
+
+# Local runtime state
+.claude/scheduled_tasks.lock
