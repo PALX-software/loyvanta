@@ -1,0 +1,187 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// Tier: SILVER | GOLD | PLATINUM
+// TransactionType: EARN | REDEEM
+// CouponType: DISCOUNT | CASHBACK | PERK
+// CouponStatus: ACTIVE | REDEEMED | EXPIRED
+// SQLite has no native enum support in Prisma, so these are plain strings
+// validated at the application layer (see src/types.ts).
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  name         String
+  memberCode   String   @unique
+  tier         String   @default("SILVER")
+  points       Int      @default(0)
+  memberSince  DateTime @default(now())
+  validUntil   DateTime
+  createdAt    DateTime @default(now())
+
+  // Elevva Elite: paid subscription, independent of the points-based tier above.
+  subscriptionStatus       String    @default("NONE") // NONE | ACTIVE | CANCELED | PAST_DUE
+  stripeCustomerId         String?   @unique
+  stripeSubscriptionId     String?   @unique
+  subscriptionRenewsAt     DateTime?
+
+  transactions          PointsTransaction[]
+  userCoupons           UserCoupon[]
+  promotionRedemptions  PromotionRedemption[]
+}
+
+model Admin {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  createdAt    DateTime @default(now())
+
+  plaza Plaza?
+}
+
+model Plaza {
+  id        String @id @default(cuid())
+  adminId   String @unique
+  admin     Admin  @relation(fields: [adminId], references: [id])
+
+  // 01. Información General
+  name        String?
+  legalName   String?
+  taxId       String?
+  address     String?
+  city        String?
+
+  // 02. Capacidades y Especificaciones
+  totalStores      Int?
+  levels           Int?
+  parkingSpots     Int?
+  areaM2           Int?
+
+  // 03. Contacto de Operaciones
+  managerName  String?
+  managerEmail String?
+  managerPhone String?
+
+  // 04. Carga de Activos de Marca
+  logoUrl   String?
+  facadeUrl String?
+
+  status    String   @default("DRAFT")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Retailer {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  storeId      String   @unique
+  store        Store    @relation(fields: [storeId], references: [id])
+  createdAt    DateTime @default(now())
+
+  promotions Promotion[]
+}
+
+model Store {
+  id            String   @id @default(cuid())
+  name          String
+  legalName     String?
+  taxId         String?
+  category      String
+  logoUrl       String?
+  coverUrl      String?
+  location      String?
+  tagline       String?
+  perks         String?
+  rating        Float?
+  reviewCount   Int?
+  latitude      Float?
+  longitude     Float?
+  checkInRadiusM Int     @default(60)
+  independent   Boolean  @default(false)
+  active        Boolean  @default(true)
+  pointsPerUnit Float    @default(1)
+  createdAt     DateTime @default(now())
+
+  coupons      Coupon[]
+  transactions PointsTransaction[]
+  retailer     Retailer?
+  promotions   Promotion[]
+}
+
+model Coupon {
+  id          String   @id @default(cuid())
+  title       String
+  description String
+  type        String
+  value       String
+  code        String?
+  expiresAt   DateTime
+  storeId     String?
+  store       Store?   @relation(fields: [storeId], references: [id])
+  pointsCost  Int?
+  imageUrl    String?
+  createdAt   DateTime @default(now())
+
+  userCoupons UserCoupon[]
+}
+
+model UserCoupon {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id])
+  couponId   String
+  coupon     Coupon    @relation(fields: [couponId], references: [id])
+  status     String    @default("ACTIVE")
+  redeemedAt DateTime?
+  assignedAt DateTime  @default(now())
+
+  @@unique([userId, couponId])
+}
+
+model PointsTransaction {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+  amount      Int
+  type        String
+  description String
+  amountSpent Float?
+  storeId     String?
+  store       Store?   @relation(fields: [storeId], references: [id])
+  createdAt   DateTime @default(now())
+}
+
+model Promotion {
+  id          String   @id @default(cuid())
+  retailerId  String
+  retailer    Retailer @relation(fields: [retailerId], references: [id])
+  storeId     String
+  store       Store    @relation(fields: [storeId], references: [id])
+  title       String
+  description String
+  pointsCost  Int
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  expiresAt   DateTime
+
+  redemptions PromotionRedemption[]
+}
+
+model PromotionRedemption {
+  id          String    @id @default(cuid())
+  promotionId String
+  promotion   Promotion @relation(fields: [promotionId], references: [id])
+  userId      String
+  user        User      @relation(fields: [userId], references: [id])
+  redeemedAt  DateTime  @default(now())
+}

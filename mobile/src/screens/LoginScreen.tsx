@@ -1,0 +1,147 @@
+import { NativeStackScreenProps } from "@react-navigation/native-stack";
+import { LinearGradient } from "expo-linear-gradient";
+import React, { useState } from "react";
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { useAuth } from "../context/AuthContext";
+import { AuthStackParamList } from "../navigation/types";
+import { colors, radius, spacing, typography } from "../theme";
+
+type Props = NativeStackScreenProps<AuthStackParamList, "Login">;
+
+export default function LoginScreen({ navigation }: Props) {
+  const { login } = useAuth();
+  const [email, setEmail] = useState("javier@demo.com");
+  const [password, setPassword] = useState("demo1234");
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  async function handleLogin() {
+    setError(null);
+    setLoading(true);
+    try {
+      await login(email.trim(), password);
+    } catch (e: any) {
+      setError(e?.response?.data?.error ?? "No se pudo iniciar sesión");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <LinearGradient colors={[colors.primaryDark, colors.primary]} style={styles.screen}>
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      >
+        <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+          <View style={styles.brand}>
+            <View style={styles.badge}>
+              <Text style={styles.badgeText}>★</Text>
+            </View>
+            <Text style={styles.logo}>
+              Elev<Text style={{ color: colors.secondary }}>va</Text>
+            </Text>
+            <Text style={styles.tagline}>Tu membresía de beneficios, siempre contigo</Text>
+          </View>
+
+          <View style={styles.form}>
+            <Text style={styles.formTitle}>Bienvenido de nuevo</Text>
+
+            <Text style={styles.label}>CORREO ELECTRÓNICO</Text>
+            <TextInput
+              style={styles.input}
+              value={email}
+              onChangeText={setEmail}
+              autoCapitalize="none"
+              keyboardType="email-address"
+              placeholder="tucorreo@ejemplo.com"
+              placeholderTextColor={colors.textMuted}
+            />
+
+            <Text style={styles.label}>CONTRASEÑA</Text>
+            <TextInput
+              style={styles.input}
+              value={password}
+              onChangeText={setPassword}
+              secureTextEntry
+              placeholder="••••••••"
+              placeholderTextColor={colors.textMuted}
+            />
+
+            {error && <Text style={styles.error}>{error}</Text>}
+
+            <Pressable style={styles.button} onPress={handleLogin} disabled={loading}>
+              {loading ? (
+                <ActivityIndicator color={colors.textOnPrimary} />
+              ) : (
+                <Text style={styles.buttonText}>Iniciar sesión</Text>
+              )}
+            </Pressable>
+
+            <Pressable onPress={() => navigation.navigate("Register")} style={styles.linkWrap}>
+              <Text style={styles.link}>
+                ¿No tienes cuenta? <Text style={styles.linkStrong}>Regístrate</Text>
+              </Text>
+            </Pressable>
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </LinearGradient>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  scroll: { flexGrow: 1, justifyContent: "center", padding: spacing.lg },
+  brand: { alignItems: "center", marginBottom: spacing.xl },
+  badge: {
+    width: 44,
+    height: 44,
+    borderRadius: radius.full,
+    backgroundColor: "rgba(234,179,8,0.15)",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: spacing.sm,
+  },
+  badgeText: { color: colors.secondary, fontSize: 18 },
+  logo: { fontSize: 34, fontWeight: "800", color: colors.textOnPrimary, letterSpacing: 0.5 },
+  tagline: { ...typography.body, color: colors.textMuted, marginTop: spacing.xs, textAlign: "center" },
+  form: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    padding: spacing.lg,
+  },
+  formTitle: { ...typography.h1, color: colors.textPrimary, marginBottom: spacing.sm },
+  label: { ...typography.label, color: colors.textSecondary, marginBottom: spacing.xs, marginTop: spacing.md, letterSpacing: 0.5 },
+  input: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 12,
+    fontSize: 15,
+    color: colors.textPrimary,
+  },
+  error: { color: colors.danger, marginTop: spacing.md, fontSize: 13 },
+  button: {
+    backgroundColor: colors.primary,
+    borderRadius: radius.sm,
+    paddingVertical: 14,
+    alignItems: "center",
+    marginTop: spacing.lg,
+  },
+  buttonText: { color: colors.textOnPrimary, fontWeight: "700", fontSize: 15 },
+  linkWrap: { alignItems: "center", marginTop: spacing.md },
+  link: { color: colors.textSecondary, fontSize: 13 },
+  linkStrong: { color: colors.tertiary, fontWeight: "700" },
+});

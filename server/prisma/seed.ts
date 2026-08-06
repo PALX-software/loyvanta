@@ -1,0 +1,271 @@
+import { PrismaClient } from "@prisma/client";
+import bcrypt from "bcryptjs";
+
+const prisma = new PrismaClient();
+
+// Demo plaza anchor: a real shopping-mall location in Mexico City.
+const PLAZA_LAT = 19.4407;
+const PLAZA_LNG = -99.2043;
+
+function offset(metersNorth: number, metersEast: number) {
+  const lat = PLAZA_LAT + metersNorth / 111320;
+  const lng = PLAZA_LNG + metersEast / (111320 * Math.cos((PLAZA_LAT * Math.PI) / 180));
+  return { latitude: lat, longitude: lng };
+}
+
+async function main() {
+  await prisma.promotionRedemption.deleteMany();
+  await prisma.promotion.deleteMany();
+  await prisma.retailer.deleteMany();
+  await prisma.pointsTransaction.deleteMany();
+  await prisma.userCoupon.deleteMany();
+  await prisma.coupon.deleteMany();
+  await prisma.store.deleteMany();
+  await prisma.user.deleteMany();
+  await prisma.plaza.deleteMany();
+  await prisma.admin.deleteMany();
+
+  const passwordHash = await bcrypt.hash("demo1234", 10);
+  const validUntil = new Date("2026-12-31");
+
+  const user = await prisma.user.create({
+    data: {
+      name: "Javier Dominguez",
+      email: "javier@demo.com",
+      passwordHash,
+      memberCode: "EV-8829-XD1",
+      tier: "GOLD",
+      points: 12450,
+      validUntil,
+    },
+  });
+
+  const secondUser = await prisma.user.create({
+    data: {
+      name: "Ana García",
+      email: "ana@demo.com",
+      passwordHash,
+      memberCode: "EV-4471-QW2",
+      tier: "SILVER",
+      points: 2100,
+      validUntil,
+    },
+  });
+
+  await prisma.admin.create({
+    data: {
+      name: "Plaza Admin",
+      email: "admin@demo.com",
+      passwordHash,
+    },
+  });
+
+  const stores = await prisma.$transaction([
+    prisma.store.create({ data: { name: "Luxe & Co.", category: "Moda", location: "Nivel 1 - L204", ...offset(20, 15) } }),
+    prisma.store.create({ data: { name: "Urban Deco", category: "Hogar", location: "Nivel 2 - L12", ...offset(-25, 30) } }),
+    prisma.store.create({ data: { name: "Glow Beauty", category: "Belleza", location: "Nivel 1 - L59", ...offset(40, -20) } }),
+    prisma.store.create({ data: { name: "Tech Hub", category: "Tecnología", location: "Nivel 3 - L7", ...offset(-10, -35) } }),
+    prisma.store.create({ data: { name: "Velvet & Co.", category: "Moda", location: "Nivel 2 - L21", ...offset(15, 45) } }),
+    prisma.store.create({ data: { name: "Artisan Bakery", category: "Comida", location: "Nivel 1 - L3", ...offset(-30, -10) } }),
+    prisma.store.create({ data: { name: "Grand Cinema", category: "Entretenimiento", location: "Nivel 4 - Terraza", ...offset(60, 50) } }),
+    prisma.store.create({ data: { name: "The Brew Bar", category: "Comida", location: "Nivel 1 - L15", ...offset(5, -50) } }),
+    prisma.store.create({ data: { name: "Saint Laurent", category: "Moda", location: "Nivel 2 - L60", ...offset(35, 10) } }),
+    prisma.store.create({ data: { name: "Zara", category: "Moda", location: "Nivel 1 - L20", ...offset(-15, 20) } }),
+    prisma.store.create({
+      data: {
+        name: "Atelier Wellness",
+        category: "Bienestar",
+        location: "Externo",
+        independent: true,
+        pointsPerUnit: 2,
+        tagline: "Elevando tu bienestar cotidiano a una experiencia de lujo inolvidable.",
+        perks: "Membresía Gold,Envío Prioritario",
+        rating: 4.9,
+        reviewCount: 2403,
+        ...offset(1800, 2600),
+      },
+    }),
+    prisma.store.create({ data: { name: "Luxury Footwear Co.", category: "Moda", location: "Nivel 2 - L45", ...offset(-40, 5) } }),
+    prisma.store.create({
+      data: { name: "Artisanal Bakery Ltd.", category: "Comida", location: "Nivel 1 - L8", active: false, ...offset(10, -15) },
+    }),
+  ]);
+
+  const [
+    luxe,
+    urbanDeco,
+    glowBeauty,
+    techHub,
+    ,
+    ,
+    ,
+    theBrewBar,
+    saintLaurent,
+    zara,
+    atelierWellness,
+    luxuryFootwear,
+  ] = stores;
+
+  // Independent retailer (Locatario Independiente) managing its own store profile.
+  const retailer = await prisma.retailer.create({
+    data: {
+      name: "Atelier Wellness Team",
+      email: "retailer@demo.com",
+      passwordHash,
+      storeId: atelierWellness.id,
+    },
+  });
+
+  await prisma.promotion.create({
+    data: {
+      retailerId: retailer.id,
+      storeId: atelierWellness.id,
+      title: "Sesión de spa con 20% off",
+      description: "Canjea tus puntos por una sesión de bienestar completa.",
+      pointsCost: 1500,
+      expiresAt: new Date("2026-12-31"),
+    },
+  });
+
+  const in2Days = new Date();
+  in2Days.setDate(in2Days.getDate() + 2);
+  const oct15 = new Date("2026-10-15");
+  const oct30 = new Date("2026-10-30");
+  const farFuture = new Date("2027-01-01");
+
+  const coupons = await prisma.$transaction([
+    prisma.coupon.create({
+      data: {
+        title: "20% de Descuento",
+        description: "Nueva Colección",
+        type: "DISCOUNT",
+        value: "20%",
+        storeId: saintLaurent.id,
+        expiresAt: in2Days,
+      },
+    }),
+    prisma.coupon.create({
+      data: {
+        title: "Café de cortesía",
+        description: "Por compras de $50",
+        type: "PERK",
+        value: "1 café",
+        storeId: theBrewBar.id,
+        expiresAt: oct15,
+      },
+    }),
+    prisma.coupon.create({
+      data: {
+        title: "$50 Cashback",
+        description: "Sobre TAEO acumulado",
+        type: "CASHBACK",
+        value: "$50",
+        storeId: zara.id,
+        expiresAt: oct30,
+      },
+    }),
+    prisma.coupon.create({
+      data: {
+        title: "Parking VIP",
+        description: "Reservado mensual",
+        type: "PERK",
+        value: "Incluido",
+        expiresAt: farFuture,
+      },
+    }),
+    prisma.coupon.create({
+      data: {
+        title: "Personal Shopper",
+        description: "Agenda tu cita con un asesor de estilo",
+        type: "PERK",
+        value: "Incluido",
+        expiresAt: farFuture,
+      },
+    }),
+  ]);
+
+  for (const coupon of coupons) {
+    await prisma.userCoupon.create({
+      data: { userId: user.id, couponId: coupon.id, status: "ACTIVE" },
+    });
+  }
+
+  // Catalog rewards: not yet assigned to any user, unlocked once a member reaches pointsCost.
+  await prisma.coupon.createMany({
+    data: [
+      {
+        title: "Cena para dos en Skyline",
+        description: "Experiencia gastronómica en el mirador de la plaza.",
+        type: "PERK",
+        value: "1 cena",
+        pointsCost: 13600,
+        expiresAt: farFuture,
+      },
+      {
+        title: "Voucher $100 Gift Card",
+        description: "Válida en cualquier tienda participante del ecosistema.",
+        type: "CASHBACK",
+        value: "$100",
+        pointsCost: 17450,
+        expiresAt: farFuture,
+      },
+    ],
+  });
+
+  const oneYearAgo = new Date();
+  oneYearAgo.setDate(oneYearAgo.getDate() - 350);
+
+  await prisma.pointsTransaction.createMany({
+    data: [
+      {
+        userId: user.id,
+        amount: 1200,
+        type: "EARN",
+        description: "Bono de bienvenida",
+        createdAt: oneYearAgo,
+      },
+      { userId: user.id, amount: 320, type: "EARN", description: "Check-in en Estacionamiento" },
+      { userId: user.id, amount: 150, type: "EARN", description: "Compra en 'ZARA'", storeId: zara.id, amountSpent: 150 },
+      { userId: user.id, amount: -800, type: "REDEEM", description: "Canje de Cupón" },
+      { userId: user.id, amount: 90, type: "EARN", description: "Visita a Plaza" },
+      { userId: user.id, amount: 60, type: "EARN", description: "Visita a Luxe & Co.", storeId: luxe.id, amountSpent: 60 },
+      { userId: user.id, amount: 40, type: "EARN", description: "Visita a Urban Deco", storeId: urbanDeco.id, amountSpent: 40 },
+      { userId: user.id, amount: 80, type: "EARN", description: "Visita a Atelier Wellness", storeId: atelierWellness.id, amountSpent: 40 },
+      { userId: secondUser.id, amount: 100, type: "EARN", description: "Visita a Glow Beauty", storeId: glowBeauty.id },
+      { userId: secondUser.id, amount: 70, type: "EARN", description: "Visita a Tech Hub", storeId: techHub.id },
+      { userId: secondUser.id, amount: 55, type: "EARN", description: "Visita a Atelier Wellness", storeId: atelierWellness.id },
+      { userId: secondUser.id, amount: -200, type: "REDEEM", description: "Canje de Cupón" },
+      { userId: user.id, amount: 15, type: "EARN", description: "Visita a Luxury Footwear Co.", storeId: luxuryFootwear.id },
+    ],
+  });
+
+  // Spread a few extra check-ins across peak hours (12:00 and 18:00) for the traffic chart.
+  const today = new Date();
+  const atHour = (h: number) => new Date(today.getFullYear(), today.getMonth(), today.getDate(), h, 15);
+  await prisma.pointsTransaction.createMany({
+    data: [
+      { userId: user.id, amount: 20, type: "EARN", description: "Check-in mediodía", storeId: luxe.id, createdAt: atHour(12) },
+      { userId: secondUser.id, amount: 20, type: "EARN", description: "Check-in mediodía", storeId: zara.id, createdAt: atHour(12) },
+      { userId: user.id, amount: 25, type: "EARN", description: "Check-in tarde", storeId: techHub.id, createdAt: atHour(18) },
+      { userId: secondUser.id, amount: 25, type: "EARN", description: "Check-in tarde", storeId: glowBeauty.id, createdAt: atHour(18) },
+      { userId: user.id, amount: 10, type: "EARN", description: "Check-in mañana", storeId: urbanDeco.id, createdAt: atHour(9) },
+      { userId: secondUser.id, amount: 10, type: "EARN", description: "Check-in tarde-noche", storeId: saintLaurent.id, createdAt: atHour(20) },
+    ],
+  });
+
+  console.log("Seed complete:");
+  console.log(`  Usuario: ${user.email} / demo1234`);
+  console.log(`  Admin: admin@demo.com / demo1234`);
+  console.log(`  Retailer: retailer@demo.com / demo1234`);
+  console.log(`  Stores: ${stores.length}`);
+  console.log(`  Coupons: ${coupons.length}`);
+}
+
+main()
+  .catch((e) => {
+    console.error(e);
+    process.exit(1);
+  })
+  .finally(async () => {
+    await prisma.$disconnect();
+  });

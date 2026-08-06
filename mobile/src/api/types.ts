@@ -1,0 +1,87 @@
+export type Tier = "SILVER" | "GOLD" | "PLATINUM";
+export type CouponType = "DISCOUNT" | "CASHBACK" | "PERK";
+export type CouponStatus = "ACTIVE" | "REDEEMED" | "EXPIRED";
+
+export interface AuthUser {
+  id: string;
+  name: string;
+  email: string;
+}
+
+export interface WalletCoupon {
+  id: string;
+  couponId: string;
+  title: string;
+  description: string;
+  type: CouponType;
+  value: string;
+  store: string | null;
+  expiresAt: string;
+}
+
+export interface WalletData {
+  memberCode: string;
+  name: string;
+  tier: Tier;
+  points: number;
+  nextTier: Tier | null;
+  pointsToNext: number;
+  validUntil: string;
+  expiringPoints: number | null;
+  expiringInDays: number | null;
+  isElite: boolean;
+  activeCoupons: WalletCoupon[];
+}
+
+export interface SubscriptionData {
+  status: "NONE" | "ACTIVE" | "CANCELED" | "PAST_DUE";
+  isElite: boolean;
+  renewsAt: string | null;
+  priceMxn: number;
+  configured: boolean;
+}
+
+export interface HistoryItem {
+  id: string;
+  amount: number;
+  type: "EARN" | "REDEEM";
+  description: string;
+  store: string | null;
+  amountSpent: number | null;
+  createdAt: string;
+}
+
+export interface Store {
+  id: string;
+  name: string;
+  category: string;
+  logoUrl: string | null;
+  location: string | null;
+  pointsPerUnit: number;
+  latitude: number | null;
+  longitude: number | null;
+  distanceMeters: number | null;
+}
+
+export interface CheckinResult {
+  checkedIn: boolean;
+  reason?: "NO_STORES_WITH_LOCATION" | "OUT_OF_RANGE" | "COOLDOWN";
+  store?: { id: string; name: string };
+  nearestStore?: { name: string; distanceMeters: number };
+  distanceMeters?: number;
+  pointsEarned?: number;
+  totalPoints?: number;
+  tier?: Tier;
+}
+
+export interface CatalogCoupon {
+  id: string;
+  status: CouponStatus;
+  redeemedAt: string | null;
+  title: string;
+  description: string;
+  type: CouponType;
+  value: string;
+  store: string | null;
+  expiresAt: string;
+}
