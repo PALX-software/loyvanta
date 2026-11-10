@@ -4,18 +4,24 @@ App de fidelidad para centro comercial, con tres perfiles: Usuario de Recompensa
 
 ## Estructura
 
-- `server/` — API (Express + Prisma + SQLite)
+- `server/` — API (Express + Prisma + PostgreSQL)
 - `mobile/` — App móvil (Expo / React Native)
 - `web/` — Landing page + portales web (`/miembro`, `/admin`, `/comercio`)
 
 ## Desarrollo
 
+Requisitos: Node 22 y Docker (para PostgreSQL).
+
 ```bash
+# 0. Base de datos (PostgreSQL en Docker)
+docker compose up -d db
+
 # 1. Backend
 cd server
+cp .env.example .env        # ajusta JWT_SECRET
 npm install
-npx prisma db push
-npm run prisma:seed
+npx prisma migrate dev      # crea las tablas
+npm run prisma:seed         # datos demo
 npm run dev
 
 # 2. App móvil
@@ -30,6 +36,24 @@ cd web
 npm install
 npm run dev
 ```
+
+## Tests
+
+Los tests de la API corren contra una base de datos aparte (`elevva_test`) para no tocar tus datos:
+
+```bash
+docker compose exec db createdb -U elevva elevva_test   # solo la primera vez
+cd server
+npm test
+```
+
+GitHub Actions (`.github/workflows/ci.yml`) corre en cada push y PR: tests de la API con PostgreSQL real, revisión de que las migraciones coinciden con el esquema, lint + build de la web y chequeo de tipos de la app móvil.
+
+## Cambios en la base de datos
+
+1. Edita `server/prisma/schema.prisma`
+2. `npx prisma migrate dev --name describe-el-cambio` (genera la migración en `prisma/migrations/`)
+3. Sube la migración junto con el cambio. En producción se aplica con `npm run prisma:deploy`.
 
 ## Cuentas demo
 
