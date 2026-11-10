@@ -198,3 +198,30 @@ model PromotionRedemption {
   @@index([promotionId])
   @@index([userId])
 }
+
+// One row per assistant question: used for cost/latency observability.
+model AssistantRun {
+  id                  String   @id @default(cuid())
+  role                String   // user | admin | retailer
+  actorId             String
+  question            String
+  reply               String?
+  model               String
+  latencyMs           Int
+  modelLatencyMs      Int      // time spent waiting on the model API
+  toolLatencyMs       Int      // time spent running tools (DB queries, retrieval)
+  steps               Int      // model calls in the agent loop
+  inputTokens         Int      @default(0)
+  outputTokens        Int      @default(0)
+  cacheReadTokens     Int      @default(0)
+  cacheWriteTokens    Int      @default(0)
+  costUsd             Float    @default(0)
+  toolCalls           Json     // [{ name, input, latencyMs, error }]
+  sources             Json     // [{ id, title }]
+  stopReason          String?
+  error               String?
+  createdAt           DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([role, createdAt])
+}
