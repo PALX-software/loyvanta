@@ -3,7 +3,7 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
@@ -11,8 +11,8 @@ datasource db {
 // TransactionType: EARN | REDEEM
 // CouponType: DISCOUNT | CASHBACK | PERK
 // CouponStatus: ACTIVE | REDEEMED | EXPIRED
-// SQLite has no native enum support in Prisma, so these are plain strings
-// validated at the application layer (see src/types.ts).
+// Stored as plain strings and validated at the application layer
+// (see src/types.ts).
 
 model User {
   id           String   @id @default(cuid())
@@ -133,6 +133,8 @@ model Coupon {
   createdAt   DateTime @default(now())
 
   userCoupons UserCoupon[]
+
+  @@index([storeId])
 }
 
 model UserCoupon {
@@ -146,6 +148,8 @@ model UserCoupon {
   assignedAt DateTime  @default(now())
 
   @@unique([userId, couponId])
+
+  @@index([couponId])
 }
 
 model PointsTransaction {
@@ -159,6 +163,9 @@ model PointsTransaction {
   storeId     String?
   store       Store?   @relation(fields: [storeId], references: [id])
   createdAt   DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([storeId, createdAt])
 }
 
 model Promotion {
@@ -175,6 +182,9 @@ model Promotion {
   expiresAt   DateTime
 
   redemptions PromotionRedemption[]
+
+  @@index([storeId])
+  @@index([retailerId])
 }
 
 model PromotionRedemption {
@@ -184,4 +194,7 @@ model PromotionRedemption {
   userId      String
   user        User      @relation(fields: [userId], references: [id])
   redeemedAt  DateTime  @default(now())
+
+  @@index([promotionId])
+  @@index([userId])
 }

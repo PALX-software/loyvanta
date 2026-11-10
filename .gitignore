@@ -10,10 +10,6 @@ android/
 *.log
 .DS_Store
 
-# SQLite dev database
-server/prisma/dev.db
-server/prisma/dev.db-journal
-
 # Uploaded files (generated at runtime)
 server/uploads/
 
