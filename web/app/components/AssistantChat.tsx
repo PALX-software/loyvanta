@@ -51,16 +51,17 @@ const MAX_HISTORY = 12;
 
 /** Human-readable (Spanish) labels for the assistant's data tools. Unknown tools fall back to a humanized name. */
 const toolLabels: Record<string, string> = {
-  get_plaza_metrics: "métricas de la plaza",
-  get_top_stores: "ranking de tiendas",
-  get_tier_distribution: "distribución por nivel",
-  get_campaign_stats: "campañas",
-  get_my_store_metrics: "métricas de tu tienda",
-  get_my_promotions: "tus promociones",
+  // Must match the tool names in server/src/assistant/tools.ts.
+  search_knowledge_base: "documentación del programa",
   get_my_wallet_summary: "tu billetera",
-  get_my_visits: "tus visitas",
-  get_program_rules: "reglas del programa",
-  search_program_docs: "documentación del programa",
+  get_my_recent_activity: "tus movimientos",
+  get_my_store_performance: "métricas de tu tienda",
+  get_my_promotions: "tus promociones",
+  get_plaza_overview: "métricas de la plaza",
+  get_store_ranking: "ranking de tiendas",
+  get_tier_distribution: "distribución por nivel",
+  get_activity_trend: "tendencia de actividad",
+  get_promotion_performance: "promociones de la plaza",
 };
 
 export function toolLabel(name: string) {
