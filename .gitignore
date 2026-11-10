@@ -15,3 +15,6 @@ server/uploads/
 
 # Local runtime state
 .claude/scheduled_tasks.lock
+
+# Agent worktrees (local only)
+.claude/worktrees/

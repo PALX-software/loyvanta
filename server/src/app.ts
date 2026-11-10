@@ -4,6 +4,7 @@ import express, { NextFunction, Request, Response } from "express";
 import "express-async-errors";
 import path from "path";
 import adminRouter from "./routes/admin";
+import assistantRouter, { assistantAdminRouter } from "./routes/assistant";
 import adminAuthRouter from "./routes/adminAuth";
 import adminPlazaRouter from "./routes/adminPlaza";
 import authRouter from "./routes/auth";
@@ -34,9 +35,11 @@ app.use("/coupons", couponsRouter);
 app.use("/stores", storesRouter);
 app.use("/points", pointsRouter);
 app.use("/subscription", subscriptionRouter);
+app.use("/assistant", assistantRouter);
 
 app.use("/admin/auth", adminAuthRouter);
 app.use("/admin/plaza", adminPlazaRouter);
+app.use("/admin/assistant", assistantAdminRouter);
 app.use("/admin", adminRouter);
 
 app.use("/retailer/auth", retailerAuthRouter);
