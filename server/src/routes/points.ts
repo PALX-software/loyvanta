@@ -2,28 +2,10 @@ import { Router } from "express";
 import { z } from "zod";
 import { AuthedRequest, requireAuth } from "../middleware/auth";
 import { distanceMeters } from "../lib/geo";
+import { awardPoints } from "../lib/points";
 import { prisma } from "../lib/prisma";
-import { tierForPoints } from "../lib/tiers";
 
 const router = Router();
-
-// Adds points atomically (safe under concurrent requests) and keeps the tier in sync.
-async function awardPoints(userId: string, amount: number, description: string, storeId?: string) {
-  return prisma.$transaction(async (tx) => {
-    await tx.pointsTransaction.create({
-      data: { userId, amount, type: "EARN", description, storeId },
-    });
-    const user = await tx.user.update({
-      where: { id: userId },
-      data: { points: { increment: amount } },
-    });
-    const tier = tierForPoints(user.points);
-    if (tier !== user.tier) {
-      await tx.user.update({ where: { id: userId }, data: { tier } });
-    }
-    return { points: user.points, tier };
-  });
-}
 
 const CHECKIN_BASE_POINTS = 10;
 const CHECKIN_COOLDOWN_MINUTES = 30;
@@ -87,7 +69,7 @@ router.post("/checkin", requireAuth, async (req: AuthedRequest, res) => {
     req.userId as string,
     earned,
     "Check-in por ubicación",
-    nearest.store.id
+    { storeId: nearest.store.id }
   );
 
   res.json({
@@ -105,8 +87,15 @@ const scanSchema = z.object({
   amount: z.number().positive(),
 });
 
-// Simulates earning points by scanning the membership QR code at checkout.
+// Demo-only: lets a member award themselves points, simulating a checkout scan.
+// Disabled unless ALLOW_SELF_SCAN=true, because any member could mint arbitrary points.
+// Real purchases are registered by the store via POST /retailer/points/award.
 router.post("/scan", requireAuth, async (req: AuthedRequest, res) => {
+  if (process.env.ALLOW_SELF_SCAN !== "true") {
+    return res.status(403).json({
+      error: "Los puntos por compra se registran en la caja de la tienda mostrando tu código de miembro.",
+    });
+  }
   const parsed = scanSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ error: parsed.error.flatten() });
@@ -118,7 +107,7 @@ router.post("/scan", requireAuth, async (req: AuthedRequest, res) => {
     req.userId as string,
     earned,
     "Compra en tienda",
-    storeId
+    { storeId }
   );
 
   res.json({ pointsEarned: earned, totalPoints: newPoints, tier: newTier });
