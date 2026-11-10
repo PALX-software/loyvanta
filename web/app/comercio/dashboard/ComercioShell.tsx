@@ -7,6 +7,7 @@ import { clearToken, getToken, RETAILER_TOKEN_KEY } from "../../lib/api";
 
 const navItems = [
   { href: "/comercio/dashboard", icon: "📊", label: "Analytics" },
+  { href: "/comercio/dashboard/compras", icon: "🧾", label: "Registrar compra" },
   { href: "/comercio/dashboard/promotions", icon: "📣", label: "Promotions" },
   { href: "/comercio/dashboard/perfil", icon: "🏬", label: "Brand Profile" },
   { href: "/comercio/dashboard/soporte", icon: "🎧", label: "Support" },
