@@ -47,7 +47,10 @@ export default function ElitePage() {
         })
         .catch(() => setBanner("No pudimos confirmar el pago automáticamente. Se sincronizará en unos segundos."));
     } else if (params.get("canceled")) {
-      setBanner("Suscripción cancelada antes de completarse. Puedes intentarlo de nuevo cuando quieras.");
+      // Deferred so the banner isn't set synchronously inside the effect.
+      Promise.resolve().then(() =>
+        setBanner("Suscripción cancelada antes de completarse. Puedes intentarlo de nuevo cuando quieras.")
+      );
       load();
     } else {
       load();
