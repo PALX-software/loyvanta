@@ -44,12 +44,17 @@ router.post("/:userCouponId/redeem", requireAuth, async (req: AuthedRequest, res
     return res.status(400).json({ error: "Coupon has expired" });
   }
 
-  const updated = await prisma.userCoupon.update({
-    where: { id: userCouponId },
-    data: { status: "REDEEMED", redeemedAt: new Date() },
+  // Conditional update so two simultaneous requests can't both redeem it.
+  const redeemedAt = new Date();
+  const { count } = await prisma.userCoupon.updateMany({
+    where: { id: userCouponId, status: "ACTIVE" },
+    data: { status: "REDEEMED", redeemedAt },
   });
+  if (count === 0) {
+    return res.status(400).json({ error: "Coupon is not active" });
+  }
 
-  res.json({ id: updated.id, status: updated.status, redeemedAt: updated.redeemedAt });
+  res.json({ id: userCouponId, status: "REDEEMED", redeemedAt });
 });
 
 export default router;

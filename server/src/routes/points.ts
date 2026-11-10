@@ -7,6 +7,24 @@ import { tierForPoints } from "../lib/tiers";
 
 const router = Router();
 
+// Adds points atomically (safe under concurrent requests) and keeps the tier in sync.
+async function awardPoints(userId: string, amount: number, description: string, storeId?: string) {
+  return prisma.$transaction(async (tx) => {
+    await tx.pointsTransaction.create({
+      data: { userId, amount, type: "EARN", description, storeId },
+    });
+    const user = await tx.user.update({
+      where: { id: userId },
+      data: { points: { increment: amount } },
+    });
+    const tier = tierForPoints(user.points);
+    if (tier !== user.tier) {
+      await tx.user.update({ where: { id: userId }, data: { tier } });
+    }
+    return { points: user.points, tier };
+  });
+}
+
 const CHECKIN_BASE_POINTS = 10;
 const CHECKIN_COOLDOWN_MINUTES = 30;
 
@@ -65,22 +83,12 @@ router.post("/checkin", requireAuth, async (req: AuthedRequest, res) => {
   }
 
   const earned = Math.round(CHECKIN_BASE_POINTS * nearest.store.pointsPerUnit);
-  const user = await prisma.user.findUniqueOrThrow({ where: { id: req.userId } });
-  const newPoints = user.points + earned;
-  const newTier = tierForPoints(newPoints);
-
-  await prisma.$transaction([
-    prisma.pointsTransaction.create({
-      data: {
-        userId: user.id,
-        amount: earned,
-        type: "EARN",
-        description: "Check-in por ubicación",
-        storeId: nearest.store.id,
-      },
-    }),
-    prisma.user.update({ where: { id: user.id }, data: { points: newPoints, tier: newTier } }),
-  ]);
+  const { points: newPoints, tier: newTier } = await awardPoints(
+    req.userId as string,
+    earned,
+    "Check-in por ubicación",
+    nearest.store.id
+  );
 
   res.json({
     checkedIn: true,
@@ -106,25 +114,12 @@ router.post("/scan", requireAuth, async (req: AuthedRequest, res) => {
   const { storeId, amount } = parsed.data;
   const earned = Math.round(amount);
 
-  const user = await prisma.user.findUniqueOrThrow({ where: { id: req.userId } });
-  const newPoints = user.points + earned;
-  const newTier = tierForPoints(newPoints);
-
-  await prisma.$transaction([
-    prisma.pointsTransaction.create({
-      data: {
-        userId: user.id,
-        amount: earned,
-        type: "EARN",
-        description: "Compra en tienda",
-        storeId,
-      },
-    }),
-    prisma.user.update({
-      where: { id: user.id },
-      data: { points: newPoints, tier: newTier },
-    }),
-  ]);
+  const { points: newPoints, tier: newTier } = await awardPoints(
+    req.userId as string,
+    earned,
+    "Compra en tienda",
+    storeId
+  );
 
   res.json({ pointsEarned: earned, totalPoints: newPoints, tier: newTier });
 });
