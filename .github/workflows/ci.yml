@@ -44,6 +44,28 @@ jobs:
       - run: npx tsc --noEmit
       - run: npm test
 
+  api-container:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build portable API image
+        run: docker build -t loyvanta-api:ci .
+      - name: Smoke-test production startup (no external database)
+        run: |
+          docker run -d --name loyvanta-api-smoke -p 127.0.0.1:4000:4000 \
+            -e JWT_SECRET=ci-smoke-only-not-real-long-secret-123 \
+            -e 'DATABASE_URL=postgresql://loyvanta_app:placeholder@127.0.0.1:5432/postgres?schema=elevva&sslmode=require' \
+            -e CLIENT_URL=https://example.invalid loyvanta-api:ci
+          trap 'docker logs loyvanta-api-smoke; docker rm -f loyvanta-api-smoke' EXIT
+          for attempt in {1..30}; do
+            if curl -fsS http://127.0.0.1:4000/health; then exit 0; fi
+            sleep 1
+          done
+          exit 1
+
   web:
     runs-on: ubuntu-latest
     defaults:
@@ -60,6 +82,13 @@ jobs:
       - run: npm run lint
       - run: npx tsc --noEmit
       - run: npm run build
+      - name: Verify Cloudflare Pages static export
+        env:
+          LOYVANTA_STATIC_EXPORT: "1"
+          NEXT_PUBLIC_API_URL: https://api.example.invalid
+        run: |
+          npm run build
+          node scripts/verify-static-export.mjs
 
   mobile:
     runs-on: ubuntu-latest
