@@ -2,8 +2,8 @@ import { Router } from "express";
 import { z } from "zod";
 import { AuthedRequest, requireAuth } from "../middleware/auth";
 import { distanceMeters } from "../lib/geo";
+import { awardPoints } from "../lib/points";
 import { prisma } from "../lib/prisma";
-import { tierForPoints } from "../lib/tiers";
 
 const router = Router();
 
@@ -65,22 +65,12 @@ router.post("/checkin", requireAuth, async (req: AuthedRequest, res) => {
   }
 
   const earned = Math.round(CHECKIN_BASE_POINTS * nearest.store.pointsPerUnit);
-  const user = await prisma.user.findUniqueOrThrow({ where: { id: req.userId } });
-  const newPoints = user.points + earned;
-  const newTier = tierForPoints(newPoints);
-
-  await prisma.$transaction([
-    prisma.pointsTransaction.create({
-      data: {
-        userId: user.id,
-        amount: earned,
-        type: "EARN",
-        description: "Check-in por ubicación",
-        storeId: nearest.store.id,
-      },
-    }),
-    prisma.user.update({ where: { id: user.id }, data: { points: newPoints, tier: newTier } }),
-  ]);
+  const { points: newPoints, tier: newTier } = await awardPoints(
+    req.userId as string,
+    earned,
+    "Check-in por ubicación",
+    { storeId: nearest.store.id }
+  );
 
   res.json({
     checkedIn: true,
@@ -97,8 +87,15 @@ const scanSchema = z.object({
   amount: z.number().positive(),
 });
 
-// Simulates earning points by scanning the membership QR code at checkout.
+// Demo-only: lets a member award themselves points, simulating a checkout scan.
+// Disabled unless ALLOW_SELF_SCAN=true, because any member could mint arbitrary points.
+// Real purchases are registered by the store via POST /retailer/points/award.
 router.post("/scan", requireAuth, async (req: AuthedRequest, res) => {
+  if (process.env.ALLOW_SELF_SCAN !== "true") {
+    return res.status(403).json({
+      error: "Los puntos por compra se registran en la caja de la tienda mostrando tu código de miembro.",
+    });
+  }
   const parsed = scanSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ error: parsed.error.flatten() });
@@ -106,25 +103,12 @@ router.post("/scan", requireAuth, async (req: AuthedRequest, res) => {
   const { storeId, amount } = parsed.data;
   const earned = Math.round(amount);
 
-  const user = await prisma.user.findUniqueOrThrow({ where: { id: req.userId } });
-  const newPoints = user.points + earned;
-  const newTier = tierForPoints(newPoints);
-
-  await prisma.$transaction([
-    prisma.pointsTransaction.create({
-      data: {
-        userId: user.id,
-        amount: earned,
-        type: "EARN",
-        description: "Compra en tienda",
-        storeId,
-      },
-    }),
-    prisma.user.update({
-      where: { id: user.id },
-      data: { points: newPoints, tier: newTier },
-    }),
-  ]);
+  const { points: newPoints, tier: newTier } = await awardPoints(
+    req.userId as string,
+    earned,
+    "Compra en tienda",
+    { storeId }
+  );
 
   res.json({ pointsEarned: earned, totalPoints: newPoints, tier: newTier });
 });

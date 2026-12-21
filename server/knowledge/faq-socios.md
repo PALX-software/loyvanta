@@ -1,0 +1,16 @@
+---
+id: faq
+title: Preguntas frecuentes de socios
+roles: user, admin, retailer
+---
+# ¿Cómo me registro?
+Desde la app móvil o el sitio web (/miembro) con nombre, correo y una contraseña de al menos 6 caracteres. La membresía es gratuita y es válida por un año.
+
+# ¿Dónde veo mi código de miembro?
+En la pantalla principal de la app, en la tarjeta de membresía. Ese código (o su QR) es el que se muestra en caja para acumular puntos.
+
+# No me llegaron los puntos de una compra
+Los puntos se registran cuando la tienda captura tu código en caja. Si no aparecen en tu historial, acude al módulo de atención de la plaza con tu ticket.
+
+# ¿Por qué no me dio puntos el check-in?
+Puede ser porque estás a más de 60 metros de la tienda, porque ya hiciste check-in en esa tienda en los últimos 30 minutos o porque la app no tiene permiso de ubicación.

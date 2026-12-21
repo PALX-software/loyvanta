@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
+import { awardPoints } from "../lib/points";
 import { prisma } from "../lib/prisma";
 import { upload } from "../lib/upload";
 import { AuthedRequest, requireRole } from "../middleware/auth";
@@ -160,6 +161,44 @@ router.patch("/store", async (req: AuthedRequest, res) => {
     data: parsed.data,
   });
   res.json(updated);
+});
+
+const MAX_AMOUNT_SPENT = 100000;
+
+const awardSchema = z.object({
+  memberCode: z.string().trim().min(1),
+  amountSpent: z.number().positive().max(MAX_AMOUNT_SPENT),
+});
+
+// Registers a purchase at the retailer's own store: the cashier enters the member's
+// code (shown as QR in the member app) and the ticket amount; points are computed
+// from the store's pointsPerUnit. This is how members earn points for purchases.
+router.post("/points/award", async (req: AuthedRequest, res) => {
+  const parsed = awardSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
+  const { memberCode, amountSpent } = parsed.data;
+
+  const member = await prisma.user.findUnique({ where: { memberCode: memberCode.toUpperCase() } });
+  if (!member) return res.status(404).json({ error: "Miembro no encontrado" });
+
+  const store = await getOwnStore(req.userId as string);
+  const pointsEarned = Math.round(amountSpent * store.pointsPerUnit);
+  if (pointsEarned < 1) {
+    return res.status(400).json({ error: "El monto de la compra no alcanza para generar puntos" });
+  }
+
+  const { points: totalPoints, tier } = await awardPoints(member.id, pointsEarned, "Compra en tienda", {
+    storeId: store.id,
+    amountSpent,
+  });
+
+  // Only what the cashier needs to confirm the right person: no email or other personal data.
+  res.json({
+    member: { name: member.name, memberCode: member.memberCode, tier },
+    pointsEarned,
+    totalPoints,
+    tier,
+  });
 });
 
 router.post("/upload", upload.single("file"), (req, res) => {

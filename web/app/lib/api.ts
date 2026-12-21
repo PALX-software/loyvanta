@@ -13,6 +13,17 @@ export function clearToken(key: string) {
   localStorage.removeItem(key);
 }
 
+/** Error thrown by apiFetch; carries the HTTP status so callers can branch on it (e.g. 429/503). */
+export class ApiError extends Error {
+  status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
 export async function apiFetch<T>(
   path: string,
   tokenKey: string,
@@ -30,7 +41,7 @@ export async function apiFetch<T>(
 
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
-    throw new Error(body.error?.formErrors?.[0] || body.error || `Request failed (${res.status})`);
+    throw new ApiError(body.error?.formErrors?.[0] || body.error || `Request failed (${res.status})`, res.status);
   }
   return res.json();
 }

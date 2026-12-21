@@ -1,7 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { apiFetch, MEMBER_TOKEN_KEY } from "../../../lib/api";
 
 interface SubscriptionData {
@@ -19,7 +19,16 @@ const BENEFITS = [
   "Preventas y eventos exclusivos para miembros Elite",
 ];
 
+// useSearchParams needs a Suspense boundary for the production build.
 export default function ElitePage() {
+  return (
+    <Suspense fallback={null}>
+      <EliteContent />
+    </Suspense>
+  );
+}
+
+function EliteContent() {
   const params = useSearchParams();
   const [sub, setSub] = useState<SubscriptionData | null>(null);
   const [loading, setLoading] = useState(false);
@@ -47,7 +56,10 @@ export default function ElitePage() {
         })
         .catch(() => setBanner("No pudimos confirmar el pago automáticamente. Se sincronizará en unos segundos."));
     } else if (params.get("canceled")) {
-      setBanner("Suscripción cancelada antes de completarse. Puedes intentarlo de nuevo cuando quieras.");
+      // Deferred so the banner isn't set synchronously inside the effect.
+      Promise.resolve().then(() =>
+        setBanner("Suscripción cancelada antes de completarse. Puedes intentarlo de nuevo cuando quieras.")
+      );
       load();
     } else {
       load();
