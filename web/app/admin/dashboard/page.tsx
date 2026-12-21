@@ -54,7 +54,7 @@ export default function AdminAnalyticsPage() {
           <p className="text-xs font-bold tracking-wide text-mp-navy/40">PANEL DE CONTROL</p>
           <h1 className="mt-1 text-3xl font-bold text-mp-navy">Vista General</h1>
           <p className="mt-2 max-w-lg text-sm text-mp-navy/60">
-            Bienvenido, Admin. Aquí tienes la inteligencia en tiempo real de tu Plaza Elevva.
+            Bienvenido, Admin. Aquí tienes la inteligencia en tiempo real de tu Plaza Loyvanta.
           </p>
         </div>
         <div className="flex shrink-0 gap-3">
@@ -168,7 +168,7 @@ export default function AdminAnalyticsPage() {
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-sm font-bold text-mp-navy">Ranking de Locatarios</h2>
-            <p className="mt-1 text-xs text-mp-navy/50">Líderes en engagement y generación de valor Elevva.</p>
+            <p className="mt-1 text-xs text-mp-navy/50">Líderes en engagement y generación de valor Loyvanta.</p>
           </div>
         </div>
 
@@ -223,7 +223,7 @@ export default function AdminAnalyticsPage() {
         >
           <span className="text-2xl">🏬</span>
           <p className="mt-3 font-bold">Añadir Locatario</p>
-          <p className="mt-1 text-xs text-white/60">Integra un nuevo comercio al ecosistema Elevva.</p>
+          <p className="mt-1 text-xs text-white/60">Integra un nuevo comercio al ecosistema Loyvanta.</p>
         </Link>
 
         <Link href="/admin/dashboard/ajustes" className="rounded-2xl bg-white p-6 shadow-sm transition hover:bg-black/5">

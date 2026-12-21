@@ -52,5 +52,5 @@ app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
 
 const port = Number(process.env.PORT) || 4000;
 app.listen(port, () => {
-  console.log(`Elevva API listening on http://localhost:${port}`);
+  console.log(`Loyvanta API listening on http://localhost:${port}`);
 });
