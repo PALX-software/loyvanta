@@ -49,7 +49,7 @@ export default function LoginScreen({ navigation }: Props) {
               <Text style={styles.badgeText}>★</Text>
             </View>
             <Text style={styles.logo}>
-              Elev<Text style={{ color: colors.secondary }}>va</Text>
+              Loy<Text style={{ color: colors.secondary }}>vanta</Text>
             </Text>
             <Text style={styles.tagline}>Tu membresía de beneficios, siempre contigo</Text>
           </View>

@@ -7,14 +7,14 @@ const features = [
     icon: "📍",
     title: "Sin Fricción",
     description:
-      "Acércate a tus tiendas favoritas o muestra tu QR al pagar. Elevva detecta tu visita y acredita puntos automáticamente — sin apps por marca, sin tickets que guardar.",
+      "Acércate a tus tiendas favoritas o muestra tu QR al pagar. Loyvanta detecta tu visita y acredita puntos automáticamente — sin apps por marca, sin tickets que guardar.",
   },
   {
     tag: "ELITE",
     icon: "★",
     title: "Privilegios VIP",
     description:
-      "Acceso a lounges exclusivos, servicio de concierge personalizado y eventos de preventa solo para miembros de nivel Elevva Platinum o Elevva Elite.",
+      "Acceso a lounges exclusivos, servicio de concierge personalizado y eventos de preventa solo para miembros de nivel Loyvanta Platinum o Loyvanta Elite.",
     highlighted: true,
   },
   {
@@ -85,7 +85,7 @@ export default function Home() {
               Cada visita a tu plaza debería valer algo. Ahora lo hace.
             </h1>
             <p className="mt-5 max-w-lg text-lg text-white/70">
-              Elevva convierte cada compra, cada café, cada tarde de shopping en puntos y beneficios reales —
+              Loyvanta convierte cada compra, cada café, cada tarde de shopping en puntos y beneficios reales —
               automático, sin apps por tienda ni tickets que guardar.
             </p>
             <div className="mt-8 flex flex-wrap gap-4">
@@ -93,7 +93,7 @@ export default function Home() {
                 href="#unete"
                 className="rounded-full bg-mp-gold px-7 py-3.5 text-sm font-bold text-mp-navy transition hover:opacity-90"
               >
-                Descargar Elevva
+                Descargar Loyvanta
               </a>
               <a
                 href="#beneficios"
@@ -171,7 +171,7 @@ export default function Home() {
               {/* Phone 1: Home */}
               <div className="w-44 rounded-[2rem] border-4 border-mp-navy bg-white p-3 shadow-xl">
                 <div className="flex items-center justify-between px-1">
-                  <span className="text-xs font-bold text-mp-navy">Elevva</span>
+                  <span className="text-xs font-bold text-mp-navy">Loyvanta</span>
                   <span className="h-2 w-2 rounded-full bg-mp-gold" />
                 </div>
                 <div className="mt-3 rounded-xl bg-mp-navy p-3">
@@ -202,17 +202,17 @@ export default function Home() {
           </div>
         </section>
 
-        {/* Elevva Elite */}
+        {/* Loyvanta Elite */}
         <section id="elite" className="bg-mp-surface py-24">
           <div className="mx-auto max-w-4xl px-6 text-center">
             <span className="inline-block rounded-full bg-mp-navy px-4 py-1.5 text-xs font-bold text-mp-gold">
-              ★ ELEVVA ELITE
+              ★ LOYVANTA ELITE
             </span>
             <h2 className="mt-5 text-3xl font-bold tracking-tight text-mp-navy">
               ¿Y si no esperaras a subir de nivel?
             </h2>
             <p className="mt-4 text-mp-navy/60">
-              Elevva Elite te da el doble de puntos y beneficios VIP desde el primer día — sin acumular, sin
+              Loyvanta Elite te da el doble de puntos y beneficios VIP desde el primer día — sin acumular, sin
               esperar. No es otro nivel que alcanzar, es saltarte la fila.
             </p>
 
@@ -274,7 +274,7 @@ export default function Home() {
                 Fomente la lealtad con inteligencia de tráfico
               </h2>
               <p className="mt-4 text-white/60">
-                Elevva ofrece a los retailers una visión granular del comportamiento del cliente. Premiamos la
+                Loyvanta ofrece a los retailers una visión granular del comportamiento del cliente. Premiamos la
                 frecuencia de visita y generamos datos de intención de compra para optimizar su estrategia de
                 marketing contextual.
               </p>

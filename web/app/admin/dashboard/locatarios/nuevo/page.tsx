@@ -105,7 +105,7 @@ export default function NuevoLocatarioPage() {
       </p>
       <h1 className="mt-2 text-3xl font-bold text-mp-navy">Registrar Nuevo Locatario</h1>
       <p className="mt-3 max-w-xl text-sm text-mp-navy/60">
-        Complete los detalles para integrar una nueva marca al ecosistema Elevva Malls. Asegúrese de que toda la
+        Complete los detalles para integrar una nueva marca al ecosistema Loyvanta Malls. Asegúrese de que toda la
         información legal y administrativa sea precisa para el proceso de onboarding premium.
       </p>
 
@@ -118,7 +118,7 @@ export default function NuevoLocatarioPage() {
         <div className="grid gap-6 rounded-2xl bg-white p-8 shadow-sm sm:grid-cols-2">
           <Field label="Razón Social del Negocio" placeholder="Ej. Luxury Retail Group S.A. de C.V." value={legalName} onChange={setLegalName} className="sm:col-span-2" />
           <Field label="RFC / ID Legal" placeholder="LRG900101-ABC" value={taxId} onChange={setTaxId} />
-          <Field label="Nombre Comercial (Brand Name)" placeholder="Ej. Elevva Couture" value={brandName} onChange={setBrandName} required />
+          <Field label="Nombre Comercial (Brand Name)" placeholder="Ej. Loyvanta Couture" value={brandName} onChange={setBrandName} required />
         </div>
       </section>
 
@@ -163,7 +163,7 @@ export default function NuevoLocatarioPage() {
       <section className="mt-10 grid gap-8 md:grid-cols-[260px_1fr]">
         <div>
           <h2 className="font-bold text-mp-navy">Configuración de Recompensas</h2>
-          <p className="mt-1 text-sm text-mp-navy/50">Defina los incentivos iniciales para los miembros del programa Elevva Rewards.</p>
+          <p className="mt-1 text-sm text-mp-navy/50">Defina los incentivos iniciales para los miembros del programa Loyvanta Rewards.</p>
         </div>
         <div className="rounded-2xl bg-white p-8 shadow-sm">
           <p className="text-xs font-bold uppercase tracking-wide text-mp-navy/50">Multiplicador de Puntos Inicial</p>
@@ -201,7 +201,7 @@ export default function NuevoLocatarioPage() {
       <section className="mt-10 grid gap-8 md:grid-cols-[260px_1fr]">
         <div>
           <h2 className="font-bold text-mp-navy">Carga de Activos</h2>
-          <p className="mt-1 text-sm text-mp-navy/50">Logotipo y fotografía de portada para el perfil digital en la App de Elevva.</p>
+          <p className="mt-1 text-sm text-mp-navy/50">Logotipo y fotografía de portada para el perfil digital en la App de Loyvanta.</p>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <UploadBox
