@@ -23,6 +23,8 @@ describe("production config", () => {
     DATABASE_URL: "postgresql://loyvanta_app:example@example.com:5432/postgres?schema=loyvanta&sslmode=require",
     CLIENT_URL: "https://loyvanta.example.com",
     CORS_ALLOWED_ORIGINS: "https://admin.example.com",
+    IMAGE_STORAGE: "local",
+    LOCAL_UPLOADS_PERSISTENT: "true",
   };
   it("accepts a restricted, TLS database connection and HTTPS origins", () => {
     expect(() => assertProductionEnvironment(valid)).not.toThrow();
@@ -32,6 +34,10 @@ describe("production config", () => {
     expect(() => assertProductionEnvironment({ ...valid, DATABASE_URL: valid.DATABASE_URL.replace("schema=loyvanta", "schema=public") })).toThrow();
     expect(() => assertProductionEnvironment({ ...valid, DATABASE_URL: valid.DATABASE_URL.replace("schema=loyvanta", "schema=elevva") })).toThrow();
     expect(() => assertProductionEnvironment({ ...valid, DATABASE_URL: valid.DATABASE_URL.replace("loyvanta_app", "postgres") })).toThrow();
+  });
+  it("rejects ephemeral production storage and missing Supabase credentials", () => {
+    expect(() => assertProductionEnvironment({ ...valid, LOCAL_UPLOADS_PERSISTENT: "false" })).toThrow();
+    expect(() => assertProductionEnvironment({ ...valid, IMAGE_STORAGE: "supabase" })).toThrow();
   });
   it("rejects public self-scan, short JWT secrets, and HTTP origins", () => {
     expect(() => assertProductionEnvironment({ ...valid, ALLOW_SELF_SCAN: "true" })).toThrow();

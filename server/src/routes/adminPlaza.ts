@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
-import { upload } from "../lib/upload";
+import { saveUpload, upload } from "../lib/upload";
 import { AuthedRequest, requireRole } from "../middleware/auth";
 
 const router = Router();
@@ -42,9 +42,6 @@ router.patch("/", async (req: AuthedRequest, res) => {
   res.json(plaza);
 });
 
-router.post("/upload", upload.single("file"), (req, res) => {
-  if (!req.file) return res.status(400).json({ error: "No file uploaded" });
-  res.json({ url: `/uploads/${req.file.filename}` });
-});
+router.post("/upload", upload.single("file"), saveUpload);
 
 export default router;

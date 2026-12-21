@@ -1,3 +1,5 @@
+import { imageStorageSettings } from "./imageStorage";
+
 export function allowedOrigins(env: NodeJS.ProcessEnv = process.env): string[] {
   return [env.CLIENT_URL, ...(env.CORS_ALLOWED_ORIGINS ?? "").split(",")]
     .map((value) => value?.trim())
@@ -30,6 +32,7 @@ export function assertProductionEnvironment(env: NodeJS.ProcessEnv = process.env
   if (!env.CLIENT_URL || allowedOrigins(env).length === 0) {
     throw new Error("Set CLIENT_URL to the verified HTTPS front-end origin.");
   }
+  imageStorageSettings(env);
   if (env.ALLOW_SELF_SCAN === "true") {
     throw new Error("ALLOW_SELF_SCAN is forbidden in production.");
   }
