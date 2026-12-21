@@ -91,7 +91,7 @@ export default function HomeScreen() {
             <Text style={styles.welcomeLabel}>BIENVENIDO</Text>
             <Text style={styles.welcomeName}>{user?.name.split(" ")[0]}</Text>
           </View>
-          <Text style={styles.logo}>ELEVVA</Text>
+          <Text style={styles.logo}>LOYVANTA</Text>
           <Text style={styles.bell}>🔔</Text>
         </View>
 
@@ -100,7 +100,7 @@ export default function HomeScreen() {
             <View>
               <Text style={styles.tierCardLabel}>{tierLabels[wallet.tier]?.replace("Nivel ", "").toUpperCase()} MEMBER</Text>
               <Text style={styles.tierPoints}>{wallet.points.toLocaleString("es-MX")}</Text>
-              <Text style={styles.tierCaption}>Elevva Points</Text>
+              <Text style={styles.tierCaption}>Loyvanta Points</Text>
             </View>
             <View style={styles.medal}>
               <Text style={{ fontSize: 20 }}>🏅</Text>

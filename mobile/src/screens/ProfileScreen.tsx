@@ -57,7 +57,7 @@ export default function ProfileScreen() {
         <View style={styles.eliteCard}>
           {subscription.isElite ? (
             <>
-              <Text style={styles.eliteBadge}>★ ELEVVA ELITE ACTIVA</Text>
+              <Text style={styles.eliteBadge}>★ LOYVANTA ELITE ACTIVA</Text>
               {subscription.renewsAt && (
                 <Text style={styles.eliteText}>
                   Se renueva el{" "}
@@ -70,7 +70,7 @@ export default function ProfileScreen() {
             </>
           ) : (
             <>
-              <Text style={styles.eliteBadge}>★ ELEVVA ELITE</Text>
+              <Text style={styles.eliteBadge}>★ LOYVANTA ELITE</Text>
               <Text style={styles.eliteText}>
                 Duplica tus puntos y desbloquea beneficios VIP al instante, desde ${subscription.priceMxn.toLocaleString("es-MX")} MXN/mes.
               </Text>

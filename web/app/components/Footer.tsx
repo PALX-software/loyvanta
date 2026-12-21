@@ -20,7 +20,7 @@ export default function Footer() {
         <div className="grid gap-10 md:grid-cols-[2fr_1fr_1fr_1fr]">
           <div>
             <span className="text-xl font-bold text-mp-navy">
-              Elev<span className="text-mp-gold">va</span>
+              Loy<span className="text-mp-gold">vanta</span>
             </span>
             <p className="mt-3 max-w-xs text-sm">
               Redefiniendo el lujo y el reconocimiento en el retail moderno.
@@ -42,7 +42,7 @@ export default function Footer() {
         </div>
 
         <div className="mt-12 flex flex-col items-center justify-between gap-4 border-t border-black/5 pt-6 text-xs uppercase tracking-wide md:flex-row">
-          <p>© {new Date().getFullYear()} Elevva Global. El prestigio es nuestra moneda.</p>
+          <p>© {new Date().getFullYear()} Loyvanta by Zeqhora. El prestigio es nuestra moneda.</p>
           <span>Español (ES)</span>
         </div>
       </div>

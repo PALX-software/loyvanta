@@ -44,7 +44,7 @@ export default function RegisterScreen({ navigation }: Props) {
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
           <View style={styles.brand}>
             <Text style={styles.logo}>
-              Elev<Text style={{ color: colors.secondary }}>va</Text>
+              Loy<Text style={{ color: colors.secondary }}>vanta</Text>
             </Text>
             <Text style={styles.tagline}>Únete y empieza a acumular beneficios</Text>
           </View>

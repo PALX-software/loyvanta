@@ -8,5 +8,5 @@ if (!process.env.JWT_SECRET) {
 
 const port = Number(process.env.PORT) || 4000;
 app.listen(port, () => {
-  console.log(`Elevva API listening on http://localhost:${port}`);
+  console.log(`Loyvanta API listening on http://localhost:${port}`);
 });

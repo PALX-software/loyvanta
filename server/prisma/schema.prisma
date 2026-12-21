@@ -26,7 +26,7 @@ model User {
   validUntil   DateTime
   createdAt    DateTime @default(now())
 
-  // Elevva Elite: paid subscription, independent of the points-based tier above.
+  // Loyvanta Elite: paid subscription, independent of the points-based tier above.
   subscriptionStatus       String    @default("NONE") // NONE | ACTIVE | CANCELED | PAST_DUE
   stripeCustomerId         String?   @unique
   stripeSubscriptionId     String?   @unique
