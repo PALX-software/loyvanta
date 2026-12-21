@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { z } from "zod";
 
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const BUCKET = "loyvanta-stores";
@@ -113,9 +114,13 @@ export function createImageStore(env: NodeJS.ProcessEnv = process.env, fetcher: 
           body: JSON.stringify({ email: settings.email, password: settings.password })
         });
         if (!response.ok) throw unavailable();
-        const session = await response.json().catch(() => null);
-        if (typeof session?.access_token !== "string" || session.user?.id !== settings.userId ||
-            typeof session.expires_in !== "number" || session.expires_in <= 0 || session.expires_in > 86400) throw unavailable();
+        const parsed = z.object({
+          access_token: z.string().min(1),
+          expires_in: z.number().int().positive().max(86400),
+          user: z.object({ id: z.string() }),
+        }).safeParse(await response.json().catch(() => null));
+        if (!parsed.success || parsed.data.user.id !== settings.userId) throw unavailable();
+        const session = parsed.data;
         token = { value: session.access_token, expiresAt: Date.now() + session.expires_in * 1000 };
         return token.value;
       })().finally(() => { loginInFlight = undefined; });
