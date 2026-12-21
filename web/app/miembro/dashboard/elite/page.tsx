@@ -49,7 +49,7 @@ function EliteContent() {
         .then((result) => {
           setBanner(
             result.isElite
-              ? "¡Bienvenido a Elevva Elite! Tu suscripción está activa."
+              ? "¡Bienvenido a Loyvanta Elite! Tu suscripción está activa."
               : "Pago recibido, esperando confirmación..."
           );
           load();
@@ -94,7 +94,7 @@ function EliteContent() {
   return (
     <div className="mx-auto max-w-2xl px-8 py-10">
       <p className="text-xs font-bold tracking-wide text-mp-gold-dark">★ MEMBRESÍA PREMIUM</p>
-      <h1 className="mt-1 text-3xl font-bold text-mp-navy">Elevva Elite</h1>
+      <h1 className="mt-1 text-3xl font-bold text-mp-navy">Loyvanta Elite</h1>
       <p className="mt-2 text-sm text-mp-navy/60">
         Beneficios premium instantáneos, sin esperar a subir de nivel por puntos.
       </p>
@@ -155,7 +155,7 @@ function EliteContent() {
               disabled={loading || !sub.configured}
               className="mt-8 w-full rounded-lg bg-mp-gold py-3 text-sm font-bold text-mp-navy hover:opacity-90 disabled:opacity-40"
             >
-              {loading ? "Redirigiendo a pago seguro..." : "Suscribirme a Elevva Elite"}
+              {loading ? "Redirigiendo a pago seguro..." : "Suscribirme a Loyvanta Elite"}
             </button>
           )}
         </div>

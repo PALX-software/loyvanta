@@ -47,7 +47,7 @@ router.post("/checkout", async (req: AuthedRequest, res) => {
         price_data: {
           currency: ELITE_CURRENCY,
           product_data: {
-            name: "Elevva Elite",
+            name: "Loyvanta Elite",
             description: "Beneficios premium instantáneos: duplicación de puntos, acceso VIP y más.",
           },
           unit_amount: ELITE_PRICE_MXN_CENTS,

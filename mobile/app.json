@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Elevva",
+    "name": "Loyvanta",
     "slug": "elevva",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -9,7 +9,7 @@
     "ios": {
       "supportsTablet": true,
       "infoPlist": {
-        "NSLocationWhenInUseUsageDescription": "Elevva usa tu ubicación para confirmar tu visita a tiendas participantes y acreditarte puntos."
+        "NSLocationWhenInUseUsageDescription": "Loyvanta usa tu ubicación para confirmar tu visita a tiendas participantes y acreditarte puntos."
       }
     },
     "android": {
@@ -29,7 +29,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Elevva usa tu ubicación para confirmar tu visita a tiendas participantes y acreditarte puntos."
+          "locationWhenInUsePermission": "Loyvanta usa tu ubicación para confirmar tu visita a tiendas participantes y acreditarte puntos."
         }
       ]
     ]

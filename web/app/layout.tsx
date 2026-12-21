@@ -13,9 +13,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Elevva — Tu membresía de beneficios",
+  title: "Loyvanta by Zeqhora — Tu membresía de beneficios",
   description:
-    "Acumula puntos, desbloquea niveles y disfruta beneficios exclusivos en tus tiendas favoritas del centro comercial con Elevva.",
+    "Acumula puntos, desbloquea niveles y disfruta beneficios exclusivos en tus tiendas favoritas del centro comercial con Loyvanta.",
 };
 
 export default function RootLayout({

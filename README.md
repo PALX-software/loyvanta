@@ -1,6 +1,10 @@
-# Elevva
+# Loyvanta by Zeqhora
 
 App de fidelidad para centro comercial, con tres perfiles: Usuario de Recompensas, Administrador de Plaza y Locatario (Panel de Comercio).
+
+## Identidad y compatibilidad
+
+Loyvanta es la plataforma de fidelización de Zeqhora. El nombre comercial reemplaza a Elevva; los identificadores internos existentes (`elevva`, claves de sesión y recursos de Supabase) se conservan para mantener la compatibilidad. El dominio y las direcciones de correo de producción están pendientes de validación y configuración.
 
 ## Estructura
 
@@ -86,7 +90,7 @@ Para comparar un cambio (prompt, modelo o effort), corre otra variante, por ejem
 | Administrador de Plaza | `/admin` | `admin@demo.com` | `demo1234` |
 | Locatario | `/comercio` | `retailer@demo.com` | `demo1234` |
 
-## Elevva Elite (suscripción, Stripe test mode)
+## Loyvanta Elite (suscripción, Stripe test mode)
 
 Para activar los cobros de prueba:
 1. Crea una cuenta gratis en [stripe.com](https://stripe.com) (no pide tarjeta en modo prueba)

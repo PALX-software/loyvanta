@@ -35,7 +35,7 @@ export default function ComercioShell({ children }: { children: React.ReactNode 
     <div className="flex min-h-screen bg-mp-surface text-black">
       <aside className="hidden w-64 shrink-0 flex-col border-r border-black/5 bg-white px-6 py-8 md:flex">
         <div>
-          <p className="text-xl font-black tracking-tight">ELEVVA</p>
+          <p className="text-xl font-black tracking-tight">LOYVANTA</p>
           <p className="text-[11px] text-black/40">Brand Dashboard</p>
         </div>
 
