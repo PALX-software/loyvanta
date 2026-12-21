@@ -4,7 +4,9 @@ App de fidelidad para centro comercial, con tres perfiles: Usuario de Recompensa
 
 ## Identidad y compatibilidad
 
-Loyvanta es la plataforma de fidelización de Zeqhora. El nombre comercial reemplaza a Elevva; los identificadores internos existentes (`elevva`, claves de sesión y recursos de Supabase) se conservan para mantener la compatibilidad. El dominio y las direcciones de correo de producción están pendientes de validación y configuración.
+Loyvanta es la plataforma de fidelización de Zeqhora. Su identidad comercial y técnica utiliza el nombre Loyvanta. El dominio y las direcciones de correo de producción están pendientes de validación y configuración.
+
+**Actualización de instalaciones de desarrollo anteriores:** el nuevo contenedor y volumen de PostgreSQL tienen nombres `loyvanta-db` y `loyvanta_db_data`; el volumen anterior no se elimina ni se reutiliza automáticamente. Si contiene datos que necesitas conservar, haz una copia con `pg_dump` antes de detener la instalación antigua, cambia el nombre de la base y restaura en la nueva instalación mediante `pg_restore` o `psql`, según el formato de la copia. No uses `docker compose down -v` sobre la instalación anterior. Actualiza los archivos `.env` locales. Las claves de sesión web/móvil y el slug Expo también cambian: será necesario volver a iniciar sesión; no se borran usuarios ni registros de PostgreSQL.
 
 ## Estructura
 
@@ -45,10 +47,10 @@ npm run dev
 
 ## Tests
 
-Los tests de la API corren contra una base de datos aparte (`elevva_test`) para no tocar tus datos:
+Los tests de la API corren contra una base de datos aparte (`loyvanta_test`) para no tocar tus datos:
 
 ```bash
-docker compose exec db createdb -U elevva elevva_test   # solo la primera vez
+docker compose exec db createdb -U loyvanta loyvanta_test   # solo la primera vez
 cd server
 npm test
 ```
@@ -69,7 +71,7 @@ Un asistente en los tres portales (`/miembro`, `/comercio`, `/admin` → "Asiste
 26 preguntas reales de los tres roles (estadísticas, reglas del programa, privacidad y fuera de tema) contra una base de datos de prueba con valores conocidos (`server/evals/`). Se califica con código: herramienta correcta, cifras correctas y nada de datos personales. Por cada caso se registran costo, latencia, tokens y pasos.
 
 ```bash
-docker compose exec db createdb -U elevva elevva_eval   # solo la primera vez
+docker compose exec db createdb -U loyvanta loyvanta_eval   # solo la primera vez
 cd server
 npm run eval -- --variant baseline --approve-harness    # la primera vez, después de revisar evals/
 npm run eval -- --variant baseline

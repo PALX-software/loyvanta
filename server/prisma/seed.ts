@@ -4,7 +4,7 @@ import "dotenv/config";
 import { assertLocalDatabaseUrl } from "../src/lib/databaseSafety";
 
 if (process.env.NODE_ENV === "production") throw new Error("Demo seed is disabled in production.");
-assertLocalDatabaseUrl(process.env.DATABASE_URL, "elevva");
+assertLocalDatabaseUrl(process.env.DATABASE_URL, "loyvanta");
 
 const prisma = new PrismaClient();
 
