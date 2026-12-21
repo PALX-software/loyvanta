@@ -18,7 +18,38 @@ El entorno de producción requiere `DATABASE_URL` con el pooler de sesión de Su
 postgresql://<login>.<project-ref>:<password>@<session-pooler>:5432/postgres?schema=elevva&sslmode=require&connection_limit=3
 ```
 
-**No ejecutar** `prisma migrate dev`, `prisma db push`, `prisma migrate deploy`, el seed, tests o evaluaciones contra el proyecto compartido sin un plan de migración revisado. Las tablas existentes se crearon previamente; es necesario comparar su DDL con las migraciones del repositorio y establecer la línea base de Prisma sin recrear tablas o tocar `public`. Seed, pruebas y evaluaciones están restringidos a las bases locales `elevva`, `elevva_test` y `elevva_eval`.
+**No ejecutar** `prisma migrate dev`, `prisma db push`, `prisma migrate deploy`, el seed, tests o evaluaciones contra el proyecto compartido sin un plan de migración revisado. Las tablas existentes se crearon previamente. Auditoría de solo lectura (21 de diciembre de 2026): las dos migraciones del repositorio coinciden con las 11 tablas, 121 columnas, 22 restricciones y 30 índices del esquema privado. No existe historial `_prisma_migrations`. Falta establecer la línea base de Prisma sin recrear tablas o tocar `public`. Seed, pruebas y evaluaciones están restringidos a las bases locales `elevva`, `elevva_test` y `elevva_eval`.
+
+### Línea base pendiente
+
+Solo desde un entorno de migraciones autorizado, con una credencial de administración del esquema privado (no la credencial del runtime), confirmar la URL de conexión y volver a comparar el esquema antes de marcar las migraciones como aplicadas:
+
+```sh
+npx prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --exit-code
+npx prisma migrate resolve --applied 20261110024725_init
+npx prisma migrate resolve --applied 20261110025254_assistant_runs
+npx prisma migrate status
+```
+
+Detenerse si hay diferencias o si se detectan cambios concurrentes. No usar `migrate deploy` hasta completar y verificar la línea base. Guardar la URL de migraciones por separado de `DATABASE_URL` del runtime.
+
+## Cloudflare Pages y API
+
+Configurar el proyecto Pages conectado al repositorio **PALX-software/loyvanta**, cuando se autorice la publicación:
+
+| Ajuste | Valor |
+|---|---|
+| Rama de producción | `master` |
+| Directorio raíz | `web` |
+| Comando de compilación | `npm run build && node scripts/verify-static-export.mjs` |
+| Directorio de salida | `out` |
+| Node | 22 (`NODE_VERSION=22`) |
+| `LOYVANTA_STATIC_EXPORT` | `1` |
+| `NEXT_PUBLIC_API_URL` | Origen HTTPS del API real, sin barra final |
+
+La compilación falla si el origen HTTPS no está configurado. El build convencional de Next.js sigue disponible sin `LOYVANTA_STATIC_EXPORT`. No añadir secretos al entorno público del frontend. Los portales estáticos no contienen información privada de los usuarios; los datos se solicitan al API, que debe seguir verificando autorización por rol y plaza. Restringir el acceso al ambiente de prueba antes de usar usuarios reales.
+
+La API dispone de un contenedor Node.js 22 / Prisma que se puede construir desde `server` con `docker build -t loyvanta-api .`. La imagen no incluye credenciales y ejecuta un usuario no privilegiado. Necesita variables de producción y almacenamiento persistente para `/app/uploads` hasta integrar los buckets. El endpoint `/health` comprueba el proceso y `/ready` la conexión a PostgreSQL. CI comprueba únicamente el arranque de la imagen, sin conectarse a Supabase. No se ha contratado Cloudflare Containers (requiere Workers Paid), ni desplegado todavía la API.
 
 ## Variables de producción
 
@@ -30,7 +61,8 @@ postgresql://<login>.<project-ref>:<password>@<session-pooler>:5432/postgres?sch
 | API | `CLIENT_URL` | Origen HTTPS confirmado del portal web. |
 | API | `CORS_ALLOWED_ORIGINS` | Orígenes adicionales HTTPS, separados por comas (opcional). |
 | API | `PORT` | Puerto del servicio. |
-| Web | `NEXT_PUBLIC_API_URL` | URL HTTPS pública del API. |
+| Web | `NEXT_PUBLIC_API_URL` | Origen HTTPS público del API, sin barra final para Pages. |
+| Web | `LOYVANTA_STATIC_EXPORT=1` | Activa la exportación estática para Cloudflare Pages. |
 | Móvil | `EXPO_PUBLIC_API_URL` | URL HTTPS pública del API. |
 
 `ALLOW_SELF_SCAN` nunca debe habilitarse en producción. Stripe y el asistente permanecen deshabilitados mientras no existan claves configuradas de forma segura. El almacenamiento actual de imágenes del API es local; antes de usar un hosting con disco efímero, integrar los buckets privados de Supabase con permisos limitados y revisar acceso a logotipos/promociones.

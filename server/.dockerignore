@@ -1,0 +1,15 @@
+# Only the sources used by the build are sent to Docker.
+*
+!package.json
+!package-lock.json
+!tsconfig.json
+!prisma/
+!prisma/**
+!src/
+!src/**
+!knowledge/
+!knowledge/**
+# Never package local secrets or private key files.
+**/.env*
+**/*.pem
+**/*.key
