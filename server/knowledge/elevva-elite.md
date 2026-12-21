@@ -1,10 +1,10 @@
 ---
 id: elite
-title: Elevva Elite (suscripción)
+title: Loyvanta Elite (suscripción)
 roles: user, admin, retailer
 ---
-# Qué es Elevva Elite
-Elevva Elite es una suscripción mensual de pago, independiente de los niveles por puntos. No es otro nivel que alcanzar: da beneficios VIP desde el primer día.
+# Qué es Loyvanta Elite
+Loyvanta Elite es una suscripción mensual de pago, independiente de los niveles por puntos. No es otro nivel que alcanzar: da beneficios VIP desde el primer día.
 
 # Precio
 Cuesta $199 MXN al mes. Se paga con tarjeta mediante Stripe y se renueva cada mes de forma automática.

@@ -133,7 +133,7 @@ function mkdirNoFollow(dir) {
 // the same list so a suffixed ref never gets an extensionless shadow.
 const REF_EXTS = ['', '.html', '.txt', '.json'];
 
-// --- Elevva assistant hooks ---------------------------------------------------
+// --- Loyvanta assistant hooks ---------------------------------------------------
 //
 // Runs the real agent (src/assistant/agent.ts: same prompts, tools, retries and
 // role scoping as POST /assistant/chat) against a separate database seeded with
@@ -143,6 +143,7 @@ const REF_EXTS = ['', '.html', '.txt', '.json'];
 //      ASSISTANT_MODEL / ASSISTANT_EFFORT to try variants, ANTHROPIC_API_KEY (required).
 
 import { execSync } from 'node:child_process';
+import { assertLocalDatabaseUrl } from '../src/lib/databaseSafety.ts';
 
 let app = null; // loaded lazily, after DATABASE_URL points at the eval database
 
@@ -150,6 +151,7 @@ let app = null; // loaded lazily, after DATABASE_URL points at the eval database
 async function loadCases() {
   process.env.DATABASE_URL = process.env.EVAL_DATABASE_URL
     ?? 'postgresql://elevva:elevva@localhost:5432/elevva_eval?schema=public';
+  assertLocalDatabaseUrl(process.env.DATABASE_URL, 'elevva_eval');
   process.env.JWT_SECRET ??= 'eval-only';
   execSync('npx prisma migrate deploy', { stdio: 'ignore', env: process.env });
   const [{ prisma }, agent, client, fixture, cases, grader] = await Promise.all([

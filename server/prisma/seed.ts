@@ -1,5 +1,10 @@
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
+import "dotenv/config";
+import { assertLocalDatabaseUrl } from "../src/lib/databaseSafety";
+
+if (process.env.NODE_ENV === "production") throw new Error("Demo seed is disabled in production.");
+assertLocalDatabaseUrl(process.env.DATABASE_URL, "elevva");
 
 const prisma = new PrismaClient();
 

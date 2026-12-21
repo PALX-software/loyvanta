@@ -281,7 +281,7 @@ export default function AssistantChat({
             <span className="flex h-12 w-12 items-center justify-center rounded-full bg-mp-navy text-xl text-mp-gold">✦</span>
             <p className="mt-4 text-base font-bold text-mp-navy">¿En qué te ayudo hoy?</p>
             <p className="mt-1 max-w-md text-sm text-mp-navy/60">
-              Pregunta sobre tus estadísticas o sobre el programa de lealtad Elevva. Prueba con alguna de estas:
+              Pregunta sobre tus estadísticas o sobre el programa de lealtad Loyvanta. Prueba con alguna de estas:
             </p>
             <div className="mt-5 flex max-w-2xl flex-wrap justify-center gap-2">
               {suggestions.map((s) => (

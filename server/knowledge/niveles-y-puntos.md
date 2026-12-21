@@ -4,7 +4,7 @@ title: Niveles y puntos
 roles: user, admin, retailer
 ---
 # Niveles de membresía
-Elevva tiene tres niveles según los puntos acumulados del socio:
+Loyvanta tiene tres niveles según los puntos acumulados del socio:
 - Silver: desde 0 puntos. Es el nivel inicial de todo socio nuevo.
 - Gold: desde 5,000 puntos.
 - Platinum: desde 15,000 puntos. Incluye acceso libre al VIP Lounge y preventas exclusivas.
