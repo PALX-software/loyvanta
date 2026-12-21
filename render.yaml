@@ -1,0 +1,35 @@
+# Free staging only. Do not enable billing, preview environments or auto-deploys.
+# Enter the required values in Render's protected environment settings.
+services:
+  - type: web
+    name: loyvanta-api-staging
+    runtime: docker
+    region: oregon
+    plan: free
+    branch: master
+    rootDir: server
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    autoDeployTrigger: "off"
+    healthCheckPath: /ready
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: IMAGE_STORAGE
+        value: supabase
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: CLIENT_URL
+        sync: false
+      - key: LOYVANTA_STORAGE_URL
+        sync: false
+      - key: LOYVANTA_STORAGE_PUBLISHABLE_KEY
+        sync: false
+      - key: LOYVANTA_STORAGE_EMAIL
+        sync: false
+      - key: LOYVANTA_STORAGE_PASSWORD
+        sync: false
+      - key: LOYVANTA_STORAGE_USER_ID
+        sync: false
