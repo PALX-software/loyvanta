@@ -35,6 +35,23 @@ describe("production config", () => {
     expect(() => assertProductionEnvironment({ ...valid, DATABASE_URL: valid.DATABASE_URL.replace("schema=loyvanta", "schema=elevva") })).toThrow();
     expect(() => assertProductionEnvironment({ ...valid, DATABASE_URL: valid.DATABASE_URL.replace("loyvanta_app", "postgres") })).toThrow();
   });
+  it.each([
+    "postgresql://loyvanta_app:example@db.xbdowxyqbukfeewmimgo.supabase.co:5432/postgres?schema=loyvanta&sslmode=require",
+    "postgresql://loyvanta_app.xbdowxyqbukfeewmimgo:example@aws-0-us-west-2.pooler.supabase.com:5432/postgres?schema=loyvanta&sslmode=require",
+  ])("rejects the shared Zeqhora project even with a restricted login", (DATABASE_URL) => {
+    expect(() => assertProductionEnvironment({ ...valid, DATABASE_URL })).toThrow(/shared Zeqhora database/);
+  });
+  it("rejects Storage Auth from the shared Zeqhora project", () => {
+    expect(() => assertProductionEnvironment({
+      ...valid,
+      IMAGE_STORAGE: "supabase",
+      LOYVANTA_STORAGE_URL: "https://xbdowxyqbukfeewmimgo.supabase.co",
+      LOYVANTA_STORAGE_PUBLISHABLE_KEY: "sb_publishable_test",
+      LOYVANTA_STORAGE_EMAIL: "storage@example.invalid",
+      LOYVANTA_STORAGE_PASSWORD: "test-only",
+      LOYVANTA_STORAGE_USER_ID: "12345678-1234-1234-1234-123456789012",
+    })).toThrow(/shared Zeqhora Auth/);
+  });
   it("rejects ephemeral production storage and missing Supabase credentials", () => {
     expect(() => assertProductionEnvironment({ ...valid, LOCAL_UPLOADS_PERSISTENT: "false" })).toThrow();
     expect(() => assertProductionEnvironment({ ...valid, IMAGE_STORAGE: "supabase" })).toThrow();

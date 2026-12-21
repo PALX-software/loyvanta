@@ -29,10 +29,21 @@ export function assertProductionEnvironment(env: NodeJS.ProcessEnv = process.env
     || !db.username || ["postgres", "supabase_admin", "service_role"].includes(db.username.split(".")[0])) {
     throw new Error("Production DATABASE_URL must use a restricted database login, SSL, and schema=loyvanta.");
   }
+  // The shared Zeqhora project has PUBLIC-executable SECURITY DEFINER
+  // functions. An external SQL login must not be enabled there until its
+  // effective privileges (including those functions) have been remediated.
+  const sharedProjectRef = "xbdowxyqbukfeewmimgo";
+  if (db.hostname.toLowerCase().split(".").includes(sharedProjectRef)
+      || decodeURIComponent(db.username).toLowerCase().split(".").includes(sharedProjectRef)) {
+    throw new Error("Loyvanta production must not connect to the shared Zeqhora database until its effective privileges have been reviewed.");
+  }
   if (!env.CLIENT_URL || allowedOrigins(env).length === 0) {
     throw new Error("Set CLIENT_URL to the verified HTTPS front-end origin.");
   }
-  imageStorageSettings(env);
+  const storage = imageStorageSettings(env);
+  if (storage.provider === "supabase" && new URL(storage.origin).hostname === sharedProjectRef + ".supabase.co") {
+    throw new Error("Use a separate, audited Loyvanta Storage project; the shared Zeqhora Auth policies have not been cleared.");
+  }
   if (env.ALLOW_SELF_SCAN === "true") {
     throw new Error("ALLOW_SELF_SCAN is forbidden in production.");
   }
