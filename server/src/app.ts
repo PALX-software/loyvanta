@@ -2,7 +2,9 @@ import cors from "cors";
 import "dotenv/config";
 import express, { NextFunction, Request, Response } from "express";
 import "express-async-errors";
-import path from "path";
+import multer from "multer";
+import { serveUpload } from "./lib/upload";
+import { ImageError } from "./lib/imageStorage";
 import adminRouter from "./routes/admin";
 import assistantRouter, { assistantAdminRouter } from "./routes/assistant";
 import adminAuthRouter from "./routes/adminAuth";
@@ -32,7 +34,7 @@ app.use(cors({
 app.post("/subscription/webhook", express.raw({ type: "application/json" }), handleStripeWebhook);
 
 app.use(express.json());
-app.use("/uploads", express.static(path.join(__dirname, "..", "uploads")));
+app.get("/uploads/:filename", serveUpload);
 
 app.get("/health", (_req, res) => res.json({ ok: true }));
 app.get("/ready", async (_req, res) => {
@@ -61,6 +63,8 @@ app.use("/retailer/auth", retailerAuthRouter);
 app.use("/retailer", retailerRouter);
 
 app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
+  if (err instanceof ImageError) return res.status(err.status).json({ error: err.message });
+  if (err instanceof multer.MulterError) return res.status(err.code === "LIMIT_FILE_SIZE" ? 413 : 400).json({ error: "Carga de imagen no válida" });
   console.error(err);
   if (err?.code === "P2025") {
     return res.status(401).json({ error: "Session no longer valid, please log in again" });
