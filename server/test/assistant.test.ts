@@ -65,7 +65,7 @@ describe("knowledge base retrieval", () => {
   });
 
   it("finds Elite pricing", () => {
-    const [top] = knowledgeBase().search("cuánto cuesta elevva elite al mes", "user");
+    const [top] = knowledgeBase().search("cuánto cuesta loyvanta elite al mes", "user");
     expect(top.docId).toBe("elite");
     expect(top.text).toContain("199");
   });

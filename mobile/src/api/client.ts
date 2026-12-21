@@ -12,7 +12,7 @@ export const API_URL = process.env.EXPO_PUBLIC_API_URL || defaultBaseUrl();
 
 export const api = axios.create({ baseURL: API_URL });
 
-export const TOKEN_KEY = "elevva_token";
+export const TOKEN_KEY = "loyvanta_token";
 
 api.interceptors.request.use(async (config) => {
   const token = await AsyncStorage.getItem(TOKEN_KEY);

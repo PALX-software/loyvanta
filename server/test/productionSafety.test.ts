@@ -4,15 +4,15 @@ import { allowedOrigins, assertProductionEnvironment } from "../src/lib/producti
 
 describe("local database safety", () => {
   it("allows the expected local PostgreSQL database", () => {
-    expect(() => assertLocalDatabaseUrl("postgresql://demo:demo@localhost:5432/elevva_test?schema=public", "elevva_test")).not.toThrow();
+    expect(() => assertLocalDatabaseUrl("postgresql://demo:demo@localhost:5432/loyvanta_test?schema=public", "loyvanta_test")).not.toThrow();
   });
   it.each([
     "postgresql://demo:demo@localhost:5432/postgres?schema=public",
-    "postgresql://demo:demo@example.com:5432/elevva_test?schema=public",
-    "postgresql://demo:demo@localhost:5432/elevva_test?schema=elevva",
+    "postgresql://demo:demo@example.com:5432/loyvanta_test?schema=public",
+    "postgresql://demo:demo@localhost:5432/loyvanta_test?schema=loyvanta",
     undefined,
   ])("refuses unsafe or invalid connection %s", (url) => {
-    expect(() => assertLocalDatabaseUrl(url, "elevva_test")).toThrow();
+    expect(() => assertLocalDatabaseUrl(url, "loyvanta_test")).toThrow();
   });
 });
 
@@ -20,7 +20,7 @@ describe("production config", () => {
   const valid = {
     NODE_ENV: "production",
     JWT_SECRET: "a-long-test-secret-not-a-real-credential-123",
-    DATABASE_URL: "postgresql://loyvanta_app:example@example.com:5432/postgres?schema=elevva&sslmode=require",
+    DATABASE_URL: "postgresql://loyvanta_app:example@example.com:5432/postgres?schema=loyvanta&sslmode=require",
     CLIENT_URL: "https://loyvanta.example.com",
     CORS_ALLOWED_ORIGINS: "https://admin.example.com",
   };
@@ -28,8 +28,9 @@ describe("production config", () => {
     expect(() => assertProductionEnvironment(valid)).not.toThrow();
     expect(allowedOrigins(valid)).toEqual(["https://loyvanta.example.com", "https://admin.example.com"]);
   });
-  it("rejects a connection to public and an elevated Postgres login", () => {
-    expect(() => assertProductionEnvironment({ ...valid, DATABASE_URL: valid.DATABASE_URL.replace("schema=elevva", "schema=public") })).toThrow();
+  it("rejects a connection to public, a legacy schema, and an elevated Postgres login", () => {
+    expect(() => assertProductionEnvironment({ ...valid, DATABASE_URL: valid.DATABASE_URL.replace("schema=loyvanta", "schema=public") })).toThrow();
+    expect(() => assertProductionEnvironment({ ...valid, DATABASE_URL: valid.DATABASE_URL.replace("schema=loyvanta", "schema=elevva") })).toThrow();
     expect(() => assertProductionEnvironment({ ...valid, DATABASE_URL: valid.DATABASE_URL.replace("loyvanta_app", "postgres") })).toThrow();
   });
   it("rejects public self-scan, short JWT secrets, and HTTP origins", () => {

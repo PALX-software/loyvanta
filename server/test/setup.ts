@@ -3,8 +3,8 @@ import { assertLocalDatabaseUrl } from "../src/lib/databaseSafety";
 
 // Tests run against a separate database so they never touch dev data.
 process.env.DATABASE_URL =
-  process.env.TEST_DATABASE_URL ?? "postgresql://elevva:elevva@localhost:5432/elevva_test?schema=public";
-assertLocalDatabaseUrl(process.env.DATABASE_URL, "elevva_test");
+  process.env.TEST_DATABASE_URL ?? "postgresql://loyvanta:loyvanta@localhost:5432/loyvanta_test?schema=public";
+assertLocalDatabaseUrl(process.env.DATABASE_URL, "loyvanta_test");
 process.env.JWT_SECRET ??= "test-secret";
 delete process.env.STRIPE_SECRET_KEY;
 

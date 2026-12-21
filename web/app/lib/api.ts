@@ -51,6 +51,6 @@ export function fileUrl(path?: string | null) {
   return `${API_URL}${path}`;
 }
 
-export const ADMIN_TOKEN_KEY = "elevva_admin_token";
-export const RETAILER_TOKEN_KEY = "elevva_retailer_token";
-export const MEMBER_TOKEN_KEY = "elevva_member_token";
+export const ADMIN_TOKEN_KEY = "loyvanta_admin_token";
+export const RETAILER_TOKEN_KEY = "loyvanta_retailer_token";
+export const MEMBER_TOKEN_KEY = "loyvanta_member_token";
