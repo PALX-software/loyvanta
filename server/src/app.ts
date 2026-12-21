@@ -16,10 +16,17 @@ import storesRouter from "./routes/stores";
 import subscriptionRouter from "./routes/subscription";
 import { handleStripeWebhook } from "./routes/subscriptionWebhook";
 import walletRouter from "./routes/wallet";
+import { allowedOrigins } from "./lib/productionConfig";
+import { prisma } from "./lib/prisma";
 
 const app = express();
 
-app.use(cors());
+// Only verified web origins may make browser requests in production. Native clients
+// and monitoring probes need not send an Origin header.
+const origins = process.env.NODE_ENV === "production" ? new Set(allowedOrigins()) : null;
+app.use(cors({
+  origin: (origin, callback) => callback(null, !origins || !origin || origins.has(origin)),
+}));
 // Stripe requires the raw body to verify webhook signatures, so this route
 // must be registered before the global express.json() body parser.
 app.post("/subscription/webhook", express.raw({ type: "application/json" }), handleStripeWebhook);
@@ -28,6 +35,14 @@ app.use(express.json());
 app.use("/uploads", express.static(path.join(__dirname, "..", "uploads")));
 
 app.get("/health", (_req, res) => res.json({ ok: true }));
+app.get("/ready", async (_req, res) => {
+  try {
+    await prisma.user.findFirst({ select: { id: true } });
+    res.json({ ok: true });
+  } catch {
+    res.status(503).json({ ok: false });
+  }
+});
 
 app.use("/auth", authRouter);
 app.use("/wallet", walletRouter);

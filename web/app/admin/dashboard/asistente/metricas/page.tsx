@@ -107,7 +107,7 @@ export default function AsistenteMetricasPage() {
       <div className="mt-2 flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-mp-navy">Métricas del Asistente</h1>
-          <p className="mt-2 text-sm text-mp-navy/60">Uso, latencia, costo y herramientas del Asistente Elevva.</p>
+          <p className="mt-2 text-sm text-mp-navy/60">Uso, latencia, costo y herramientas del Asistente Loyvanta.</p>
         </div>
         <div className="flex rounded-lg bg-white p-1 shadow-sm" role="group" aria-label="Periodo">
           {PERIODS.map((p) => (

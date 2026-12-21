@@ -1,0 +1,40 @@
+import { describe, expect, it } from "vitest";
+import { assertLocalDatabaseUrl } from "../src/lib/databaseSafety";
+import { allowedOrigins, assertProductionEnvironment } from "../src/lib/productionConfig";
+
+describe("local database safety", () => {
+  it("allows the expected local PostgreSQL database", () => {
+    expect(() => assertLocalDatabaseUrl("postgresql://demo:demo@localhost:5432/elevva_test?schema=public", "elevva_test")).not.toThrow();
+  });
+  it.each([
+    "postgresql://demo:demo@localhost:5432/postgres?schema=public",
+    "postgresql://demo:demo@example.com:5432/elevva_test?schema=public",
+    "postgresql://demo:demo@localhost:5432/elevva_test?schema=elevva",
+    undefined,
+  ])("refuses unsafe or invalid connection %s", (url) => {
+    expect(() => assertLocalDatabaseUrl(url, "elevva_test")).toThrow();
+  });
+});
+
+describe("production config", () => {
+  const valid = {
+    NODE_ENV: "production",
+    JWT_SECRET: "a-long-test-secret-not-a-real-credential-123",
+    DATABASE_URL: "postgresql://loyvanta_app:example@example.com:5432/postgres?schema=elevva&sslmode=require",
+    CLIENT_URL: "https://loyvanta.example.com",
+    CORS_ALLOWED_ORIGINS: "https://admin.example.com",
+  };
+  it("accepts a restricted, TLS database connection and HTTPS origins", () => {
+    expect(() => assertProductionEnvironment(valid)).not.toThrow();
+    expect(allowedOrigins(valid)).toEqual(["https://loyvanta.example.com", "https://admin.example.com"]);
+  });
+  it("rejects a connection to public and an elevated Postgres login", () => {
+    expect(() => assertProductionEnvironment({ ...valid, DATABASE_URL: valid.DATABASE_URL.replace("schema=elevva", "schema=public") })).toThrow();
+    expect(() => assertProductionEnvironment({ ...valid, DATABASE_URL: valid.DATABASE_URL.replace("loyvanta_app", "postgres") })).toThrow();
+  });
+  it("rejects public self-scan, short JWT secrets, and HTTP origins", () => {
+    expect(() => assertProductionEnvironment({ ...valid, ALLOW_SELF_SCAN: "true" })).toThrow();
+    expect(() => assertProductionEnvironment({ ...valid, JWT_SECRET: "change-me" })).toThrow();
+    expect(() => assertProductionEnvironment({ ...valid, CLIENT_URL: "http://loyvanta.example.com" })).toThrow();
+  });
+});
