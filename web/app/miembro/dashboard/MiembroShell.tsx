@@ -11,8 +11,13 @@ const navItems = [
   { href: "/miembro/dashboard/directorio", icon: "🏬", label: "Directorio" },
   { href: "/miembro/dashboard/billetera", icon: "💳", label: "Billetera" },
   { href: "/miembro/dashboard/campanas", icon: "🏷️", label: "Campañas" },
+  { href: "/miembro/dashboard/asistente", icon: "✦", label: "Asistente" },
   { href: "/miembro/dashboard/elite", icon: "★", label: "Loyvanta Elite" },
 ];
+
+function isActive(pathname: string, href: string, root = "/miembro/dashboard") {
+  return pathname === href || (href !== root && pathname.startsWith(`${href}/`));
+}
 
 interface MiniProfile {
   name: string;
@@ -39,7 +44,7 @@ export default function MiembroShell({ children }: { children: React.ReactNode }
 
   return (
     <div className="flex min-h-screen bg-mp-surface">
-      <aside className="flex w-64 shrink-0 flex-col border-r border-black/5 bg-white px-6 py-8">
+      <aside className="hidden w-64 shrink-0 flex-col border-r border-black/5 bg-white px-6 py-8 md:flex">
         <div>
           <p className="text-xl font-black tracking-tight text-mp-navy">Loyvanta</p>
           <p className="text-[10px] font-semibold tracking-wide text-mp-navy/40">GESTIÓN PREMIUM</p>
@@ -47,7 +52,7 @@ export default function MiembroShell({ children }: { children: React.ReactNode }
 
         <nav className="mt-10 space-y-1">
           {navItems.map((item) => {
-            const active = pathname === item.href;
+            const active = isActive(pathname, item.href);
             return (
               <Link
                 key={item.href}
@@ -81,15 +86,15 @@ export default function MiembroShell({ children }: { children: React.ReactNode }
         </div>
       </aside>
 
-      <div className="flex-1">
-        <header className="flex items-center justify-between border-b border-black/5 bg-white px-8 py-4">
+      <div className="min-w-0 flex-1">
+        <header className="flex items-center justify-between gap-4 border-b border-black/5 bg-white px-4 py-4 md:px-8">
           <p className="text-xs font-bold tracking-wide text-mp-navy/50">
-            Dashboard Administrativo <span className="mx-2 text-black/20">|</span>{" "}
-            <span className="font-semibold text-mp-navy">
+            Dashboard Administrativo <span className="mx-2 hidden text-black/20 sm:inline">|</span>{" "}
+            <span className="hidden font-semibold text-mp-navy sm:inline">
               Bienvenido, {profile ? `Miembro ${tierLabels[profile.tier]?.replace("Nivel ", "") ?? profile.tier}` : "..."}
             </span>
           </p>
-          <div className="flex items-center gap-5">
+          <div className="flex items-center gap-3 md:gap-5">
             <span className="text-mp-navy/40">🔍</span>
             <span className="text-mp-navy/40">🔔</span>
             <Link
@@ -100,6 +105,24 @@ export default function MiembroShell({ children }: { children: React.ReactNode }
             </Link>
           </div>
         </header>
+
+        <nav className="flex gap-1 overflow-x-auto border-b border-black/5 bg-white px-4 py-2 md:hidden">
+          {navItems.map((item) => {
+            const active = isActive(pathname, item.href);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition ${
+                  active ? "bg-mp-surface text-mp-navy" : "text-mp-navy/50 hover:text-mp-navy"
+                }`}
+              >
+                <span>{item.icon}</span>
+                {item.label}
+              </Link>
+            );
+          })}
+        </nav>
 
         <main>{children}</main>
       </div>

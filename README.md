@@ -8,18 +8,24 @@ Loyvanta es la plataforma de fidelización de Zeqhora. El nombre comercial reemp
 
 ## Estructura
 
-- `server/` — API (Express + Prisma + SQLite)
+- `server/` — API (Express + Prisma + PostgreSQL)
 - `mobile/` — App móvil (Expo / React Native)
 - `web/` — Landing page + portales web (`/miembro`, `/admin`, `/comercio`)
 
 ## Desarrollo
 
+Requisitos: Node 22 y Docker (para PostgreSQL).
+
 ```bash
+# 0. Base de datos (PostgreSQL en Docker)
+docker compose up -d db
+
 # 1. Backend
 cd server
+cp .env.example .env        # ajusta JWT_SECRET
 npm install
-npx prisma db push
-npm run prisma:seed
+npx prisma migrate dev      # crea las tablas
+npm run prisma:seed         # datos demo
 npm run dev
 
 # 2. App móvil
@@ -34,6 +40,47 @@ cd web
 npm install
 npm run dev
 ```
+
+## Tests
+
+Los tests de la API corren contra una base de datos aparte (`elevva_test`) para no tocar tus datos:
+
+```bash
+docker compose exec db createdb -U elevva elevva_test   # solo la primera vez
+cd server
+npm test
+```
+
+GitHub Actions (`.github/workflows/ci.yml`) corre en cada push y PR: tests de la API con PostgreSQL real, revisión de que las migraciones coinciden con el esquema, lint + build de la web y chequeo de tipos de la app móvil.
+
+## Asistente Elevva (agente con IA)
+
+Un asistente en los tres portales (`/miembro`, `/comercio`, `/admin` → "Asistente") que responde preguntas sobre estadísticas y sobre el programa. Corre en el servidor (`server/src/assistant/`) sobre la API de Claude.
+
+- **Tool calling:** 10 herramientas que consultan Postgres (`tools.ts`). Cada rol solo recibe las suyas: el socio ve su cuenta, el locatario su tienda, el admin la plaza en agregado. El usuario sale del token de login, nunca del modelo, y ninguna herramienta devuelve datos personales de otros socios.
+- **RAG:** búsqueda BM25 sobre la documentación del programa en `server/knowledge/*.md`, filtrada por rol. Para agregar conocimiento, agrega o edita un `.md`.
+- **Costo y latencia:** cada pregunta se guarda en la tabla `AssistantRun` (tokens, cache, costo en USD, latencia del modelo y de las herramientas). El admin los ve en `/admin/dashboard/asistente/metricas` (p50/p95, costo, tasa de error, uso de herramientas).
+- **Configuración:** `ANTHROPIC_API_KEY` en `server/.env`. Sin la clave, el asistente muestra "aún no disponible". Opcionales: `ASSISTANT_MODEL`, `ASSISTANT_EFFORT`, `ASSISTANT_RATE_LIMIT`.
+
+### Evals
+
+26 preguntas reales de los tres roles (estadísticas, reglas del programa, privacidad y fuera de tema) contra una base de datos de prueba con valores conocidos (`server/evals/`). Se califica con código: herramienta correcta, cifras correctas y nada de datos personales. Por cada caso se registran costo, latencia, tokens y pasos.
+
+```bash
+docker compose exec db createdb -U elevva elevva_eval   # solo la primera vez
+cd server
+npm run eval -- --variant baseline --approve-harness    # la primera vez, después de revisar evals/
+npm run eval -- --variant baseline
+npm run eval:summary                                    # pass rate con IC 95%, p50/p95, costo por pregunta
+```
+
+Para comparar un cambio (prompt, modelo o effort), corre otra variante, por ejemplo `ASSISTANT_EFFORT=medium npm run eval -- --variant v1`, y compara con `npm run eval:summary .claude/hillclimb/assistant/v1`. Los tests (`npm test`) usan un modelo simulado, así que CI no necesita clave ni gasta.
+
+## Cambios en la base de datos
+
+1. Edita `server/prisma/schema.prisma`
+2. `npx prisma migrate dev --name describe-el-cambio` (genera la migración en `prisma/migrations/`)
+3. Sube la migración junto con el cambio. En producción se aplica con `npm run prisma:deploy`.
 
 ## Cuentas demo
 

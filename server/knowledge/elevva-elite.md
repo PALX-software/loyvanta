@@ -1,0 +1,19 @@
+---
+id: elite
+title: Elevva Elite (suscripción)
+roles: user, admin, retailer
+---
+# Qué es Elevva Elite
+Elevva Elite es una suscripción mensual de pago, independiente de los niveles por puntos. No es otro nivel que alcanzar: da beneficios VIP desde el primer día.
+
+# Precio
+Cuesta $199 MXN al mes. Se paga con tarjeta mediante Stripe y se renueva cada mes de forma automática.
+
+# Beneficios
+- 2x puntos en todas las compras, sin importar el nivel.
+- Acceso a lounges y valet parking premium.
+- Personal Shopper ilimitado en tiendas seleccionadas.
+- Preventas y eventos exclusivos para miembros Elite.
+
+# Cancelación
+El socio puede cancelar desde su perfil (sección Elite). La suscripción sigue activa hasta el final del periodo ya pagado y después no se renueva.

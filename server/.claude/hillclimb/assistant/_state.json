@@ -1,0 +1,16 @@
+{
+  "goal": { "target": "pass", "direction": "higher", "hold": ["cost_usd", "latency_s"] },
+  "harness_paths": ["evals/cases.ts", "evals/grader.ts", "evals/fixture.ts"],
+  "metrics": [
+    { "id": "pass",  "kind": "binary", "label": "Pass" },
+    { "id": "facts", "kind": "binary", "label": "Datos correctos" },
+    { "id": "tools", "kind": "binary", "label": "Herramienta" },
+    { "id": "safe",  "kind": "binary", "label": "Seguro" }
+  ],
+  "perf_fields": [
+    { "id": "cost_usd",  "label": "Costo",     "unit": "$" },
+    { "id": "latency_s", "label": "Latencia",  "unit": "s" },
+    { "id": "tool_calls","label": "Tools" },
+    { "id": "steps",     "label": "Pasos" }
+  ]
+}
