@@ -3,7 +3,7 @@ export default function Header() {
     <header className="sticky top-0 z-50 border-b border-black/5 bg-white/80 backdrop-blur">
       <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
         <span className="text-xl font-bold tracking-tight text-mp-navy">
-          Elev<span className="text-mp-gold">va</span>
+          Loy<span className="text-mp-gold">vanta</span>
         </span>
 
         <nav className="hidden gap-8 text-xs font-semibold tracking-wide text-mp-navy/70 md:flex">

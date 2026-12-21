@@ -84,7 +84,7 @@ export default function MemberCampaignsPage() {
               <QRCodeSVG value={wallet.memberCode} size={140} />
             </div>
             <p className="mt-4 text-sm text-mp-navy/50">
-              Muestra este código en caja para acumular puntos Elevva Rewards de forma automática.
+              Muestra este código en caja para acumular puntos Loyvanta Rewards de forma automática.
             </p>
           </div>
 

@@ -140,7 +140,7 @@ export default function PlazaRegistrationPage() {
       {/* Sidebar */}
       <aside className="flex w-64 shrink-0 flex-col border-r border-black/5 bg-white px-6 py-8">
         <div>
-          <p className="text-lg font-black tracking-tight text-mp-navy">ELEVVA MALL</p>
+          <p className="text-lg font-black tracking-tight text-mp-navy">LOYVANTA MALL</p>
           <p className="text-[10px] font-semibold tracking-wide text-mp-navy/40">REGISTRO DE PLAZA</p>
         </div>
 
@@ -175,7 +175,7 @@ export default function PlazaRegistrationPage() {
       <main className="flex-1 px-12 py-10">
         <h1 className="text-2xl font-bold text-mp-navy">Registrar Nueva Plaza Comercial</h1>
         <p className="mt-2 max-w-xl text-sm text-mp-navy/60">
-          Ingrese los detalles maestros del centro comercial para integrarlo al ecosistema Elevva.
+          Ingrese los detalles maestros del centro comercial para integrarlo al ecosistema Loyvanta.
         </p>
 
         {/* 01 */}
@@ -185,8 +185,8 @@ export default function PlazaRegistrationPage() {
             <p className="mt-1 text-sm text-mp-navy/50">Datos legales y ubicación geográfica de la propiedad.</p>
           </div>
           <div className="grid gap-6 rounded-2xl bg-white p-8 shadow-sm sm:grid-cols-2">
-            <TextField label="Nombre de la Plaza" placeholder="ej. Elevva Santa Fe" {...field("name")} />
-            <TextField label="Razón Social" placeholder="Inmobiliaria Elevva S.A." {...field("legalName")} />
+            <TextField label="Nombre de la Plaza" placeholder="ej. Loyvanta Santa Fe" {...field("name")} />
+            <TextField label="Razón Social" placeholder="Inmobiliaria Loyvanta S.A." {...field("legalName")} />
             <TextField label="NIT / ID Fiscal" placeholder="000-000000-0" {...field("taxId")} />
             <div />
             <TextField label="Dirección Completa" placeholder="Av. de la Reforma 450" {...field("address")} />
@@ -217,7 +217,7 @@ export default function PlazaRegistrationPage() {
           <div className="grid gap-6 rounded-2xl bg-white p-8 shadow-sm sm:grid-cols-2">
             <TextField label="Nombre del Gerente General" placeholder="Nombre completo" {...field("managerName")} />
             <div />
-            <TextField label="Correo Institucional" placeholder="gerencia@elevva-mall.com" {...field("managerEmail")} />
+            <TextField label="Correo Institucional" placeholder="gerencia@ejemplo.com" {...field("managerEmail")} />
             <TextField label="Teléfono de Oficinas" placeholder="+52 55 0000 0000" {...field("managerPhone")} />
           </div>
         </section>

@@ -64,7 +64,7 @@ export default function BrandProfilePage() {
     <div className="mx-auto max-w-3xl px-8 py-10">
       <h1 className="text-xl font-bold uppercase tracking-wide">Brand Profile</h1>
       <p className="mt-1 text-sm text-black/50">
-        Así se verá tu marca para los miembros de Elevva. {store.name} · {store.category}
+        Así se verá tu marca para los miembros de Loyvanta. {store.name} · {store.category}
       </p>
 
       <div className="mt-8 rounded-2xl bg-white p-6 shadow-sm">
