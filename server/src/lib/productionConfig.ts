@@ -22,10 +22,10 @@ export function assertProductionEnvironment(env: NodeJS.ProcessEnv = process.env
   } catch {
     throw new Error("Set DATABASE_URL for the isolated Loyvanta schema.");
   }
-  if (!["postgresql:", "postgres:"].includes(db.protocol) || db.searchParams.get("schema") !== "elevva"
+  if (!["postgresql:", "postgres:"].includes(db.protocol) || db.searchParams.get("schema") !== "loyvanta"
     || db.searchParams.get("sslmode") !== "require"
     || !db.username || ["postgres", "supabase_admin", "service_role"].includes(db.username.split(".")[0])) {
-    throw new Error("Production DATABASE_URL must use a restricted database login, SSL, and schema=elevva.");
+    throw new Error("Production DATABASE_URL must use a restricted database login, SSL, and schema=loyvanta.");
   }
   if (!env.CLIENT_URL || allowedOrigins(env).length === 0) {
     throw new Error("Set CLIENT_URL to the verified HTTPS front-end origin.");

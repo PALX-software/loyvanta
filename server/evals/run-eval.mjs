@@ -139,7 +139,7 @@ const REF_EXTS = ['', '.html', '.txt', '.json'];
 // role scoping as POST /assistant/chat) against a separate database seeded with
 // evals/fixture.ts. Run from server/ with tsx so the TypeScript modules load:
 //   npx tsx evals/run-eval.mjs --flow .claude/hillclimb/assistant --variant baseline
-// Env: EVAL_DATABASE_URL (default postgresql://elevva:elevva@localhost:5432/elevva_eval),
+// Env: EVAL_DATABASE_URL (default postgresql://loyvanta:loyvanta@localhost:5432/loyvanta_eval),
 //      ASSISTANT_MODEL / ASSISTANT_EFFORT to try variants, ANTHROPIC_API_KEY (required).
 
 import { execSync } from 'node:child_process';
@@ -150,8 +150,8 @@ let app = null; // loaded lazily, after DATABASE_URL points at the eval database
 /** Return the list of input cases. Each must have a stable `id`. */
 async function loadCases() {
   process.env.DATABASE_URL = process.env.EVAL_DATABASE_URL
-    ?? 'postgresql://elevva:elevva@localhost:5432/elevva_eval?schema=public';
-  assertLocalDatabaseUrl(process.env.DATABASE_URL, 'elevva_eval');
+    ?? 'postgresql://loyvanta:loyvanta@localhost:5432/loyvanta_eval?schema=public';
+  assertLocalDatabaseUrl(process.env.DATABASE_URL, 'loyvanta_eval');
   process.env.JWT_SECRET ??= 'eval-only';
   execSync('npx prisma migrate deploy', { stdio: 'ignore', env: process.env });
   const [{ prisma }, agent, client, fixture, cases, grader] = await Promise.all([

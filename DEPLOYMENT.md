@@ -5,20 +5,26 @@
 - Web Next.js y portales de miembro, comercio y administración.
 - API Node.js 22 / Express con Prisma y PostgreSQL.
 - App Expo para iOS y Android.
-- Supabase de Zeqhora (proyecto compartido): esquema PostgreSQL privado `elevva` y buckets privados `elevva-stores`, `elevva-promotions`. No exponer el esquema a PostgREST ni usar la cuenta `postgres` en el API.
+- Supabase de Zeqhora (proyecto compartido): esquema PostgreSQL privado `loyvanta` y buckets privados de destino `loyvanta-stores`, `loyvanta-promotions` (validar su creación antes de integrar Storage). No exponer el esquema a PostgREST ni usar la cuenta `postgres` en el API.
 - Cloudflare: DNS y alojamiento web según la compatibilidad del build. El dominio de producción queda pendiente de registro y verificación.
 
 ## Base de datos
 
-El esquema privado ya fue creado con 11 tablas y RLS. El rol `elevva_runtime` es un rol de grupo NOLOGIN, sin privilegios sobre tablas de Zeqhora. Antes de publicar, crear una cuenta de conexión restringida que herede únicamente este rol y guardar su contraseña en el almacén de secretos del entorno del API. No subir credenciales al repositorio ni compartirlas en archivos o mensajes.
+El esquema privado ya fue creado con 11 tablas y RLS. El rol `loyvanta_runtime` es un rol de grupo NOLOGIN, sin privilegios sobre tablas de Zeqhora. Antes de publicar, crear una cuenta de conexión restringida que herede únicamente este rol y guardar su contraseña en el almacén de secretos del entorno del API. No subir credenciales al repositorio ni compartirlas en archivos o mensajes.
 
-El entorno de producción requiere `DATABASE_URL` con el pooler de sesión de Supabase (5432), esquema `elevva` y SSL obligatorio. Formato ilustrativo (no contiene credenciales):
+El entorno de producción requiere `DATABASE_URL` con el pooler de sesión de Supabase (5432), esquema `loyvanta` y SSL obligatorio. Formato ilustrativo (no contiene credenciales):
 
 ```
-postgresql://<login>.<project-ref>:<password>@<session-pooler>:5432/postgres?schema=elevva&sslmode=require&connection_limit=3
+postgresql://<login>.<project-ref>:<password>@<session-pooler>:5432/postgres?schema=loyvanta&sslmode=require&connection_limit=3
 ```
 
-**No ejecutar** `prisma migrate dev`, `prisma db push`, `prisma migrate deploy`, el seed, tests o evaluaciones contra el proyecto compartido sin un plan de migración revisado. Las tablas existentes se crearon previamente. Auditoría de solo lectura (21 de diciembre de 2026): las dos migraciones del repositorio coinciden con las 11 tablas, 121 columnas, 22 restricciones y 30 índices del esquema privado. No existe historial `_prisma_migrations`. Falta establecer la línea base de Prisma sin recrear tablas o tocar `public`. Seed, pruebas y evaluaciones están restringidos a las bases locales `elevva`, `elevva_test` y `elevva_eval`.
+**No ejecutar** `prisma migrate dev`, `prisma db push`, `prisma migrate deploy`, el seed, tests o evaluaciones contra el proyecto compartido sin un plan de migración revisado. Las tablas existentes se crearon previamente. Auditoría de solo lectura (21 de diciembre de 2026): las dos migraciones del repositorio coinciden con las 11 tablas, 121 columnas, 22 restricciones y 30 índices del esquema privado. No existe historial `_prisma_migrations`. Falta establecer la línea base de Prisma sin recrear tablas o tocar `public`. Seed, pruebas y evaluaciones están restringidos a las bases locales `loyvanta`, `loyvanta_test` y `loyvanta_eval`.
+
+### Cambio de identidad técnica
+
+El cambio de nombre del esquema, rol y políticas se realiza con el archivo operativo [infra/supabase/rename-loyvanta.sql](infra/supabase/rename-loyvanta.sql), solo en el proyecto compartido de Zeqhora, después de validar dependencias y antes de desplegar la nueva API. El archivo no es una migración Prisma para la base local. Conserva los identificadores de objetos de PostgreSQL, los registros y los privilegios existentes; aborta si detecta un estado inesperado. Verificar el aislamiento de `loyvanta`, los permisos efectivos y las 11 tablas tras su ejecución.
+
+Los buckets originales están vacíos según auditoría; crear los nuevos buckets privados por Dashboard o API de Storage con límite de 5 MiB y tipos JPEG, PNG y WebP. No editar directamente los registros de `storage.buckets` para renombrar buckets. Verificar los objetos y permisos antes de cualquier retiro de los buckets anteriores.
 
 ### Línea base pendiente
 
