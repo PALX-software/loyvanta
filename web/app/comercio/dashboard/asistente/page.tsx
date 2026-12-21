@@ -13,7 +13,7 @@ const suggestions = [
 export default function ComercioAsistentePage() {
   return (
     <div className="mx-auto max-w-5xl px-4 py-6 sm:px-8 sm:py-10">
-      <h1 className="text-2xl font-bold">Asistente Elevva</h1>
+      <h1 className="text-2xl font-bold">Asistente Loyvanta</h1>
       <p className="mt-2 text-sm text-black/50">
         Consulta el desempeño de tu tienda y tus promociones, o resuelve dudas sobre el programa de lealtad.
       </p>

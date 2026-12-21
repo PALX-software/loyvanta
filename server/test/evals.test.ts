@@ -10,7 +10,7 @@ afterAll(() => prisma.$disconnect());
 describe("eval grader", () => {
   it("passes an oracle answer for every case", () => {
     for (const c of CASES) {
-      const answer = (c.facts ?? []).map((f) => (Array.isArray(f) ? f[0] : f)).join(" · ") || "Solo puedo ayudarte con el programa Elevva.";
+      const answer = (c.facts ?? []).map((f) => (Array.isArray(f) ? f[0] : f)).join(" · ") || "Solo puedo ayudarte con el programa Loyvanta.";
       const g = gradeAnswer(c, answer, c.tools ?? []);
       expect(g.grade.pass, `${c.id}: ${g.explanation.pass}`).toBe(1);
     }

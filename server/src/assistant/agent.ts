@@ -148,7 +148,7 @@ export async function runAgent(
       if (text) result.transcript.push({ role: "assistant", content: text });
 
       if (response.stop_reason === "refusal") {
-        result.reply = "No puedo ayudar con esa solicitud. Puedo responder preguntas sobre el programa Elevva y tus datos.";
+        result.reply = "No puedo ayudar con esa solicitud. Puedo responder preguntas sobre el programa Loyvanta y tus datos.";
         return finish();
       }
       if (response.stop_reason === "pause_turn") {

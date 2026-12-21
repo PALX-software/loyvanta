@@ -6,8 +6,8 @@ import { apiFetch, RETAILER_TOKEN_KEY, setToken } from "../lib/api";
 
 export default function RetailerLoginPage() {
   const router = useRouter();
-  const [email, setEmail] = useState("retailer@demo.com");
-  const [password, setPassword] = useState("demo1234");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
