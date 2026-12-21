@@ -91,7 +91,7 @@ const scanSchema = z.object({
 // Disabled unless ALLOW_SELF_SCAN=true, because any member could mint arbitrary points.
 // Real purchases are registered by the store via POST /retailer/points/award.
 router.post("/scan", requireAuth, async (req: AuthedRequest, res) => {
-  if (process.env.ALLOW_SELF_SCAN !== "true") {
+  if (process.env.NODE_ENV === "production" || process.env.ALLOW_SELF_SCAN !== "true") {
     return res.status(403).json({
       error: "Los puntos por compra se registran en la caja de la tienda mostrando tu código de miembro.",
     });

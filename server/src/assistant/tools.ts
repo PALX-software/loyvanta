@@ -80,8 +80,8 @@ async function retailerStore(ctx: ToolContext) {
 const searchKnowledgeBase = defineTool({
   name: "search_knowledge_base",
   description:
-    "Busca en la documentación oficial del programa Elevva: niveles, cómo se ganan y vencen los puntos, check-in, " +
-    "Elevva Elite (precio y beneficios), cupones, promociones, guías de los paneles y preguntas frecuentes. " +
+    "Busca en la documentación oficial del programa Loyvanta: niveles, cómo se ganan y vencen los puntos, check-in, " +
+    "Loyvanta Elite (precio y beneficios), cupones, promociones, guías de los paneles y preguntas frecuentes. " +
     "Úsala para cualquier pregunta sobre reglas o funcionamiento del programa. Devuelve pasajes con su fuente.",
   roles: ["user", "admin", "retailer"],
   schema: z.object({ query: z.string().min(2).max(300) }),

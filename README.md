@@ -12,6 +12,8 @@ Loyvanta es la plataforma de fidelización de Zeqhora. El nombre comercial reemp
 - `mobile/` — App móvil (Expo / React Native)
 - `web/` — Landing page + portales web (`/miembro`, `/admin`, `/comercio`)
 
+Consulta [Preparación para producción](DEPLOYMENT.md) antes de conectar el servidor a Supabase.
+
 ## Desarrollo
 
 Requisitos: Node 22 y Docker (para PostgreSQL).
@@ -53,7 +55,7 @@ npm test
 
 GitHub Actions (`.github/workflows/ci.yml`) corre en cada push y PR: tests de la API con PostgreSQL real, revisión de que las migraciones coinciden con el esquema, lint + build de la web y chequeo de tipos de la app móvil.
 
-## Asistente Elevva (agente con IA)
+## Asistente Loyvanta (agente con IA)
 
 Un asistente en los tres portales (`/miembro`, `/comercio`, `/admin` → "Asistente") que responde preguntas sobre estadísticas y sobre el programa. Corre en el servidor (`server/src/assistant/`) sobre la API de Claude.
 
@@ -80,9 +82,9 @@ Para comparar un cambio (prompt, modelo o effort), corre otra variante, por ejem
 
 1. Edita `server/prisma/schema.prisma`
 2. `npx prisma migrate dev --name describe-el-cambio` (genera la migración en `prisma/migrations/`)
-3. Sube la migración junto con el cambio. En producción se aplica con `npm run prisma:deploy`.
+3. Sube la migración junto con el cambio. En una base exclusiva de producción se aplica con `npm run prisma:deploy`. El esquema compartido existente requiere establecer y verificar la línea base antes de ejecutar migraciones; ver [Preparación para producción](DEPLOYMENT.md).
 
-## Cuentas demo
+## Cuentas demo (solo ambiente local)
 
 | Rol | Ruta | Correo | Contraseña |
 |---|---|---|---|
