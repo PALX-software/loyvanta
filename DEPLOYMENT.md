@@ -55,7 +55,7 @@ Configurar el proyecto Pages conectado al repositorio **PALX-software/loyvanta**
 
 La compilación falla si el origen HTTPS no está configurado. El build convencional de Next.js sigue disponible sin `LOYVANTA_STATIC_EXPORT`. No añadir secretos al entorno público del frontend. Los portales estáticos no contienen información privada de los usuarios; los datos se solicitan al API, que debe seguir verificando autorización por rol y plaza. Restringir el acceso al ambiente de prueba antes de usar usuarios reales.
 
-La API dispone de un contenedor Node.js 22 / Prisma que se puede construir desde `server` con `docker build -t loyvanta-api .`. La imagen no incluye credenciales y ejecuta un usuario no privilegiado. Necesita variables de producción y almacenamiento persistente para `/app/uploads` hasta integrar los buckets. El endpoint `/health` comprueba el proceso y `/ready` la conexión a PostgreSQL. CI comprueba únicamente el arranque de la imagen, sin conectarse a Supabase. No se ha contratado Cloudflare Containers (requiere Workers Paid), ni desplegado todavía la API.
+La API dispone de un contenedor Node.js 22 / Prisma que se puede construir desde `server` con `docker build -t loyvanta-api .`. La imagen no incluye credenciales y ejecuta un usuario no privilegiado. Necesita variables de producción y configurar `IMAGE_STORAGE=supabase` para alojamiento con disco efímero. Solo se admite `IMAGE_STORAGE=local` en producción si se declara `LOCAL_UPLOADS_PERSISTENT=true` y se monta realmente el volumen en `/app/uploads`. El endpoint `/health` comprueba el proceso y `/ready` la conexión a PostgreSQL. CI comprueba únicamente el arranque de la imagen, sin conectarse a Supabase. No se ha contratado Cloudflare Containers (requiere Workers Paid), ni desplegado todavía la API.
 
 ## Variables de producción
 
@@ -71,9 +71,11 @@ La API dispone de un contenedor Node.js 22 / Prisma que se puede construir desde
 | Web | `LOYVANTA_STATIC_EXPORT=1` | Activa la exportación estática para Cloudflare Pages. |
 | Móvil | `EXPO_PUBLIC_API_URL` | URL HTTPS pública del API. |
 
-`ALLOW_SELF_SCAN` nunca debe habilitarse en producción. Stripe y el asistente permanecen deshabilitados mientras no existan claves configuradas de forma segura. El almacenamiento actual de imágenes del API es local; antes de usar un hosting con disco efímero, integrar los buckets privados de Supabase con permisos limitados y revisar acceso a logotipos/promociones.
+`ALLOW_SELF_SCAN` nunca debe habilitarse en producción. Stripe y el asistente permanecen deshabilitados mientras no existan claves configuradas de forma segura. Los proveedores de imágenes local y Supabase están implementados. Antes de usar el proveedor Supabase, completa la configuración y las pruebas reales de [Storage privado](infra/supabase/storage-setup.md). El frontend mantiene las URLs `/uploads/<nombre>` y nunca recibe credenciales de Storage.
 
 ## Lista de verificación
+
+- Storage: creación de buckets privados, identidad dedicada, políticas RLS y una carga/descarga real en ambiente de prueba. El bucket de promociones queda reservado para una futura carga específica; las rutas actuales de logo y portada utilizan el bucket de tiendas. La creación y la concesión de acceso no se automatizan con credenciales globales.
 
 1. Confirmar dominio y titularidad de la marca; configurar DNS solo después del registro.
 2. Elegir el hosting compatible con Express, Prisma y almacenamiento persistente; el runtime de Supabase Edge Functions no equivale a un servidor Node permanente.
