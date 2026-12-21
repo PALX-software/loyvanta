@@ -8,9 +8,15 @@
 - Supabase de Zeqhora (proyecto compartido): esquema PostgreSQL privado `loyvanta` y buckets privados de destino `loyvanta-stores`, `loyvanta-promotions` (validar su creación antes de integrar Storage). No exponer el esquema a PostgREST ni usar la cuenta `postgres` en el API.
 - Cloudflare: DNS y alojamiento web según la compatibilidad del build. El dominio de producción queda pendiente de registro y verificación.
 
-## Base de datos
+## Estado de seguridad y publicación (21 de diciembre de 2026)
 
-El esquema privado ya fue creado con 11 tablas y RLS. El rol `loyvanta_runtime` es un rol de grupo NOLOGIN, sin privilegios sobre tablas de Zeqhora. Antes de publicar, crear una cuenta de conexión restringida que herede únicamente este rol y guardar su contraseña en el almacén de secretos del entorno del API. No subir credenciales al repositorio ni compartirlas en archivos o mensajes.
+**Bloqueo de lanzamiento:** en el proyecto compartido, el rol NOLOGIN de Loyvanta no tiene acceso directo a las tablas públicas, pero existen tres funciones SECURITY DEFINER ejecutables mediante PUBLIC que operan sobre recursos de Zeqhora. Una conexión SQL externa no debe habilitarse mientras estas capacidades no estén aisladas. El código de producción rechaza las conexiones y la identidad de Storage del proyecto compartido conocido. No revocar permisos globales, cambiar datos ni crear credenciales de acceso en ese proyecto para resolverlo sin una revisión de impacto.
+
+La auditoría encontró **cero filas en las 11 tablas** de Loyvanta. La opción recomendada es inicializar un proyecto Supabase dedicado gratuito, si hay capacidad disponible en PALX. Mantener el esquema y los buckets compartidos existentes intactos hasta que el nuevo ambiente haya pasado las pruebas y se apruebe el retiro por separado. En el nuevo proyecto, crear el esquema privado y el rol de grupo, aplicar las dos migraciones con un operador autorizado (no el runtime) y habilitar RLS y los permisos mínimos de las 11 tablas; comprobar que Prisma haya registrado las migraciones correctamente. No utilizar el script de renombrado del proyecto compartido en una base nueva.
+
+## Base de datos (inventario del proyecto compartido)
+
+El esquema privado ya fue creado con 11 tablas y RLS. El rol `loyvanta_runtime` es un rol de grupo NOLOGIN, sin privilegios sobre tablas de Zeqhora. No crear una cuenta de conexión en el proyecto compartido mientras siga el bloqueo de seguridad. En un proyecto dedicado y auditado, crear una cuenta de conexión restringida que herede únicamente el rol de grupo y guardar su contraseña en el almacén de secretos del entorno del API. No subir credenciales al repositorio ni compartirlas en archivos o mensajes.
 
 El entorno de producción requiere `DATABASE_URL` con el pooler de sesión de Supabase (5432), esquema `loyvanta` y SSL obligatorio. Formato ilustrativo (no contiene credenciales):
 
@@ -26,7 +32,7 @@ El cambio de nombre del esquema, rol y políticas se realiza con el archivo oper
 
 Los buckets originales están vacíos según auditoría; crear los nuevos buckets privados por Dashboard o API de Storage con límite de 5 MiB y tipos JPEG, PNG y WebP. No editar directamente los registros de `storage.buckets` para renombrar buckets. Verificar los objetos y permisos antes de cualquier retiro de los buckets anteriores.
 
-### Línea base pendiente
+### Línea base del esquema compartido (no ejecutar mientras exista el bloqueo)
 
 Solo desde un entorno de migraciones autorizado, con una credencial de administración del esquema privado (no la credencial del runtime), confirmar la URL de conexión y volver a comparar el esquema antes de marcar las migraciones como aplicadas:
 
@@ -38,6 +44,16 @@ npx prisma migrate status
 ```
 
 Detenerse si hay diferencias o si se detectan cambios concurrentes. No usar `migrate deploy` hasta completar y verificar la línea base. Guardar la URL de migraciones por separado de `DATABASE_URL` del runtime.
+
+## Hosting de prueba: Render Free
+
+El archivo [render.yaml](render.yaml) define un único Web Service Docker en el plan Free, sin disco, bases adicionales ni despliegues automáticos. La imagen ya usa Node.js 22. Render genera un JWT secreto y deja el resto de las credenciales para introducir en su propia configuración protegida. No aplicar el Blueprint hasta disponer de un proyecto Supabase dedicado y auditado, una cuenta de conexión restringida y la identidad de Storage. Confirmar que el importe que muestra Render es $0 antes de aceptar; si pide un plan de pago, detenerse. Render Free puede suspenderse por inactividad y no es una garantía de servicio comercial.
+
+1. Reservar el origen HTTPS de Pages para `CLIENT_URL`; no usar comodines ni dominios inventados.
+2. Conectar solo el repositorio privado Loyvanta a Render y seleccionar el Blueprint de `master`. Mantener despliegues automáticos desactivados.
+3. Introducir los valores en Render: `DATABASE_URL`, `CLIENT_URL` y las cinco variables de Storage del proyecto separado. No pegar secretos en GitHub o chats.
+4. Verificar `/health` y `/ready` (la segunda solo comprueba lectura de PostgreSQL). Realizar una prueba de carga/lectura de Storage con imagen sin datos sensibles y verificar aislamiento de los roles antes de publicar.
+5. Confirmar el origen público HTTPS de la API, configurar la exportación de Pages y restringir el acceso al portal de pruebas. No cargar clientes reales, habilitar Stripe ni publicar como producto comercial hasta completar las pruebas de extremo a extremo.
 
 ## Cloudflare Pages y API
 
@@ -55,7 +71,7 @@ Configurar el proyecto Pages conectado al repositorio **PALX-software/loyvanta**
 
 La compilación falla si el origen HTTPS no está configurado. El build convencional de Next.js sigue disponible sin `LOYVANTA_STATIC_EXPORT`. No añadir secretos al entorno público del frontend. Los portales estáticos no contienen información privada de los usuarios; los datos se solicitan al API, que debe seguir verificando autorización por rol y plaza. Restringir el acceso al ambiente de prueba antes de usar usuarios reales.
 
-La API dispone de un contenedor Node.js 22 / Prisma que se puede construir desde `server` con `docker build -t loyvanta-api .`. La imagen no incluye credenciales y ejecuta un usuario no privilegiado. Necesita variables de producción y configurar `IMAGE_STORAGE=supabase` para alojamiento con disco efímero. Solo se admite `IMAGE_STORAGE=local` en producción si se declara `LOCAL_UPLOADS_PERSISTENT=true` y se monta realmente el volumen en `/app/uploads`. El endpoint `/health` comprueba el proceso y `/ready` la conexión a PostgreSQL. CI comprueba únicamente el arranque de la imagen, sin conectarse a Supabase. No se ha contratado Cloudflare Containers (requiere Workers Paid), ni desplegado todavía la API.
+La API dispone de un contenedor Node.js 22 / Prisma que se puede construir desde `server` con `docker build -t loyvanta-api .`. La imagen no incluye credenciales y ejecuta un usuario no privilegiado. Necesita variables de producción y configurar `IMAGE_STORAGE=supabase` para alojamiento con disco efímero. Solo se admite `IMAGE_STORAGE=local` en producción si se declara `LOCAL_UPLOADS_PERSISTENT=true` y se monta realmente el volumen en `/app/uploads`. El endpoint `/health` comprueba el proceso y `/ready` la conexión a PostgreSQL. CI comprueba únicamente el arranque de la imagen, sin conectarse a Supabase. No se ha contratado Cloudflare Containers (requiere Workers Paid). El Blueprint no crea recursos por sí solo ni demuestra que la API esté desplegada.
 
 ## Variables de producción
 
@@ -78,7 +94,7 @@ La API dispone de un contenedor Node.js 22 / Prisma que se puede construir desde
 - Storage: creación de buckets privados, identidad dedicada, políticas RLS y una carga/descarga real en ambiente de prueba. El bucket de promociones queda reservado para una futura carga específica; las rutas actuales de logo y portada utilizan el bucket de tiendas. La creación y la concesión de acceso no se automatizan con credenciales globales.
 
 1. Confirmar dominio y titularidad de la marca; configurar DNS solo después del registro.
-2. Elegir el hosting compatible con Express, Prisma y almacenamiento persistente; el runtime de Supabase Edge Functions no equivale a un servidor Node permanente.
+2. Conectar Render Free para una prueba; el runtime de Supabase Edge Functions no equivale a un servidor Node permanente.
 3. Verificar la línea base de migraciones y habilitar la cuenta de conexión aislada en el almacén de secretos.
 4. Compilar y desplegar el API en un ambiente privado de prueba; comprobar `/health` y `/ready`.
 5. Configurar y compilar el portal y app móvil apuntando a la URL HTTPS del API.
