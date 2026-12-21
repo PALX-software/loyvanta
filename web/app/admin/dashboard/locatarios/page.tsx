@@ -85,7 +85,7 @@ export default function LocatariosPage() {
         <div>
           <h1 className="text-3xl font-bold text-mp-navy">Directorio de Comercios</h1>
           <p className="mt-2 max-w-xl text-sm text-mp-navy/60">
-            Administra la red de locatarios integrados al ecosistema Elevva Malls.
+            Administra la red de locatarios integrados al ecosistema Loyvanta Malls.
           </p>
         </div>
         <Link
@@ -129,7 +129,7 @@ export default function LocatariosPage() {
           )}
 
           <div className="mt-8 rounded-2xl bg-white p-5 shadow-sm">
-            <p className="text-xs font-bold tracking-wide text-mp-gold-dark">ELEVVA ELITE</p>
+            <p className="text-xs font-bold tracking-wide text-mp-gold-dark">LOYVANTA ELITE</p>
             <p className="mt-2 text-sm text-mp-navy/60">Locatarios con multiplicador 2x o más acceden a beneficios premium.</p>
           </div>
         </div>

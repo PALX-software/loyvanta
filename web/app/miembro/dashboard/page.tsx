@@ -64,7 +64,7 @@ export default function MemberHomePage() {
           <p className="text-xs font-bold tracking-wide text-mp-gold">EXCLUSIVO {wallet.tier}</p>
           <h1 className="mt-3 text-3xl font-bold">Hola, {wallet.name.split(" ")[0]}</h1>
           <p className="mt-3 max-w-sm text-sm text-white/60">
-            Disfruta de beneficios seleccionados y acceso prioritario en todos nuestros centros Elevva.
+            Disfruta de beneficios seleccionados y acceso prioritario en todos nuestros centros Loyvanta.
           </p>
         </div>
 
@@ -93,7 +93,7 @@ export default function MemberHomePage() {
           className="mt-5 flex items-center justify-between rounded-2xl bg-gradient-to-r from-mp-gold/20 to-mp-gold/5 p-5 shadow-sm"
         >
           <div>
-            <p className="text-xs font-bold tracking-wide text-mp-gold-dark">★ ELEVVA ELITE</p>
+            <p className="text-xs font-bold tracking-wide text-mp-gold-dark">★ LOYVANTA ELITE</p>
             <p className="mt-1 text-sm text-mp-navy/70">Duplica tus puntos y desbloquea beneficios VIP al instante.</p>
           </div>
           <span className="rounded-full bg-mp-navy px-4 py-2 text-xs font-bold text-white">Conocer más</span>

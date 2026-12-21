@@ -29,7 +29,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
     <div className="flex min-h-screen bg-mp-surface">
       <aside className="flex w-64 shrink-0 flex-col border-r border-black/5 bg-white px-6 py-8">
         <div>
-          <p className="text-xl font-black tracking-tight text-mp-navy">Elevva</p>
+          <p className="text-xl font-black tracking-tight text-mp-navy">Loyvanta</p>
           <p className="text-[10px] font-semibold tracking-wide text-mp-navy/40">GESTIÓN PREMIUM</p>
         </div>
 
@@ -76,7 +76,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
             <span className="text-mp-navy/40">🔔</span>
             <div className="text-right text-xs">
               <p className="font-bold text-mp-navy">Administrador</p>
-              <p className="text-mp-navy/40">Admin Elevva</p>
+              <p className="text-mp-navy/40">Admin Loyvanta</p>
             </div>
             <button
               onClick={logout}
