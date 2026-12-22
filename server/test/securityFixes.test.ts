@@ -138,3 +138,60 @@ describe("login and registration rate limits", () => {
     expect((await register("c@test.com", "198.51.100.7")).status).toBe(201);
   });
 });
+
+describe("purchase retries without a receipt number (Idempotency-Key)", () => {
+  async function setup() {
+    const store = await createStore({ pointsPerUnit: 1 });
+    const retailerToken = await createRetailer(store.id);
+    const member = await memberWithCode();
+    const award = (key: string | null, body: Record<string, unknown> = {}, token = retailerToken) => {
+      const req = api().post("/retailer/points/award").set(bearer(token));
+      if (key !== null) req.set("Idempotency-Key", key);
+      return req.send({ memberCode: member.memberCode, amountSpent: 150, ...body });
+    };
+    return { store, retailerToken, member, award };
+  }
+
+  it("credits concurrent and repeated submissions with the same key only once and replays the result", async () => {
+    const { member, award } = await setup();
+    const key = "4b0c1f0e-5a7e-4a43-9f43-0c2d7f9a1b11";
+
+    const results = await Promise.all(Array.from({ length: 5 }, () => award(key)));
+    expect(results.map((r) => r.status)).toEqual(Array(5).fill(200));
+    for (const r of results) expect(r.body).toMatchObject({ pointsEarned: 150, totalPoints: 150 });
+    const retry = await award(key);
+    expect(retry.status).toBe(200);
+    expect(retry.body).toMatchObject({ pointsEarned: 150, totalPoints: 150, replayed: true });
+
+    expect(await prisma.pointsTransaction.count({ where: { userId: member.userId } })).toBe(1);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: member.userId } })).points).toBe(150);
+  });
+
+  it("rejects reusing a key for a different purchase", async () => {
+    const { member, award } = await setup();
+    expect((await award("clave-unica-123")).status).toBe(200);
+    const other = await award("clave-unica-123", { amountSpent: 999 });
+    expect(other.status).toBe(409);
+    expect(other.body.error).toMatch(/clave/i);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: member.userId } })).points).toBe(150);
+  });
+
+  it("scopes keys to the store and keeps purchases without a key working", async () => {
+    const { member, award } = await setup();
+    const otherStore = await createStore();
+    const otherToken = await createRetailer(otherStore.id, "otra@test.com");
+    expect((await award("clave-compartida")).status).toBe(200);
+    expect((await award("clave-compartida", {}, otherToken)).status).toBe(200);
+    expect((await award(null)).status).toBe(200);
+    expect((await award(null)).status).toBe(200);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: member.userId } })).points).toBe(600);
+  });
+
+  it("validates the key format", async () => {
+    const { member, award } = await setup();
+    for (const key of ["corta", "x".repeat(129), "con espacio 123", "acentuación1"]) {
+      expect((await award(key)).status).toBe(400);
+    }
+    expect(await prisma.pointsTransaction.count({ where: { userId: member.userId } })).toBe(0);
+  });
+});

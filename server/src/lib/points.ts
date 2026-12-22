@@ -8,20 +8,31 @@ interface AwardOptions {
   // Purchase amount and optional unique receipt number from the retailer.
   amountSpent?: number;
   ticketReference?: string;
+  // Client-generated key for one submit attempt, used when there is no receipt number.
+  idempotencyKey?: string;
 }
 
 export const MAX_POINTS = 2_147_483_647; // Prisma Int / PostgreSQL integer
 export class BalanceLimitError extends Error {}
 export class InactiveStoreError extends Error {}
 
+// Reuse the ledger's unique primary key for a store-scoped receipt number or, without
+// one, for the client's idempotency key, so a retried submission cannot credit twice.
+// No raw reference in member history. Other purchases still use cuid().
+export function awardLedgerId({ storeId, ticketReference, idempotencyKey }: AwardOptions) {
+  if (!storeId) return undefined;
+  if (ticketReference) return "ticket_" + sha256([storeId, ticketReference]);
+  if (idempotencyKey) return "idem_" + sha256([storeId, idempotencyKey]);
+  return undefined;
+}
+
+function sha256(value: unknown) {
+  return createHash("sha256").update(JSON.stringify(value)).digest("hex");
+}
+
 // Adds points atomically (safe under concurrent requests) and keeps the tier in sync.
 export async function awardPoints(userId: string, amount: number, description: string, options: AwardOptions = {}) {
-  const { storeId, amountSpent, ticketReference } = options;
-  // Reuse the ledger's unique primary key for a store-scoped receipt. No raw
-  // reference in member history. Purchases without a reference still use cuid().
-  const id = storeId && ticketReference
-    ? "ticket_" + createHash("sha256").update(JSON.stringify([storeId, ticketReference])).digest("hex")
-    : undefined;
+  const id = awardLedgerId(options);
   return prisma.$transaction((tx) => awardPointsInTx(tx, userId, amount, description, options, id));
 }
 
