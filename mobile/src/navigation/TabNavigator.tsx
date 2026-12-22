@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import React from "react";
+import AssistantScreen from "../screens/AssistantScreen";
 import DirectoryScreen from "../screens/DirectoryScreen";
 import HomeScreen from "../screens/HomeScreen";
 import ProfileScreen from "../screens/ProfileScreen";
@@ -14,6 +15,7 @@ const icons: Record<keyof TabParamList, keyof typeof Ionicons.glyphMap> = {
   Inicio: "home",
   Directorio: "grid",
   Billetera: "card",
+  Asistente: "sparkles",
   Perfil: "person",
 };
 
@@ -32,6 +34,7 @@ export default function TabNavigator() {
       <Tab.Screen name="Inicio" component={HomeScreen} />
       <Tab.Screen name="Directorio" component={DirectoryScreen} />
       <Tab.Screen name="Billetera" component={WalletScreen} />
+      <Tab.Screen name="Asistente" component={AssistantScreen} />
       <Tab.Screen name="Perfil" component={ProfileScreen} />
     </Tab.Navigator>
   );
