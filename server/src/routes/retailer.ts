@@ -1,5 +1,5 @@
 import { Prisma } from "@prisma/client";
-import { Router } from "express";
+import { Response, Router } from "express";
 import { z } from "zod";
 import { awardLedgerId, awardPoints, BalanceLimitError, InactiveStoreError, MAX_POINTS } from "../lib/points";
 import { prisma } from "../lib/prisma";
@@ -191,6 +191,30 @@ const awardSchema = z.object({
 // precedence and keeps its own "Ticket ya registrado" 409.
 const idempotencyKeySchema = z.string().regex(/^[A-Za-z0-9_-]{8,128}$/);
 
+// Answers a repeated Idempotency-Key: the original result for the same member and
+// amount, or 409 when the key belongs to a different purchase.
+async function replayPurchase(
+  res: Response,
+  storeId: string,
+  idempotencyKey: string,
+  member: { id: string; name: string; memberCode: string },
+  amountSpent: number
+) {
+  const id = awardLedgerId({ storeId, idempotencyKey }) as string;
+  const previous = await prisma.pointsTransaction.findUnique({ where: { id } });
+  if (!previous || previous.userId !== member.id || previous.amountSpent !== amountSpent) {
+    return res.status(409).json({ error: "Esta clave de idempotencia ya se usó para otra compra" });
+  }
+  const current = await prisma.user.findUniqueOrThrow({ where: { id: member.id }, select: { points: true, tier: true } });
+  return res.json({
+    member: { name: member.name, memberCode: member.memberCode, tier: current.tier },
+    pointsEarned: previous.amount,
+    totalPoints: current.points,
+    tier: current.tier,
+    replayed: true,
+  });
+}
+
 router.post("/points/award", async (req: AuthedRequest, res) => {
   const parsed = awardSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
@@ -202,9 +226,18 @@ router.post("/points/award", async (req: AuthedRequest, res) => {
   }
   const idempotencyKey = ticketReference ? undefined : parsedKey?.data;
   const store = await getOwnStore(req.userId as string);
-  if (!store.active) return res.status(403).json({ error: "Comercio inactivo" });
-
   const member = await prisma.user.findUnique({ where: { memberCode: memberCode.toUpperCase() } });
+
+  // A retry of a purchase that already landed must replay it even if the store was
+  // deactivated or the balance changed since, so the cashier's attempt can resolve.
+  if (idempotencyKey && member) {
+    const id = awardLedgerId({ storeId: store.id, idempotencyKey }) as string;
+    if (await prisma.pointsTransaction.findUnique({ where: { id }, select: { id: true } })) {
+      return replayPurchase(res, store.id, idempotencyKey, member, amountSpent);
+    }
+  }
+
+  if (!store.active) return res.status(403).json({ error: "Comercio inactivo" });
   if (!member) return res.status(404).json({ error: "Miembro no encontrado" });
 
   const pointsEarned = Math.round(amountSpent * store.pointsPerUnit);
@@ -239,19 +272,7 @@ router.post("/points/award", async (req: AuthedRequest, res) => {
       return res.status(409).json({ error: "Ticket ya registrado" });
     }
     if (idempotencyKey && err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
-      const id = awardLedgerId({ storeId: store.id, idempotencyKey }) as string;
-      const previous = await prisma.pointsTransaction.findUnique({ where: { id } });
-      if (!previous || previous.userId !== member.id || previous.amountSpent !== amountSpent) {
-        return res.status(409).json({ error: "Esta clave de idempotencia ya se usó para otra compra" });
-      }
-      const current = await prisma.user.findUniqueOrThrow({ where: { id: member.id }, select: { points: true, tier: true } });
-      return res.json({
-        member: { name: member.name, memberCode: member.memberCode, tier: current.tier },
-        pointsEarned: previous.amount,
-        totalPoints: current.points,
-        tier: current.tier,
-        replayed: true,
-      });
+      return replayPurchase(res, store.id, idempotencyKey, member, amountSpent);
     }
     throw err;
   }

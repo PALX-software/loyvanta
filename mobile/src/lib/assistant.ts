@@ -83,7 +83,9 @@ export function buildHistory(messages: ChatMessage[]) {
   while (recent.length > 0 && recent[0].role !== "user") recent.shift();
   // The server caps every message at 2000 chars; long assistant replies are trimmed so a
   // long answer does not make every follow-up question fail.
-  return recent.map(({ role, content }) => ({ role, content: content.slice(0, MAX_MESSAGE_LENGTH) }));
+  return recent
+    .filter(({ content }) => content.trim().length > 0) // the server rejects empty messages
+    .map(({ role, content }) => ({ role, content: content.slice(0, MAX_MESSAGE_LENGTH) }));
 }
 
 /** Sends the conversation using the shared API client (Bearer token from the current session). */
