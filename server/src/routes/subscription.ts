@@ -107,6 +107,9 @@ router.post("/checkout", async (req: AuthedRequest, res) => {
       } catch {
         result = null;
       }
+      if (result === "live" && stored) {
+        return refuseLive(user.id, await stripe.subscriptions.retrieve(stored.id).catch(() => stored as Stripe.Subscription));
+      }
       if (result !== "canceled") {
         const status = result === "live" ? "ACTIVE" : local;
         if (user.subscriptionStatus !== status) {
@@ -263,7 +266,7 @@ router.get("/confirm", async (req: AuthedRequest, res) => {
   }
 
   const user = await prisma.user.findUniqueOrThrow({ where: { id: req.userId as string } });
-  res.json({ status: user.subscriptionStatus, isElite: user.subscriptionStatus === "ACTIVE" });
+  res.json({ status: user.subscriptionStatus, isElite: isEliteNow(user) });
 });
 
 // Canceling keeps Elite until the end of the period the member already paid for: Stripe
