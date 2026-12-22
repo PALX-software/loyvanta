@@ -38,8 +38,9 @@ export default function MemberLoginPage() {
 
         <div className="mt-6 space-y-4">
           <div>
-            <label className="text-xs font-semibold text-mp-navy/70">Correo</label>
+            <label htmlFor="login-email" className="text-xs font-semibold text-mp-navy/70">Correo</label>
             <input
+              id="login-email"
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -47,8 +48,9 @@ export default function MemberLoginPage() {
             />
           </div>
           <div>
-            <label className="text-xs font-semibold text-mp-navy/70">Contraseña</label>
+            <label htmlFor="login-password" className="text-xs font-semibold text-mp-navy/70">Contraseña</label>
             <input
+              id="login-password"
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
