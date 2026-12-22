@@ -9,15 +9,20 @@ import {
   getStripe,
   isStripeConfigured,
   isStripeResourceMissing,
+  isLiveStripeStatus,
   isTerminalStripeStatus,
+  stripeUnavailableBody,
   toLocalSubscriptionStatus,
 } from "../lib/stripe";
+import { listCustomerSubscriptions, retireBillableSubscription, syncCheckoutSubscription } from "../lib/eliteBilling";
 
 const router = Router();
 
 // Window in which repeated checkouts of one member reuse the same Stripe idempotency key.
 const CHECKOUT_IDEMPOTENCY_WINDOW_MS = 10 * 60 * 1000;
 const STRIPE_UNAVAILABLE = "No pudimos verificar tu suscripción con Stripe. Intenta de nuevo en unos minutos.";
+const ALREADY_ELITE = "Ya tienes Loyvanta Elite activo.";
+const PAYMENT_SETTLING = "Tu último pago ya se registró y tu suscripción se está actualizando. Intenta de nuevo en unos minutos.";
 // Elite is a member subscription: retailer and admin tokens have no member account here.
 router.use(requireRole("user"));
 
@@ -51,7 +56,7 @@ router.post("/checkout", async (req: AuthedRequest, res) => {
     } catch (err) {
       if (!isStripeResourceMissing(err)) {
         // Fail closed: without Stripe's answer we cannot rule out a live subscription.
-        return res.status(503).json({ error: STRIPE_UNAVAILABLE });
+        return res.status(503).json(stripeUnavailableBody(STRIPE_UNAVAILABLE));
       }
       stripeStatus = "canceled";
     }
@@ -61,20 +66,26 @@ router.post("/checkout", async (req: AuthedRequest, res) => {
       if (user.subscriptionStatus !== "ACTIVE") {
         await prisma.user.update({ where: { id: user.id }, data: { subscriptionStatus: "ACTIVE" } });
       }
-      return res.status(409).json({ error: "Ya tienes Loyvanta Elite activo." });
+      return res.status(409).json({ error: ALREADY_ELITE });
     }
 
     if (!isTerminalStripeStatus(stripeStatus)) {
       // past_due, unpaid, incomplete or paused: the old subscription can still retry or
       // collect charges, so cancel it before opening a new one. Elite is already off
       // locally for these statuses, and there is no billing portal to fix the card.
+      let result;
       try {
-        await cancelStripeSubscription(stripe, user.stripeSubscriptionId);
+        result = await retireBillableSubscription(stripe, user.stripeSubscriptionId);
       } catch {
-        if (user.subscriptionStatus !== local) {
-          await prisma.user.update({ where: { id: user.id }, data: { subscriptionStatus: local } });
+        result = null;
+      }
+      if (result !== "canceled") {
+        const status = result === "live" ? "ACTIVE" : local;
+        if (user.subscriptionStatus !== status) {
+          await prisma.user.update({ where: { id: user.id }, data: { subscriptionStatus: status } });
         }
-        return res.status(503).json({ error: STRIPE_UNAVAILABLE });
+        if (result === null) return res.status(503).json(stripeUnavailableBody(STRIPE_UNAVAILABLE));
+        return res.status(409).json({ error: result === "live" ? ALREADY_ELITE : PAYMENT_SETTLING });
       }
     }
     if (user.subscriptionStatus !== "CANCELED") {
@@ -82,22 +93,64 @@ router.post("/checkout", async (req: AuthedRequest, res) => {
     }
   } else if (user.subscriptionStatus === "ACTIVE") {
     // Cannot be verified with Stripe; keep refusing rather than risk a double charge.
-    return res.status(409).json({ error: "Ya tienes Loyvanta Elite activo." });
+    return res.status(409).json({ error: ALREADY_ELITE });
   }
 
-  let customerId = user.stripeCustomerId;
-  if (!customerId) {
-    // Same key for concurrent first checkouts, so they share one Stripe customer.
+  // Stripe, not the local row, is the source of truth: a paid subscription whose webhook
+  // and /confirm were both lost is not stored locally but still bills the member.
+  const createCustomer = async (replaces?: string) => {
+    // Same key for concurrent first checkouts, so they share one Stripe customer. A
+    // replacement gets its own key, or Stripe would replay the deleted customer.
     const customer = await stripe.customers.create(
-      {
-        email: user.email,
-        name: user.name,
-        metadata: { userId: user.id },
-      },
-      { idempotencyKey: `elite-customer:${user.id}` }
+      { email: user.email, name: user.name, metadata: { userId: user.id } },
+      { idempotencyKey: replaces ? `elite-customer:${user.id}:replaces:${replaces}` : `elite-customer:${user.id}` }
     );
-    customerId = customer.id;
-    await prisma.user.update({ where: { id: user.id }, data: { stripeCustomerId: customerId } });
+    await prisma.user.update({ where: { id: user.id }, data: { stripeCustomerId: customer.id } });
+    return customer.id;
+  };
+
+  let customerId: string;
+  let customerSubs: Stripe.Subscription[];
+  try {
+    customerId = user.stripeCustomerId ?? (await createCustomer());
+    try {
+      customerSubs = (await listCustomerSubscriptions(stripe, customerId)).data;
+    } catch (err) {
+      if (!isStripeResourceMissing(err)) throw err;
+      // The stored customer was deleted in Stripe: it has no subscriptions left to bill.
+      customerId = await createCustomer(customerId);
+      customerSubs = (await listCustomerSubscriptions(stripe, customerId)).data;
+    }
+  } catch {
+    return res.status(503).json(stripeUnavailableBody());
+  }
+
+  const live = customerSubs.find((s) => isLiveStripeStatus(s.status));
+  if (live) {
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { subscriptionStatus: "ACTIVE", stripeSubscriptionId: live.id },
+    });
+    return res.status(409).json({ error: ALREADY_ELITE });
+  }
+
+  for (const billable of customerSubs.filter((s) => !isTerminalStripeStatus(s.status))) {
+    let result;
+    try {
+      result = await retireBillableSubscription(stripe, billable.id);
+    } catch {
+      return res.status(503).json(stripeUnavailableBody(STRIPE_UNAVAILABLE));
+    }
+    if (result === "live") {
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { subscriptionStatus: "ACTIVE", stripeSubscriptionId: billable.id },
+      });
+      return res.status(409).json({ error: ALREADY_ELITE });
+    }
+    if (result === "payment_settling") {
+      return res.status(409).json({ error: PAYMENT_SETTLING });
+    }
   }
 
   // Never hand out two payable Checkouts: reuse the member's open Elite session if
@@ -107,7 +160,7 @@ router.post("/checkout", async (req: AuthedRequest, res) => {
   try {
     openSessions = await stripe.checkout.sessions.list({ customer: customerId, status: "open", limit: 10 });
   } catch {
-    return res.status(503).json({ error: STRIPE_UNAVAILABLE });
+    return res.status(503).json(stripeUnavailableBody());
   }
   const reusable = openSessions.data.find((s) => s.mode === "subscription" && s.metadata?.userId === user.id && s.url);
   if (reusable) {
@@ -115,7 +168,9 @@ router.post("/checkout", async (req: AuthedRequest, res) => {
   }
 
   const clientUrl = process.env.CLIENT_URL || "http://localhost:3000";
-  const session = await stripe.checkout.sessions.create({
+  let session: Stripe.Checkout.Session;
+  try {
+    session = await stripe.checkout.sessions.create({
     mode: "subscription",
     customer: customerId,
     line_items: [
@@ -146,6 +201,9 @@ router.post("/checkout", async (req: AuthedRequest, res) => {
       Math.floor(Date.now() / CHECKOUT_IDEMPOTENCY_WINDOW_MS),
     ].join(":"),
   });
+  } catch {
+    return res.status(503).json(stripeUnavailableBody());
+  }
 
   res.json({ url: session.url });
 });
@@ -159,24 +217,25 @@ router.get("/confirm", async (req: AuthedRequest, res) => {
     return res.status(400).json({ error: "Falta session_id" });
   }
 
-  const session = await stripe.checkout.sessions.retrieve(sessionId);
+  let session: Stripe.Checkout.Session;
+  try {
+    session = await stripe.checkout.sessions.retrieve(sessionId);
+  } catch (err) {
+    if (isStripeResourceMissing(err)) return res.status(404).json({ error: "No encontramos esa sesión de pago" });
+    return res.status(503).json(stripeUnavailableBody());
+  }
   if (session.metadata?.userId !== req.userId) {
     return res.status(403).json({ error: "Esta sesión no te pertenece" });
   }
 
   if (session.payment_status === "paid" && session.subscription) {
-    // A paid session stays "paid" after the subscription is canceled, so check the
-    // subscription itself before (re)activating Elite.
+    // A paid session stays "paid" after the subscription is canceled, so the subscription's
+    // current status decides; a second live subscription of the member is not overwritten.
     const subscriptionId = typeof session.subscription === "string" ? session.subscription : session.subscription.id;
-    const subscription = await stripe.subscriptions.retrieve(subscriptionId);
-    if (toLocalSubscriptionStatus(subscription.status) === "ACTIVE") {
-      await prisma.user.update({
-        where: { id: req.userId },
-        data: {
-          subscriptionStatus: "ACTIVE",
-          stripeSubscriptionId: subscriptionId,
-        },
-      });
+    try {
+      await syncCheckoutSubscription(stripe, req.userId as string, subscriptionId);
+    } catch {
+      return res.status(503).json(stripeUnavailableBody());
     }
   }
 
