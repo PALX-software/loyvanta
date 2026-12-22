@@ -45,6 +45,8 @@ export async function handleStripeWebhook(req: Request, res: Response) {
         where: { stripeSubscriptionId: id },
         data: {
           subscriptionStatus: status,
+          // Pending cancellation is only meaningful while Stripe still bills the period.
+          subscriptionCancelAtPeriodEnd: status === "ACTIVE" && Boolean(current?.cancel_at_period_end),
           ...(periodEnd ? { subscriptionRenewsAt: new Date(periodEnd * 1000) } : {}),
         },
       });

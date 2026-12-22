@@ -11,10 +11,11 @@ import {
   isStripeResourceMissing,
   isLiveStripeStatus,
   isTerminalStripeStatus,
+  stripePeriodEnd,
   stripeUnavailableBody,
   toLocalSubscriptionStatus,
 } from "../lib/stripe";
-import { listCustomerSubscriptions, retireBillableSubscription, syncCheckoutSubscription } from "../lib/eliteBilling";
+import { currentSubscription, listCustomerSubscriptions, retireBillableSubscription, syncCheckoutSubscription } from "../lib/eliteBilling";
 
 const router = Router();
 
@@ -22,6 +23,7 @@ const router = Router();
 const CHECKOUT_IDEMPOTENCY_WINDOW_MS = 10 * 60 * 1000;
 const STRIPE_UNAVAILABLE = "No pudimos verificar tu suscripción con Stripe. Intenta de nuevo en unos minutos.";
 const ALREADY_ELITE = "Ya tienes Loyvanta Elite activo.";
+const PENDING_CANCEL = "Tu Elite sigue activo hasta el fin del periodo pagado. Usa Reanudar para conservarlo.";
 const PAYMENT_SETTLING = "Tu último pago ya se registró y tu suscripción se está actualizando. Intenta de nuevo en unos minutos.";
 // Elite is a member subscription: retailer and admin tokens have no member account here.
 router.use(requireRole("user"));
@@ -32,6 +34,8 @@ router.get("/", async (req: AuthedRequest, res) => {
     status: user.subscriptionStatus,
     isElite: user.subscriptionStatus === "ACTIVE",
     renewsAt: user.subscriptionRenewsAt,
+    // When true, Elite ends at renewsAt instead of renewing (the member canceled).
+    cancelAtPeriodEnd: user.subscriptionStatus === "ACTIVE" && user.subscriptionCancelAtPeriodEnd,
     priceMxn: ELITE_PRICE_MXN_CENTS / 100,
     configured: isStripeConfigured(),
   });
@@ -63,6 +67,9 @@ router.post("/checkout", async (req: AuthedRequest, res) => {
 
     const local = toLocalSubscriptionStatus(stripeStatus);
     if (local === "ACTIVE") {
+      if (user.subscriptionCancelAtPeriodEnd) {
+        return res.status(409).json({ error: PENDING_CANCEL, code: "ELITE_CANCEL_PENDING" });
+      }
       if (user.subscriptionStatus !== "ACTIVE") {
         await prisma.user.update({ where: { id: user.id }, data: { subscriptionStatus: "ACTIVE" } });
       }
@@ -243,6 +250,8 @@ router.get("/confirm", async (req: AuthedRequest, res) => {
   res.json({ status: user.subscriptionStatus, isElite: user.subscriptionStatus === "ACTIVE" });
 });
 
+// Canceling keeps Elite until the end of the period the member already paid for: Stripe
+// stops renewing (cancel_at_period_end) and customer.subscription.deleted ends Elite.
 router.post("/cancel", async (req: AuthedRequest, res) => {
   const stripe = getStripe();
   const user = await prisma.user.findUniqueOrThrow({ where: { id: req.userId } });
@@ -251,11 +260,86 @@ router.post("/cancel", async (req: AuthedRequest, res) => {
     return res.status(400).json({ error: "No hay una suscripción activa para cancelar." });
   }
 
-  // Already canceled in Stripe (e.g. the deleted webhook was lost) counts as canceled.
-  await cancelStripeSubscription(stripe, user.stripeSubscriptionId);
-  await prisma.user.update({ where: { id: user.id }, data: { subscriptionStatus: "CANCELED" } });
+  let current: Stripe.Subscription | null;
+  try {
+    current = await currentSubscription(stripe, user.stripeSubscriptionId);
+  } catch {
+    return res.status(503).json(stripeUnavailableBody());
+  }
 
-  res.json({ status: "CANCELED" });
+  if (!current || !isLiveStripeStatus(current.status)) {
+    // Not billing a paid period (already canceled, past_due, unpaid…): nothing left to keep.
+    // Stop any remaining charge attempts now; "already canceled" counts as canceled.
+    if (current && !isTerminalStripeStatus(current.status)) {
+      try {
+        await cancelStripeSubscription(stripe, current.id);
+      } catch {
+        return res.status(503).json(stripeUnavailableBody());
+      }
+    }
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { subscriptionStatus: "CANCELED", subscriptionCancelAtPeriodEnd: false },
+    });
+    return res.json({ status: "CANCELED", cancelAtPeriodEnd: false, activeUntil: null });
+  }
+
+  let updated: Stripe.Subscription;
+  try {
+    updated = current.cancel_at_period_end
+      ? current
+      : await stripe.subscriptions.update(current.id, { cancel_at_period_end: true });
+  } catch {
+    return res.status(503).json(stripeUnavailableBody());
+  }
+  const activeUntil = stripePeriodEnd(updated) ?? user.subscriptionRenewsAt ?? null;
+  await prisma.user.update({
+    where: { id: user.id },
+    data: {
+      subscriptionStatus: "ACTIVE",
+      subscriptionCancelAtPeriodEnd: true,
+      ...(activeUntil ? { subscriptionRenewsAt: activeUntil } : {}),
+    },
+  });
+  res.json({ status: "ACTIVE", cancelAtPeriodEnd: true, activeUntil });
+});
+
+// Undoes a pending cancellation before the paid period ends; Elite then renews as usual.
+router.post("/resume", async (req: AuthedRequest, res) => {
+  const stripe = getStripe();
+  const user = await prisma.user.findUniqueOrThrow({ where: { id: req.userId } });
+  if (!stripe || !user.stripeSubscriptionId) {
+    return res.status(400).json({ error: "No hay una suscripción para reanudar." });
+  }
+
+  let current: Stripe.Subscription | null;
+  try {
+    current = await currentSubscription(stripe, user.stripeSubscriptionId);
+  } catch {
+    return res.status(503).json(stripeUnavailableBody());
+  }
+  if (!current || !isLiveStripeStatus(current.status)) {
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { subscriptionStatus: toLocalSubscriptionStatus(current?.status ?? "canceled"), subscriptionCancelAtPeriodEnd: false },
+    });
+    return res.status(409).json({ error: "Tu suscripción ya terminó. Suscríbete de nuevo para recuperar Elite." });
+  }
+
+  let updated: Stripe.Subscription;
+  try {
+    updated = current.cancel_at_period_end
+      ? await stripe.subscriptions.update(current.id, { cancel_at_period_end: false })
+      : current;
+  } catch {
+    return res.status(503).json(stripeUnavailableBody());
+  }
+  const renewsAt = stripePeriodEnd(updated) ?? user.subscriptionRenewsAt ?? null;
+  await prisma.user.update({
+    where: { id: user.id },
+    data: { subscriptionStatus: "ACTIVE", subscriptionCancelAtPeriodEnd: false, ...(renewsAt ? { subscriptionRenewsAt: renewsAt } : {}) },
+  });
+  res.json({ status: "ACTIVE", cancelAtPeriodEnd: false, renewsAt });
 });
 
 export default router;

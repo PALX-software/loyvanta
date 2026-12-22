@@ -31,6 +31,8 @@ model User {
   stripeCustomerId         String?   @unique
   stripeSubscriptionId     String?   @unique
   subscriptionRenewsAt     DateTime?
+  // Member asked to cancel: Elite stays until subscriptionRenewsAt (end of the paid period).
+  subscriptionCancelAtPeriodEnd Boolean @default(false)
 
   transactions          PointsTransaction[]
   userCoupons           UserCoupon[]
