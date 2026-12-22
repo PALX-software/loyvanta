@@ -106,6 +106,8 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - name: Check design tokens are up to date
         run: node ../design/build-tokens.mjs --check
+      - name: Check color contrast of the token pairs used by the screens
+        run: node ../design/check-contrast.mjs
       - run: npm ci
       - run: npm run lint
       - run: npx tsc --noEmit
