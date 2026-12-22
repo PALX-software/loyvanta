@@ -9,6 +9,7 @@ const navItems = [
   { href: "/admin/dashboard/locatarios", icon: "🏬", label: "Gestión de Locatarios" },
   { href: "/admin/dashboard/campanas", icon: "🏷️", label: "Campañas de Lealtad" },
   { href: "/admin/dashboard/reportes", icon: "💳", label: "Reportes Financieros" },
+  { href: "/admin/dashboard/alertas", icon: "🚩", label: "Alertas" },
   { href: "/admin/dashboard/asistente", icon: "✦", label: "Asistente" },
 ];
 
