@@ -91,8 +91,22 @@ export function trackWrite(key: string) {
   };
 }
 
+/** Sesiones cerradas mientras el resultado de una operación seguía sin confirmar. */
+const verifyPending = new Set<string>();
+
+export function markVerifyPending(key: string) {
+  verifyPending.add(key);
+}
+
 export function hasPendingWrites(role: Role) {
   return (pendingWrites.get(ROLES[role].tokenKey) ?? 0) > 0;
+}
+
+/** Indica (una sola vez) si el inicio de sesión debe pedir verificar una operación. */
+function takeVerifyNotice(role: Role) {
+  const key = ROLES[role].tokenKey;
+  const marked = verifyPending.delete(key);
+  return hasPendingWrites(role) || marked;
 }
 
 /**
@@ -113,7 +127,7 @@ export function useRoleSession(role: Role) {
   useEffect(() => {
     if (session === undefined || active) return;
     // Si una operación seguía en curso, su resultado ya no se mostrará: pide verificarlo.
-    router.replace(hasPendingWrites(role) ? `${loginPath(role)}?verificar=1` : loginPath(role));
+    router.replace(takeVerifyNotice(role) ? `${loginPath(role)}?verificar=1` : loginPath(role));
   }, [session, active, role, router]);
 
   return active;

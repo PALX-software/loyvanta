@@ -46,6 +46,9 @@ type ChatError =
   | { kind: "rate_limited"; message: string }
   | { kind: "generic"; message: string };
 
+/** Max characters per message accepted by the backend (server/src/routes/assistant.ts). */
+const MAX_MESSAGE_LENGTH = 2000;
+
 /** Max messages sent to the backend (contract: keep at most the last 12). */
 const MAX_HISTORY = 12;
 
@@ -178,7 +181,9 @@ function nextId() {
 function buildHistory(messages: ChatMessage[]) {
   const recent = messages.slice(-MAX_HISTORY);
   while (recent.length > 0 && recent[0].role !== "user") recent.shift();
-  return recent.map(({ role, content }) => ({ role, content }));
+  // El servidor limita cada mensaje a 2000 caracteres; una respuesta larga del asistente
+  // se recorta para que las preguntas siguientes no fallen con 400.
+  return recent.map(({ role, content }) => ({ role, content: content.slice(0, MAX_MESSAGE_LENGTH) }));
 }
 
 /* ---------- Component ---------- */
