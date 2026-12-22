@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
-import { apiFetch, clearToken, getToken, MEMBER_TOKEN_KEY } from "../../lib/api";
+import { clearToken, MEMBER_TOKEN_KEY } from "../../lib/api";
 import { tierLabels } from "../../lib/theme";
+import { useMemberResource, WalletContext, type WalletData } from "./memberData";
 
 const navItems = [
   { href: "/miembro/dashboard", icon: "🏠", label: "Inicio" },
@@ -19,23 +19,11 @@ function isActive(pathname: string, href: string, root = "/miembro/dashboard") {
   return pathname === href || (href !== root && pathname.startsWith(`${href}/`));
 }
 
-interface MiniProfile {
-  name: string;
-  tier: string;
-}
-
 export default function MiembroShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const [profile, setProfile] = useState<MiniProfile | null>(null);
-
-  useEffect(() => {
-    if (!getToken(MEMBER_TOKEN_KEY)) {
-      router.replace("/miembro");
-      return;
-    }
-    apiFetch<MiniProfile>("/wallet", MEMBER_TOKEN_KEY).then(setProfile);
-  }, [router]);
+  const wallet = useMemberResource<WalletData>("/wallet", pathname);
+  const profile = wallet.data;
 
   function logout() {
     clearToken(MEMBER_TOKEN_KEY);
@@ -70,7 +58,7 @@ export default function MiembroShell({ children }: { children: React.ReactNode }
 
         <div className="mt-auto space-y-3 pt-10">
           <button onClick={logout} className="w-full text-left text-sm font-semibold text-mp-navy/40 hover:text-mp-navy">
-            ⚙️ Ajustes
+            Cerrar sesión
           </button>
           {profile && (
             <div className="flex items-center gap-2.5 rounded-lg bg-mp-surface p-2.5">
@@ -89,7 +77,7 @@ export default function MiembroShell({ children }: { children: React.ReactNode }
       <div className="min-w-0 flex-1">
         <header className="flex items-center justify-between gap-4 border-b border-black/5 bg-white px-4 py-4 md:px-8">
           <p className="text-xs font-bold tracking-wide text-mp-navy/50">
-            Dashboard Administrativo <span className="mx-2 hidden text-black/20 sm:inline">|</span>{" "}
+            Portal de miembro <span className="mx-2 hidden text-black/20 sm:inline">|</span>{" "}
             <span className="hidden font-semibold text-mp-navy sm:inline">
               Bienvenido, {profile ? `Miembro ${tierLabels[profile.tier]?.replace("Nivel ", "") ?? profile.tier}` : "..."}
             </span>
@@ -124,7 +112,7 @@ export default function MiembroShell({ children }: { children: React.ReactNode }
           })}
         </nav>
 
-        <main>{children}</main>
+        <main><WalletContext.Provider value={wallet}>{children}</WalletContext.Provider></main>
       </div>
     </div>
   );

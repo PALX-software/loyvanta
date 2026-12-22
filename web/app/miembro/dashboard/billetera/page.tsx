@@ -1,53 +1,18 @@
 "use client";
 
 import { QRCodeSVG } from "qrcode.react";
-import { useEffect, useState } from "react";
-import { apiFetch, MEMBER_TOKEN_KEY } from "../../../lib/api";
 import { tierLabels } from "../../../lib/theme";
-
-interface WalletCoupon {
-  id: string;
-  title: string;
-  description: string;
-  type: string;
-  value: string;
-  store: string | null;
-  expiresAt: string;
-}
-
-interface WalletData {
-  memberCode: string;
-  name: string;
-  tier: string;
-  points: number;
-  validUntil: string;
-  activeCoupons: WalletCoupon[];
-}
+import CouponAction from "../CouponAction";
+import { LoadingState, useWallet } from "../memberData";
 
 export default function MemberWalletPage() {
-  const [wallet, setWallet] = useState<WalletData | null>(null);
-  const [redeeming, setRedeeming] = useState<string | null>(null);
+  const resource = useWallet();
+  const wallet = resource.data;
 
-  function load() {
-    apiFetch<WalletData>("/wallet", MEMBER_TOKEN_KEY).then(setWallet);
-  }
-
-  useEffect(load, []);
-
-  async function redeem(couponId: string) {
-    setRedeeming(couponId);
-    try {
-      await apiFetch(`/coupons/${couponId}/redeem`, MEMBER_TOKEN_KEY, { method: "POST" });
-      load();
-    } finally {
-      setRedeeming(null);
-    }
-  }
-
-  if (!wallet) return <div className="p-10 text-mp-navy/60">Cargando...</div>;
+  if (!wallet) return <div className="p-10"><LoadingState resource={resource} label="tu billetera" /></div>;
 
   return (
-    <div className="mx-auto max-w-4xl px-8 py-10">
+    <div className="mx-auto max-w-4xl px-4 py-8 sm:px-8 sm:py-10">
       <h1 className="text-2xl font-bold text-mp-navy">Billetera Digital</h1>
       <p className="mt-1 text-sm text-mp-navy/60">Tu membresía y beneficios, siempre contigo.</p>
 
@@ -79,6 +44,10 @@ export default function MemberWalletPage() {
           <p className="text-xs font-semibold uppercase tracking-wide text-mp-navy/40">Saldo</p>
           <p className="text-4xl font-bold text-mp-navy">{wallet.points.toLocaleString("es-MX")} <span className="text-base font-medium text-mp-navy/40">pts</span></p>
 
+          <button type="button" onClick={resource.reload} className="mt-2 text-sm font-semibold text-mp-blue underline">
+            Actualizar saldo y cupones
+          </button>
+
           <h2 className="mt-8 text-sm font-bold uppercase tracking-wide text-mp-navy/60">Cupones Activos</h2>
           <div className="mt-3 space-y-3">
             {wallet.activeCoupons.length === 0 && <p className="text-sm text-mp-navy/40">No tienes cupones activos.</p>}
@@ -92,13 +61,11 @@ export default function MemberWalletPage() {
                   {c.store ? `${c.store} · ` : ""}
                   {c.description}
                 </p>
-                <button
-                  onClick={() => redeem(c.id)}
-                  disabled={redeeming === c.id}
+                <p className="mt-2 text-xs text-mp-navy/70">Vence el {new Date(c.expiresAt).toLocaleString("es-MX")}</p>
+                <CouponAction
+                  benefit={c}
                   className="mt-3 w-full rounded-lg bg-mp-navy py-2 text-xs font-bold tracking-wide text-white hover:bg-mp-navy-light disabled:opacity-60"
-                >
-                  {redeeming === c.id ? "CANJEANDO..." : "CANJEAR BENEFICIO"}
-                </button>
+                />
               </div>
             ))}
           </div>
