@@ -122,4 +122,12 @@ describe("Elite on the demo self-scan", () => {
     const res = await api().post("/points/scan").set(bearer(token)).send({ amount: 100 }).expect(200);
     expect(res.body).toMatchObject({ pointsEarned: 200, totalPoints: 200 });
   });
+
+  it("answers 409 (not 500) when the doubled purchase would not fit in the balance column", async () => {
+    // Only reachable with a legacy store rate set before retailers lost that permission.
+    const { userId, award } = await setup("ACTIVE", 20000);
+    await award({ amountSpent: 100000 }).expect(409);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: userId } })).points).toBe(0);
+    expect(await prisma.pointsTransaction.count()).toBe(0);
+  });
 });

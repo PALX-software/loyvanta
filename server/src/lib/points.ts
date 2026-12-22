@@ -42,7 +42,8 @@ async function creditBalance(tx: Tx, userId: string, base: number, purchase: boo
   // A concurrent subscription change between the two statements can make both miss
   // without the balance being at its limit; re-evaluate a few times before giving up.
   for (let attempt = 0; attempt < 3; attempt++) {
-    if (purchase) {
+    // A doubled amount beyond INT4 cannot be stored; the re-read below answers BalanceLimitError.
+    if (purchase && base * ELITE_PURCHASE_MULTIPLIER <= MAX_POINTS) {
       const elite = base * ELITE_PURCHASE_MULTIPLIER;
       const updated = await tx.user.updateMany({
         where: { id: userId, subscriptionStatus: ELITE_ACTIVE_STATUS, points: { lte: MAX_POINTS - elite } },
