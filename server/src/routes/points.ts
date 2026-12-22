@@ -103,14 +103,14 @@ router.post("/scan", requireAuth, async (req: AuthedRequest, res) => {
   const { storeId, amount } = parsed.data;
   const earned = Math.round(amount);
 
-  const { points: newPoints, tier: newTier } = await awardPoints(
+  const { points: newPoints, tier: newTier, pointsEarned } = await awardPoints(
     req.userId as string,
     earned,
     "Compra en tienda",
-    { storeId }
+    { storeId, purchase: true }
   );
 
-  res.json({ pointsEarned: earned, totalPoints: newPoints, tier: newTier });
+  res.json({ pointsEarned, totalPoints: newPoints, tier: newTier });
 });
 
 export default router;

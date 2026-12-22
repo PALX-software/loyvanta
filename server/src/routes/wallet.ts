@@ -177,6 +177,7 @@ router.get("/history", async (req: AuthedRequest, res) => {
       description: t.description,
       store: t.store?.name ?? null,
       amountSpent: t.amountSpent,
+      multiplier: t.multiplier,
       createdAt: t.createdAt,
     }))
   );
