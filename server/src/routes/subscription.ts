@@ -1,10 +1,11 @@
 import { Router } from "express";
-import { AuthedRequest, requireAuth } from "../middleware/auth";
+import { AuthedRequest, requireRole } from "../middleware/auth";
 import { prisma } from "../lib/prisma";
 import { ELITE_CURRENCY, ELITE_PRICE_MXN_CENTS, getStripe, isStripeConfigured } from "../lib/stripe";
 
 const router = Router();
-router.use(requireAuth);
+// Elite is a member subscription: retailer and admin tokens have no member account here.
+router.use(requireRole("user"));
 
 router.get("/", async (req: AuthedRequest, res) => {
   const user = await prisma.user.findUniqueOrThrow({ where: { id: req.userId } });
@@ -26,6 +27,10 @@ router.post("/checkout", async (req: AuthedRequest, res) => {
   }
 
   const user = await prisma.user.findUniqueOrThrow({ where: { id: req.userId } });
+  // A second Checkout would open a second, separately billed subscription.
+  if (user.subscriptionStatus === "ACTIVE") {
+    return res.status(409).json({ error: "Ya tienes Loyvanta Elite activo." });
+  }
 
   let customerId = user.stripeCustomerId;
   if (!customerId) {
