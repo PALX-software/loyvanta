@@ -172,7 +172,7 @@ router.post("/checkout", async (req: AuthedRequest, res) => {
       return res.status(503).json(stripeUnavailableBody(STRIPE_UNAVAILABLE));
     }
     if (result === "live") {
-      return refuseLive(user.id, billable);
+      return refuseLive(user.id, await stripe.subscriptions.retrieve(billable.id).catch(() => billable));
     }
     if (result === "payment_settling") {
       return res.status(409).json({ error: PAYMENT_SETTLING });
