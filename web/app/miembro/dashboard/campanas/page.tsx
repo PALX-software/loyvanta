@@ -1,33 +1,15 @@
 "use client";
 
 import { QRCodeSVG } from "qrcode.react";
-import { useEffect, useState } from "react";
-import { apiFetch, MEMBER_TOKEN_KEY } from "../../../lib/api";
+import { useState } from "react";
 import { tierLabels } from "../../../lib/theme";
-
-interface WalletCoupon {
-  id: string;
-  couponId: string;
-  title: string;
-  description: string;
-  type: string;
-  value: string;
-  store: string | null;
-  expiresAt: string;
-}
-
-interface WalletData {
-  memberCode: string;
-  name: string;
-  tier: string;
-  points: number;
-  validUntil: string;
-  activeCoupons: WalletCoupon[];
-}
+import CouponAction from "../CouponAction";
+import { LoadingState, useMemberResource, useWallet } from "../memberData";
 
 interface HistoryItem {
   id: string;
   amount: number;
+  amountSpent: number | null;
   type: "EARN" | "REDEEM";
   description: string;
   store: string | null;
@@ -48,34 +30,17 @@ const FILTERS = [
 ] as const;
 
 export default function MemberCampaignsPage() {
-  const [wallet, setWallet] = useState<WalletData | null>(null);
-  const [history, setHistory] = useState<HistoryItem[]>([]);
+  const resource = useWallet();
+  const wallet = resource.data;
+  const history = useMemberResource<HistoryItem[]>("/wallet/history");
   const [filter, setFilter] = useState<(typeof FILTERS)[number]["key"]>("ALL");
-  const [redeeming, setRedeeming] = useState<string | null>(null);
 
-  function load() {
-    apiFetch<WalletData>("/wallet", MEMBER_TOKEN_KEY).then(setWallet);
-    apiFetch<HistoryItem[]>("/wallet/history", MEMBER_TOKEN_KEY).then(setHistory);
-  }
+  if (!wallet) return <div className="p-10"><LoadingState resource={resource} label="tu billetera" /></div>;
 
-  useEffect(load, []);
-
-  async function redeem(couponId: string) {
-    setRedeeming(couponId);
-    try {
-      await apiFetch(`/coupons/${couponId}/redeem`, MEMBER_TOKEN_KEY, { method: "POST" });
-      load();
-    } finally {
-      setRedeeming(null);
-    }
-  }
-
-  if (!wallet) return <div className="p-10 text-mp-navy/60">Cargando...</div>;
-
-  const filteredHistory = filter === "ALL" ? history : history.filter((h) => h.type === filter);
+  const filteredHistory = filter === "ALL" ? history.data : history.data?.filter((h) => h.type === filter);
 
   return (
-    <div className="mx-auto max-w-6xl px-8 py-10">
+    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-8 sm:py-10">
       <div className="grid gap-6 lg:grid-cols-[1fr_1.6fr]">
         <div className="space-y-5">
           <div className="rounded-2xl bg-white p-6 text-center shadow-sm">
@@ -135,13 +100,11 @@ export default function MemberCampaignsPage() {
                     <span className="text-[11px] font-semibold text-red-500">
                       Expira {new Date(c.expiresAt).toLocaleDateString("es-MX", { day: "2-digit", month: "short" })}
                     </span>
-                    <button
-                      onClick={() => redeem(c.id)}
-                      disabled={redeeming === c.id}
+                    <CouponAction
+                      benefit={c}
+                      refreshList={history.reload}
                       className="rounded-lg bg-mp-navy px-4 py-1.5 text-[11px] font-bold text-white hover:bg-mp-navy-light disabled:opacity-60"
-                    >
-                      {redeeming === c.id ? "..." : "CANJEAR"}
-                    </button>
+                    />
                   </div>
                 </div>
               </div>
@@ -149,14 +112,15 @@ export default function MemberCampaignsPage() {
           </div>
 
           <div className="mt-8 rounded-2xl bg-white p-6 shadow-sm">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-lg font-bold text-mp-navy">Actividad Reciente</h2>
               <div className="flex gap-1 rounded-lg bg-mp-surface p-1">
                 {FILTERS.map((f) => (
                   <button
                     key={f.key}
                     onClick={() => setFilter(f.key)}
-                    className={`rounded-md px-3 py-1.5 text-[11px] font-bold tracking-wide ${
+                    aria-pressed={filter === f.key}
+                    className={`rounded-md px-2 sm:px-3 py-1.5 text-[11px] font-bold tracking-wide ${
                       filter === f.key ? "bg-white text-mp-navy shadow-sm" : "text-mp-navy/40"
                     }`}
                   >
@@ -167,8 +131,9 @@ export default function MemberCampaignsPage() {
             </div>
 
             <div className="mt-4 divide-y divide-black/5">
-              {filteredHistory.length === 0 && <p className="py-4 text-sm text-mp-navy/40">Sin movimientos.</p>}
-              {filteredHistory.map((h) => (
+              {!history.data && <LoadingState resource={history} label="tu actividad" />}
+              {filteredHistory?.length === 0 && <p className="py-4 text-sm text-mp-navy/40">Sin movimientos.</p>}
+              {filteredHistory?.map((h) => (
                 <div key={h.id} className="flex items-center justify-between py-3.5">
                   <div className="flex items-center gap-3">
                     <span className={`flex h-9 w-9 items-center justify-center rounded-lg text-sm ${h.type === "EARN" ? "bg-mp-surface" : "bg-red-50"}`}>
@@ -176,8 +141,14 @@ export default function MemberCampaignsPage() {
                     </span>
                     <div>
                       <p className="text-sm font-semibold text-mp-navy">{h.store ?? h.description}</p>
-                      <p className="text-xs text-mp-navy/40">
-                        {new Date(h.createdAt).toLocaleDateString("es-MX", { day: "2-digit", month: "short", year: "numeric" })}
+                      {h.store && h.type === "REDEEM" && <p className="text-xs text-mp-navy/70">{h.description}</p>}
+                      {h.amountSpent != null && (
+                        <p className="text-xs text-mp-navy/70">
+                          Compra de {h.amountSpent.toLocaleString("es-MX", { style: "currency", currency: "MXN" })} MXN
+                        </p>
+                      )}
+                      <p className="text-xs text-mp-navy/70">
+                        {new Date(h.createdAt).toLocaleString("es-MX", { dateStyle: "medium", timeStyle: "short" })}
                       </p>
                     </div>
                   </div>

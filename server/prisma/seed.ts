@@ -31,7 +31,8 @@ async function main() {
   await prisma.admin.deleteMany();
 
   const passwordHash = await bcrypt.hash("demo1234", 10);
-  const validUntil = new Date("2026-12-31");
+  const inDays = (days: number) => new Date(Date.now() + days * 86_400_000);
+  const validUntil = inDays(365);
 
   const user = await prisma.user.create({
     data: {
@@ -128,15 +129,9 @@ async function main() {
       title: "Sesión de spa con 20% off",
       description: "Canjea tus puntos por una sesión de bienestar completa.",
       pointsCost: 1500,
-      expiresAt: new Date("2026-12-31"),
+      expiresAt: inDays(60),
     },
   });
-
-  const in2Days = new Date();
-  in2Days.setDate(in2Days.getDate() + 2);
-  const oct15 = new Date("2026-10-15");
-  const oct30 = new Date("2026-10-30");
-  const farFuture = new Date("2027-01-01");
 
   const coupons = await prisma.$transaction([
     prisma.coupon.create({
@@ -146,7 +141,7 @@ async function main() {
         type: "DISCOUNT",
         value: "20%",
         storeId: saintLaurent.id,
-        expiresAt: in2Days,
+        expiresAt: inDays(2),
       },
     }),
     prisma.coupon.create({
@@ -156,7 +151,7 @@ async function main() {
         type: "PERK",
         value: "1 café",
         storeId: theBrewBar.id,
-        expiresAt: oct15,
+        expiresAt: inDays(15),
       },
     }),
     prisma.coupon.create({
@@ -166,7 +161,7 @@ async function main() {
         type: "CASHBACK",
         value: "$50",
         storeId: zara.id,
-        expiresAt: oct30,
+        expiresAt: inDays(30),
       },
     }),
     prisma.coupon.create({
@@ -175,7 +170,7 @@ async function main() {
         description: "Reservado mensual",
         type: "PERK",
         value: "Incluido",
-        expiresAt: farFuture,
+        expiresAt: inDays(90),
       },
     }),
     prisma.coupon.create({
@@ -184,7 +179,7 @@ async function main() {
         description: "Agenda tu cita con un asesor de estilo",
         type: "PERK",
         value: "Incluido",
-        expiresAt: farFuture,
+        expiresAt: inDays(90),
       },
     }),
   ]);
@@ -199,12 +194,21 @@ async function main() {
   await prisma.coupon.createMany({
     data: [
       {
+        title: "Bebida de cortesía",
+        description: "Elige una bebida de la carta de Atelier Wellness.",
+        type: "PERK",
+        value: "1 bebida",
+        storeId: atelierWellness.id,
+        pointsCost: 500,
+        expiresAt: inDays(30),
+      },
+      {
         title: "Cena para dos en Skyline",
         description: "Experiencia gastronómica en el mirador de la plaza.",
         type: "PERK",
         value: "1 cena",
         pointsCost: 13600,
-        expiresAt: farFuture,
+        expiresAt: inDays(90),
       },
       {
         title: "Voucher $100 Gift Card",
@@ -212,7 +216,7 @@ async function main() {
         type: "CASHBACK",
         value: "$100",
         pointsCost: 17450,
-        expiresAt: farFuture,
+        expiresAt: inDays(90),
       },
     ],
   });
