@@ -1,0 +1,73 @@
+/* Generado por design/build-tokens.mjs — NO editar a mano. Edita design/tokens.json y ejecuta `node design/build-tokens.mjs`. */
+
+:root {
+  /* Alias usados por las páginas actuales */
+  --background: #ffffff;
+  --foreground: #0f172a;
+  --mp-navy: #0f172a;
+  --mp-navy-dark: #0a0f1c;
+  --mp-navy-light: #1e293b;
+  --mp-gold: #eab308;
+  --mp-gold-dark: #b45309;
+  --mp-blue: #2f5dff;
+  --mp-surface: #f5f6fa;
+
+  /* Tokens semánticos */
+  --lv-color-primary: #0f172a;
+  --lv-color-primary-dark: #0a0f1c;
+  --lv-color-primary-light: #1e293b;
+  --lv-color-secondary: #eab308;
+  --lv-color-secondary-dark: #b45309;
+  --lv-color-tertiary: #2f5dff;
+  --lv-color-background: #f5f6fa;
+  --lv-color-surface: #ffffff;
+  --lv-color-border: #e5e7eb;
+  --lv-color-text-primary: #0f172a;
+  --lv-color-text-secondary: #64748b;
+  --lv-color-text-muted: #94a3b8;
+  --lv-color-text-on-primary: #f8fafc;
+  --lv-color-success: #16a34a;
+  --lv-color-danger: #dc2626;
+  --lv-color-gold: #eab308;
+  --lv-color-silver: #94a3b8;
+  --lv-color-platinum: #7c3aed;
+  --lv-tier-silver: #94a3b8;
+  --lv-tier-gold: #eab308;
+  --lv-tier-platinum: #7c3aed;
+  --lv-space-xs: 4px;
+  --lv-space-sm: 8px;
+  --lv-space-md: 16px;
+  --lv-space-lg: 24px;
+  --lv-space-xl: 32px;
+  --lv-radius-sm: 8px;
+  --lv-radius-md: 14px;
+  --lv-radius-lg: 20px;
+  --lv-radius-xl: 28px;
+  --lv-radius-full: 999px;
+  --lv-text-display-size: 32px;
+  --lv-text-display-weight: 700;
+  --lv-text-h1-size: 24px;
+  --lv-text-h1-weight: 700;
+  --lv-text-h2-size: 18px;
+  --lv-text-h2-weight: 600;
+  --lv-text-body-size: 15px;
+  --lv-text-body-weight: 400;
+  --lv-text-caption-size: 13px;
+  --lv-text-caption-weight: 400;
+  --lv-text-label-size: 12px;
+  --lv-text-label-weight: 600;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-mp-navy: var(--mp-navy);
+  --color-mp-navy-dark: var(--mp-navy-dark);
+  --color-mp-navy-light: var(--mp-navy-light);
+  --color-mp-gold: var(--mp-gold);
+  --color-mp-gold-dark: var(--mp-gold-dark);
+  --color-mp-blue: var(--mp-blue);
+  --color-mp-surface: var(--mp-surface);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
