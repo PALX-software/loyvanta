@@ -106,8 +106,14 @@ router.get("/promotions", async (req: AuthedRequest, res) => {
 const createPromotionSchema = z.object({
   title: z.string().min(2),
   description: z.string().min(2),
-  pointsCost: z.number().int().positive(),
-  expiresAt: z.string(),
+  pointsCost: z.number().int().positive().max(1_000_000),
+  // Today or later. The web sends the chosen day as UTC midnight, so allow one day
+  // of time-zone lag before "today" in UTC.
+  expiresAt: z.string().refine((value) => {
+    const time = new Date(value).getTime();
+    const startOfUtcDay = new Date(new Date().toISOString().slice(0, 10)).getTime();
+    return Number.isFinite(time) && time >= startOfUtcDay - 24 * 60 * 60 * 1000;
+  }, "La vigencia debe ser una fecha válida a partir de hoy"),
 });
 
 router.post("/promotions", async (req: AuthedRequest, res) => {

@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { Router } from "express";
 import { z } from "zod";
@@ -114,30 +115,36 @@ router.post("/stores", async (req, res) => {
   const { name, legalName, taxId, category, location, logoUrl, coverUrl, independent, pointsPerUnit, retailer } =
     parsed.data;
 
-  const store = await prisma.store.create({
-    data: {
-      name,
-      legalName,
-      taxId,
-      category,
-      location,
-      logoUrl,
-      coverUrl,
-      independent: independent ?? false,
-      pointsPerUnit: pointsPerUnit ?? 1,
-    },
-  });
-
-  if (retailer) {
-    const passwordHash = await bcrypt.hash(retailer.password, 10);
-    await prisma.retailer.create({
-      data: {
-        name: retailer.name,
-        email: retailer.email,
-        passwordHash,
-        storeId: store.id,
-      },
+  // Create the store and its retailer together so a taken e-mail leaves no orphan store.
+  const passwordHash = retailer ? await bcrypt.hash(retailer.password, 10) : null;
+  let store;
+  try {
+    store = await prisma.$transaction(async (tx) => {
+      const store = await tx.store.create({
+        data: {
+          name,
+          legalName,
+          taxId,
+          category,
+          location,
+          logoUrl,
+          coverUrl,
+          independent: independent ?? false,
+          pointsPerUnit: pointsPerUnit ?? 1,
+        },
+      });
+      if (retailer && passwordHash) {
+        await tx.retailer.create({
+          data: { name: retailer.name, email: retailer.email, passwordHash, storeId: store.id },
+        });
+      }
+      return store;
     });
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+      return res.status(409).json({ error: "Ya existe un comercio con ese correo" });
+    }
+    throw err;
   }
 
   const created = await prisma.store.findUnique({

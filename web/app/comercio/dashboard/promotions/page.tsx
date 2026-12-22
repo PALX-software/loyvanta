@@ -13,6 +13,12 @@ interface Promotion {
   redemptions: number;
 }
 
+// The API accepts promotions that expire today or later.
+function localToday() {
+  const now = new Date();
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
+
 const emptyForm = { title: "", description: "", pointsCost: "", expiresAt: "" };
 
 export default function PromotionsPage() {
@@ -71,11 +77,11 @@ export default function PromotionsPage() {
       {showForm && (
         <form onSubmit={createPromotion} className="mt-6 grid gap-4 rounded-2xl bg-white p-6 shadow-sm sm:grid-cols-2">
           <Input label="Título de la oferta" value={form.title} onChange={(v) => setForm((f) => ({ ...f, title: v }))} required />
-          <Input label="Costo en puntos" type="number" value={form.pointsCost} onChange={(v) => setForm((f) => ({ ...f, pointsCost: v }))} required />
+          <Input label="Costo en puntos" type="number" min="1" max="1000000" value={form.pointsCost} onChange={(v) => setForm((f) => ({ ...f, pointsCost: v }))} required />
           <div className="sm:col-span-2">
             <Input label="Descripción" value={form.description} onChange={(v) => setForm((f) => ({ ...f, description: v }))} required />
           </div>
-          <Input label="Vigencia hasta" type="date" value={form.expiresAt} onChange={(v) => setForm((f) => ({ ...f, expiresAt: v }))} required />
+          <Input label="Vigencia hasta" type="date" min={localToday()} value={form.expiresAt} onChange={(v) => setForm((f) => ({ ...f, expiresAt: v }))} required />
           <div className="self-end">
             <button type="submit" className="rounded-lg bg-black px-6 py-2.5 text-xs font-bold tracking-wide text-white hover:bg-black/80">
               Publicar oferta
@@ -137,12 +143,16 @@ function Input({
   onChange,
   type = "text",
   required,
+  min,
+  max,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
   type?: string;
   required?: boolean;
+  min?: string;
+  max?: string;
 }) {
   return (
     <label className="block text-sm">
@@ -151,6 +161,8 @@ function Input({
         type={type}
         value={value}
         required={required}
+        min={min}
+        max={max}
         onChange={(e) => onChange(e.target.value)}
         className="mt-1.5 w-full rounded-lg border border-black/10 bg-white px-3 py-2 text-sm outline-none focus:border-black"
       />
