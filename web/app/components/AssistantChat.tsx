@@ -184,8 +184,8 @@ function buildHistory(messages: ChatMessage[]) {
   // El servidor limita cada mensaje a 2000 caracteres; una respuesta larga del asistente
   // se recorta para que las preguntas siguientes no fallen con 400.
   return recent
-    .filter(({ content }) => content.trim().length > 0) // el servidor rechaza mensajes vacíos
-    .map(({ role, content }) => ({ role, content: content.slice(0, MAX_MESSAGE_LENGTH) }));
+    .map(({ role, content }) => ({ role, content: content.trim().slice(0, MAX_MESSAGE_LENGTH) }))
+    .filter(({ content }) => content.length > 0); // el servidor rechaza mensajes vacíos
 }
 
 /* ---------- Component ---------- */

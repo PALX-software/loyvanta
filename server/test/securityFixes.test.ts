@@ -187,6 +187,11 @@ describe("purchase retries without a receipt number (Idempotency-Key)", () => {
     // A new key on the inactive store is still refused.
     await prisma.store.update({ where: { id: store.id }, data: { active: false } });
     expect((await award("replay-after-change-2")).status).toBe(403);
+    // Reusing the landed key for another existing member or an unknown code on the
+    // inactive store gives the same 403 (no member-code oracle).
+    const other = await memberWithCode("otro@test.com");
+    expect((await award(key, { memberCode: other.memberCode })).status).toBe(403);
+    expect((await award(key, { memberCode: "LV-NOEXISTE" })).status).toBe(403);
   });
 
   it("rejects reusing a key for a different purchase", async () => {
