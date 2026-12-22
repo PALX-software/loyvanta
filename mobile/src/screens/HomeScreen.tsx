@@ -21,12 +21,23 @@ export default function HomeScreen() {
   const [stores, setStores] = useState<Store[]>([]);
   const [loading, setLoading] = useState(true);
   const [checkingIn, setCheckingIn] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const [walletRes, storesRes] = await Promise.all([api.get<WalletData>("/wallet"), api.get<Store[]>("/stores")]);
-    setWallet(walletRes.data);
-    setStores(storesRes.data.slice(0, 2));
+    try {
+      const [walletRes, storesRes] = await Promise.all([api.get<WalletData>("/wallet"), api.get<Store[]>("/stores")]);
+      setWallet(walletRes.data);
+      setStores(storesRes.data.slice(0, 2));
+      setError(null);
+    } catch {
+      setError("No se pudo cargar tu información. Verifica tu conexión.");
+    }
   }, []);
+
+  const retry = useCallback(() => {
+    setLoading(true);
+    load().finally(() => setLoading(false));
+  }, [load]);
 
   useFocusEffect(
     useCallback(() => {
@@ -66,6 +77,17 @@ export default function HomeScreen() {
     } finally {
       setCheckingIn(false);
     }
+  }
+
+  if (!loading && !wallet) {
+    return (
+      <View style={styles.center}>
+        <Text style={styles.errorText}>{error ?? "Sin datos"}</Text>
+        <Pressable style={styles.retryButton} onPress={retry} accessibilityRole="button">
+          <Text style={styles.retryText}>Reintentar</Text>
+        </Pressable>
+      </View>
+    );
   }
 
   if (loading || !wallet) {
@@ -188,7 +210,10 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   content: { padding: spacing.md, paddingBottom: spacing.xl * 2 },
-  center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.background },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.background, padding: spacing.lg },
+  errorText: { color: colors.textSecondary, textAlign: "center", marginBottom: spacing.md },
+  retryButton: { backgroundColor: colors.primary, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, borderRadius: radius.sm },
+  retryText: { color: colors.textOnPrimary, fontWeight: "700" },
   header: { flexDirection: "row", alignItems: "center", marginBottom: spacing.lg, gap: spacing.sm },
   avatar: {
     width: 40,
