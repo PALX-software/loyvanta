@@ -100,6 +100,18 @@ export default function WalletScreen() {
   // double tap could otherwise open two confirmations or send two requests.
   const actionInFlight = useRef(false);
 
+  // One reload at a time from the catalog's retry link.
+  const retrying = useRef(false);
+  async function retryLoad() {
+    if (retrying.current) return;
+    retrying.current = true;
+    try {
+      await load();
+    } finally {
+      retrying.current = false;
+    }
+  }
+
   async function handleRedeem(coupon: WalletCoupon) {
     if (actionInFlight.current) return;
     actionInFlight.current = true;
@@ -149,7 +161,7 @@ export default function WalletScreen() {
       const cost = pts(reward.pointsCost);
       const confirmed = await confirmAsync({
         title: `¿Obtener "${reward.title}"?`,
-        message: `Se descontarán ${cost} de tu saldo (te quedarán ${pts(balance - reward.pointsCost)}) y tu nivel puede cambiar. El cupón se guardará en tu billetera para usarlo después.`,
+        message: `Se descontarán ${cost} de tu saldo y tu nivel puede cambiar. El cupón se guardará en tu billetera para usarlo después.`,
         confirmText: `Confirmar por ${cost}`,
       });
       if (!confirmed) return;
@@ -270,7 +282,7 @@ export default function WalletScreen() {
         rewardsError ? (
           <View style={styles.rewardsNotice}>
             <Text style={styles.emptyText}>No pudimos cargar las recompensas.</Text>
-            <Pressable onPress={load} accessibilityRole="button" accessibilityLabel="Reintentar cargar recompensas">
+            <Pressable onPress={retryLoad} accessibilityRole="button" accessibilityLabel="Reintentar cargar recompensas">
               <Text style={styles.sectionLink}>REINTENTAR</Text>
             </Pressable>
           </View>
@@ -291,7 +303,7 @@ export default function WalletScreen() {
               </View>
               <Text style={styles.rewardTitle}>{r.title}</Text>
               {!!r.description && <Text style={styles.rewardDescription}>{r.description}</Text>}
-              <Text style={styles.rewardExpiry}>Disponible hasta {daysUntil(r.expiresAt)}</Text>
+              <Text style={styles.rewardExpiry}>Vence {daysUntil(r.expiresAt)}</Text>
               {affordable ? (
                 <Pressable
                   style={[styles.rewardButton, busy && styles.rewardButtonDisabled]}
@@ -305,7 +317,7 @@ export default function WalletScreen() {
                   </Text>
                 </Pressable>
               ) : (
-                <View style={styles.rewardLocked} accessibilityLabel={`Te faltan ${pts(missing)} para ${r.title}`}>
+                <View style={styles.rewardLocked} accessible accessibilityRole="text" accessibilityLabel={`Te faltan ${pts(missing)} para ${r.title}`}>
                   <Text style={styles.rewardLockedText}>Te faltan {pts(missing)}</Text>
                 </View>
               )}
