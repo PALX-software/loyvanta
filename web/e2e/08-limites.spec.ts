@@ -2,14 +2,17 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { E2E_API_URL } from "./env";
 import { login, PASSWORD } from "./helpers";
 
-// Límites diarios antifraude (valores por defecto: 50,000 pts por miembro y tienda al día).
-// Atelier Wellness (retailer@demo.com) otorga 2 pts por peso, así que un ticket de
-// $30,000 son 60,000 pts y supera el límite de la tienda. Se usa a Ana (EV-4471-QW2)
-// para no alterar el saldo de Javier. Corre después de las demás pruebas de compras.
+// Límites diarios antifraude, medidos en pesos gastados (por defecto $150,000 MXN por socio y
+// tienda al día y $300,000 en la plaza), sin importar Elite ni la tasa de la tienda.
+// Atelier Wellness (retailer@demo.com) otorga 2 pts por peso: un ticket de $30,000 son
+// 60,000 pts y se acredita; el límite se alcanza al pasar de $150,000 en el día.
+// Se usa a Ana (EV-4471-QW2) para no alterar el saldo de Javier. Corre después de las
+// demás pruebas de compras (que suman unos cientos de pesos de Ana en esta tienda).
 const MEMBER = { email: "ana@demo.com", code: "EV-4471-QW2" };
 const AWARD = "**/retailer/points/award";
-const LIMIT_MESSAGE = "alcanzó el límite diario de puntos por compras en esta tienda";
-const LIMIT_KIND = "Límite diario de puntos en tienda";
+const LIMIT_MESSAGE =
+  "Este socio alcanzó el límite diario de compras con puntos. Si es un error, contacta a la administración de la plaza.";
+const LIMIT_KIND = "Límite diario de compras en tienda";
 
 async function memberPoints(request: APIRequestContext) {
   const auth = await request.post(`${E2E_API_URL}/auth/login`, { data: { email: MEMBER.email, password: PASSWORD } });
@@ -23,6 +26,10 @@ async function memberPoints(request: APIRequestContext) {
 async function reviewPurchase(page: Page, amount: string) {
   await login(page, "comercio");
   await page.getByRole("link", { name: /Registrar compra/ }).first().click();
+  await fillPurchase(page, amount);
+}
+
+async function fillPurchase(page: Page, amount: string) {
   await page.getByLabel("Código de miembro").fill(MEMBER.code);
   await page.getByLabel("Monto del ticket (MXN)").fill(amount);
   await page.getByRole("button", { name: "Revisar compra" }).click();
@@ -32,9 +39,25 @@ async function reviewPurchase(page: Page, amount: string) {
 test.describe.configure({ mode: "serial" });
 
 test.describe("Registrar compra: límite diario", () => {
-  test("una compra que supera el límite diario muestra el mensaje y no acredita", async ({ page, request }) => {
+  test("los tickets grandes que la caja permite se acreditan completos", async ({ page, request }) => {
     const before = await memberPoints(request);
     await reviewPurchase(page, "30000");
+    await page.getByRole("button", { name: "Confirmar y acreditar puntos" }).click();
+    await expect(page.getByRole("heading", { name: "Compra registrada" })).toBeVisible();
+    await expect(page.getByRole("status").getByText("+60,000 pts acreditados")).toBeVisible();
+
+    await page.getByRole("button", { name: "Nueva compra" }).click();
+    await fillPurchase(page, "100000");
+    await page.getByRole("button", { name: "Confirmar y acreditar puntos" }).click();
+    await expect(page.getByRole("heading", { name: "Compra registrada" })).toBeVisible();
+    await expect(page.getByRole("status").getByText("+200,000 pts acreditados")).toBeVisible();
+    expect(await memberPoints(request)).toBe(before + 260_000);
+  });
+
+  test("una compra que supera el límite diario muestra el mensaje y no acredita", async ({ page, request }) => {
+    const before = await memberPoints(request);
+    // $130,000 ya registrados hoy en esta tienda: $25,000 más superan los $150,000.
+    await reviewPurchase(page, "25000");
     await page.getByRole("button", { name: "Confirmar y acreditar puntos" }).click();
     await expect(page.getByRole("heading", { name: "No se acreditaron puntos" })).toBeVisible();
     await expect(page.getByRole("alert").filter({ hasText: LIMIT_MESSAGE })).toBeVisible();
@@ -88,8 +111,8 @@ test.describe("Portal de administración: alertas", () => {
     const limitRows = page.getByRole("row").filter({ hasText: LIMIT_KIND }).filter({ hasText: MEMBER.code });
     await expect(limitRows).toHaveCount(1);
     await expect(limitRows).toContainText("Atelier Wellness");
-    await expect(limitRows).toContainText("Intentó 60,000 pts");
-    await expect(limitRows).toContainText("límite 50,000");
+    await expect(limitRows).toContainText("Intentó $25,000.00 MXN");
+    await expect(limitRows).toContainText("límite $150,000.00");
     await expect(page.getByText("Ana García")).toHaveCount(0);
     await expect(page.getByText(MEMBER.email)).toHaveCount(0);
 
@@ -101,10 +124,47 @@ test.describe("Portal de administración: alertas", () => {
     await expect(reviewed).toHaveCount(1);
     await expect(reviewed.getByRole("button", { name: "Volver a marcar como pendiente" })).toHaveText("Revisada");
 
+    await expect(reviewed).toContainText("Revisada por admin@demo.com");
+
     await reviewed.getByRole("button", { name: "Volver a marcar como pendiente" }).click();
     await expect(page.getByText("No hay alertas en esta vista.")).toBeVisible();
     await filters.getByRole("button", { name: /Pendientes/ }).click();
     await expect(limitRows).toHaveCount(1);
+    // Reopening keeps who reviewed it before.
+    await expect(limitRows).toContainText("Reabierta por admin@demo.com");
+    await expect(limitRows).toContainText("Revisada por admin@demo.com");
+  });
+
+  test("si la página actual ya no existe tras recargar, vuelve a la última", async ({ page }) => {
+    const alert = (i: number) => ({
+      id: `fake-${i}`,
+      kind: "BURST",
+      detail: { purchases: 4, windowMinutes: 10, threshold: 3 },
+      createdAt: new Date().toISOString(),
+      reviewedAt: null,
+      reviewedBy: null,
+      history: [],
+      store: { id: "s", name: "Tienda simulada" },
+      member: { id: "m", memberCode: `EV-FAKE-${i}` },
+    });
+    // Page 1 shows 20 of 21 alerts; by the time page 2 loads, one was reviewed elsewhere.
+    let total = 21;
+    await page.route("**/admin/fraud-alerts?*", (route) => {
+      const requested = Number(new URL(route.request().url()).searchParams.get("page"));
+      if (requested === 2) total = 20;
+      const items = requested === 1 ? Array.from({ length: 20 }, (_, i) => alert(i)) : [];
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ page: requested, pageSize: 20, total, open: total, items }),
+      });
+    });
+    await page.getByRole("group", { name: "Filtrar alertas" }).getByRole("button", { name: "Todas" }).click();
+    await expect(page.getByText("de 2 · 21 alertas")).toBeVisible();
+    await page.getByRole("button", { name: "Siguiente" }).click();
+    await expect(page.getByText("de 1 · 20 alertas")).toBeVisible();
+    await expect(page.getByRole("row").filter({ hasText: "EV-FAKE-0" })).toHaveCount(1);
+    await expect(page.getByText("No hay alertas en esta vista.")).toHaveCount(0);
   });
 
   test("si la carga falla muestra el error y permite reintentar", async ({ page }) => {

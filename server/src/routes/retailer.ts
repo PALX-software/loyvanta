@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { Response, Router } from "express";
 import { z } from "zod";
-import { DAILY_LIMIT_MESSAGES, DailyLimitError, recordLimitAlert } from "../lib/fraud";
+import { DAILY_LIMIT_MESSAGE, DailyLimitError, recordLimitAlert } from "../lib/fraud";
 import { awardLedgerId, awardPoints, BalanceLimitError, InactiveStoreError, MAX_POINTS } from "../lib/points";
 import { prisma } from "../lib/prisma";
 import { saveUpload, upload } from "../lib/upload";
@@ -174,7 +174,8 @@ router.patch("/store", async (req: AuthedRequest, res) => {
   res.json(updated);
 });
 
-const MAX_AMOUNT_SPENT = 100000;
+// Keep the daily MXN limit per store (lib/fraud.ts) at or above this amount.
+export const MAX_AMOUNT_SPENT = 100000;
 
 const awardSchema = z.object({
   memberCode: z.string().trim().min(1),
@@ -273,7 +274,7 @@ router.post("/points/award", async (req: AuthedRequest, res) => {
       // Nothing was credited; leave a trace for the plaza's review (ids only).
       // A failure to record the alert must not hide the limit from the cashier.
       await recordLimitAlert(member.id, store.id, err).catch((alertErr) => console.error(alertErr));
-      return res.status(409).json({ error: DAILY_LIMIT_MESSAGES[err.kind], code: "DAILY_LIMIT" });
+      return res.status(409).json({ error: DAILY_LIMIT_MESSAGE, code: "DAILY_LIMIT" });
     }
     if (err instanceof BalanceLimitError) {
       return res.status(409).json({ error: "El saldo excedería el límite permitido" });

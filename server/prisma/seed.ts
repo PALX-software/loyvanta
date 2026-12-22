@@ -20,6 +20,9 @@ function offset(metersNorth: number, metersEast: number) {
 }
 
 async function main() {
+  // Alerts reference stores, members and admins: remove them first so a reseed never fails.
+  await prisma.fraudAlertEvent.deleteMany();
+  await prisma.fraudAlert.deleteMany();
   await prisma.promotionRedemption.deleteMany();
   await prisma.promotion.deleteMany();
   await prisma.retailer.deleteMany();

@@ -7,14 +7,14 @@ type Tx = Prisma.TransactionClient;
 export const PLAZA_TIME_ZONE = "America/Mexico_City";
 
 export const FRAUD_ALERT_KINDS = [
-  "STORE_DAILY_POINTS", // member reached the points limit at one store for the day
-  "PLAZA_DAILY_POINTS", // member reached the plaza-wide points limit for the day
+  "STORE_DAILY_MXN", // member reached the MXN spent limit at one store for the day
+  "PLAZA_DAILY_MXN", // member reached the plaza-wide MXN spent limit for the day
   "STORE_DAILY_PURCHASES", // member reached the purchase-count limit at one store for the day
   "BURST", // one store credited the same member many times in a short window
   "LARGE_TICKET", // single ticket above the review threshold
 ] as const;
 export type FraudAlertKind = (typeof FRAUD_ALERT_KINDS)[number];
-export type DailyLimitKind = Extract<FraudAlertKind, "STORE_DAILY_POINTS" | "PLAZA_DAILY_POINTS" | "STORE_DAILY_PURCHASES">;
+export type DailyLimitKind = Extract<FraudAlertKind, "STORE_DAILY_MXN" | "PLAZA_DAILY_MXN" | "STORE_DAILY_PURCHASES">;
 
 function envInt(name: string, fallback: number) {
   const raw = process.env[name];
@@ -24,11 +24,14 @@ function envInt(name: string, fallback: number) {
 }
 
 // Read on every request so operations can tune them with an env change and a restart,
-// and tests can set them per case. Points are counted AFTER the Elite multiplier.
+// and tests can set them per case. The daily caps are measured in MXN spent (the sum of
+// the tickets' amountSpent), so they do not depend on the Elite 2x or the store's rate.
+// The defaults never reject a single ticket the cashier can register (MAX_AMOUNT_SPENT
+// in routes/retailer.ts is 100,000 MXN).
 export function purchaseLimits() {
   return {
-    storeDailyPoints: envInt("PURCHASE_POINTS_DAILY_LIMIT_PER_STORE", 50_000),
-    plazaDailyPoints: envInt("PURCHASE_POINTS_DAILY_LIMIT_PER_MEMBER", 150_000),
+    storeDailyMxn: envInt("PURCHASE_MXN_DAILY_LIMIT_PER_STORE", 150_000),
+    plazaDailyMxn: envInt("PURCHASE_MXN_DAILY_LIMIT_PER_MEMBER", 300_000),
     storeDailyPurchases: envInt("PURCHASES_DAILY_LIMIT_PER_STORE", 10),
     burstCount: envInt("FRAUD_ALERT_BURST_COUNT", 3),
     burstWindowMinutes: envInt("FRAUD_ALERT_BURST_WINDOW_MINUTES", 10),
@@ -45,15 +48,13 @@ export class DailyLimitError extends Error {
   }
 }
 
-// Spanish messages shown to the cashier. They never reveal amounts from other stores.
-export const DAILY_LIMIT_MESSAGES: Record<DailyLimitKind, string> = {
-  STORE_DAILY_POINTS:
-    "Este miembro alcanzó el límite diario de puntos por compras en esta tienda. No se acreditaron puntos; podrá volver a acumular mañana o la administración de la plaza puede revisar el caso.",
-  PLAZA_DAILY_POINTS:
-    "Este miembro alcanzó el límite diario de puntos por compras en la plaza. No se acreditaron puntos; podrá volver a acumular mañana o la administración de la plaza puede revisar el caso.",
-  STORE_DAILY_PURCHASES:
-    "Este miembro alcanzó el máximo de compras registradas hoy en esta tienda. No se acreditaron puntos; podrá volver a acumular mañana o la administración de la plaza puede revisar el caso.",
-};
+// Spanish message shown to the cashier for every daily limit. It is deliberately the same
+// for all of them, so a store cannot learn what the member spent elsewhere in the plaza.
+export const DAILY_LIMIT_MESSAGE =
+  "Este socio alcanzó el límite diario de compras con puntos. Si es un error, contacta a la administración de la plaza.";
+
+// Amounts have at most two decimals: compare in cents so float sums cannot drift.
+const cents = (mxn: number) => Math.round(mxn * 100);
 
 const partsFormatter = new Intl.DateTimeFormat("en-US", {
   timeZone: PLAZA_TIME_ZONE,
@@ -100,23 +101,25 @@ const purchaseWhere = (userId: string, since: Date) => ({
 
 // Must run inside the transaction holding lockMemberPurchases, before the new ledger row is written.
 // Throws DailyLimitError (nothing is credited) when the new purchase would exceed a daily limit.
-export async function assertWithinDailyLimits(tx: Tx, userId: string, storeId: string, credited: number, now: Date) {
+// `amountSpent` is the ticket amount in MXN, not the points credited.
+export async function assertWithinDailyLimits(tx: Tx, userId: string, storeId: string, amountSpent: number, now: Date) {
   const limits = purchaseLimits();
   const since = plazaDayStart(now);
   const [plaza, store] = await Promise.all([
-    tx.pointsTransaction.aggregate({ where: purchaseWhere(userId, since), _sum: { amount: true } }),
-    tx.pointsTransaction.aggregate({ where: { ...purchaseWhere(userId, since), storeId }, _sum: { amount: true }, _count: true }),
+    tx.pointsTransaction.aggregate({ where: purchaseWhere(userId, since), _sum: { amountSpent: true } }),
+    tx.pointsTransaction.aggregate({ where: { ...purchaseWhere(userId, since), storeId }, _sum: { amountSpent: true }, _count: true }),
   ]);
-  const storePoints = store._sum.amount ?? 0;
-  const plazaPoints = plaza._sum.amount ?? 0;
+  const storeSpent = cents(store._sum.amountSpent ?? 0);
+  const plazaSpent = cents(plaza._sum.amountSpent ?? 0);
+  const attempted = cents(amountSpent);
   if (store._count + 1 > limits.storeDailyPurchases) {
     throw new DailyLimitError("STORE_DAILY_PURCHASES", { limit: limits.storeDailyPurchases, purchasesToday: store._count });
   }
-  if (storePoints + credited > limits.storeDailyPoints) {
-    throw new DailyLimitError("STORE_DAILY_POINTS", { limit: limits.storeDailyPoints, creditedToday: storePoints, attempted: credited });
+  if (storeSpent + attempted > limits.storeDailyMxn * 100) {
+    throw new DailyLimitError("STORE_DAILY_MXN", { limitMxn: limits.storeDailyMxn, spentTodayMxn: storeSpent / 100, attemptedMxn: amountSpent });
   }
-  if (plazaPoints + credited > limits.plazaDailyPoints) {
-    throw new DailyLimitError("PLAZA_DAILY_POINTS", { limit: limits.plazaDailyPoints, creditedToday: plazaPoints, attempted: credited });
+  if (plazaSpent + attempted > limits.plazaDailyMxn * 100) {
+    throw new DailyLimitError("PLAZA_DAILY_MXN", { limitMxn: limits.plazaDailyMxn, spentTodayMxn: plazaSpent / 100, attemptedMxn: amountSpent });
   }
 }
 
