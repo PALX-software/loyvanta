@@ -52,7 +52,7 @@ export default function MemberWalletPage() {
           <div className="mt-3 space-y-3">
             {wallet.activeCoupons.length === 0 && <p className="text-sm text-mp-navy/40">No tienes cupones activos.</p>}
             {wallet.activeCoupons.map((c) => (
-              <div key={c.id} className="rounded-xl bg-white p-4 shadow-sm">
+              <div key={c.id} data-testid="wallet-coupon" className="rounded-xl bg-white p-4 shadow-sm">
                 <div className="flex items-center justify-between">
                   <p className="font-semibold text-mp-navy">{c.title}</p>
                   <span className="rounded-full bg-mp-surface px-2.5 py-1 text-[10px] font-bold text-mp-navy/60">{c.value}</span>
