@@ -105,8 +105,8 @@ export async function awardPointsInTx(
   // Taken after the lock: the day and window are those of the moment the purchase lands.
   const now = new Date();
   const credited = await creditBalance(tx, userId, amount, purchase);
-  // Limits apply to the points actually credited, i.e. after the Elite multiplier.
-  if (checkLimits) await assertWithinDailyLimits(tx, userId, storeId as string, credited.amount, now);
+  // Limits are measured in MXN spent, independent of the Elite multiplier and the store rate.
+  if (checkLimits) await assertWithinDailyLimits(tx, userId, storeId as string, amountSpent as number, now);
   // Duplicate receipts / idempotency keys fail here on the primary key and roll back the credit above.
   await tx.pointsTransaction.create({
     data: {

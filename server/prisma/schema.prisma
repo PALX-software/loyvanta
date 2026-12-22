@@ -47,6 +47,7 @@ model Admin {
 
   plaza Plaza?
   reviewedFraudAlerts FraudAlert[]
+  fraudAlertEvents    FraudAlertEvent[]
 }
 
 model Plaza {
@@ -233,7 +234,7 @@ model AssistantRun {
 
 // Suspicious purchase activity for the plaza admin to review (see src/lib/fraud.ts).
 // Only ids and numbers: no names, e-mails or receipt numbers.
-// kind: STORE_DAILY_POINTS | PLAZA_DAILY_POINTS | STORE_DAILY_PURCHASES | BURST | LARGE_TICKET
+// kind: STORE_DAILY_MXN | PLAZA_DAILY_MXN | STORE_DAILY_PURCHASES | BURST | LARGE_TICKET
 model FraudAlert {
   id           String    @id @default(cuid())
   storeId      String
@@ -246,10 +247,27 @@ model FraudAlert {
   reviewedAt   DateTime?
   reviewedById String?
   reviewedBy   Admin?    @relation(fields: [reviewedById], references: [id])
+  events       FraudAlertEvent[]
 
   @@index([createdAt])
   @@index([reviewedAt, createdAt])
   @@index([userId, storeId, kind, createdAt])
   @@index([storeId])
   @@index([reviewedById])
+}
+
+// Audit trail of an alert's review: every "revisada" and every reopening, with the admin
+// who did it. Rows are only inserted, never updated or deleted.
+// action: REVIEWED | REOPENED
+model FraudAlertEvent {
+  id        String     @id @default(cuid())
+  alertId   String
+  alert     FraudAlert @relation(fields: [alertId], references: [id])
+  action    String
+  adminId   String
+  admin     Admin      @relation(fields: [adminId], references: [id])
+  createdAt DateTime   @default(now())
+
+  @@index([alertId, createdAt])
+  @@index([adminId])
 }

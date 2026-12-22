@@ -70,6 +70,14 @@ describe("knowledge base retrieval", () => {
     expect(top.text).toContain("199");
   });
 
+  it("explains the daily purchase limit to a retailer without the admin details", () => {
+    const [top] = knowledgeBase().search("el socio alcanzó el límite diario de compras con puntos, no se acreditaron", "retailer");
+    expect(top).toMatchObject({ docId: "retailer-panel", heading: "Límite diario de compras con puntos" });
+    expect(top.text).toContain("pesos gastados");
+    const forRetailer = knowledgeBase().search("límite diario compras plaza alertas", "retailer", 10);
+    expect(forRetailer.every((r) => r.docId !== "admin-panel")).toBe(true);
+  });
+
   it("hides admin-only documents from members", () => {
     const results = knowledgeBase().search("métricas de la plaza tasa de conversión ocupación", "user", 10);
     expect(results.every((r) => r.docId !== "admin-panel")).toBe(true);

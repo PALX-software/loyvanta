@@ -33,6 +33,13 @@ router.get("/", async (req, res) => {
         store: { select: { id: true, name: true } },
         // The member code identifies the account for the investigation; no name or e-mail.
         user: { select: { id: true, memberCode: true } },
+        // Review history (admins only see admins' e-mails; no member data).
+        reviewedBy: { select: { id: true, email: true } },
+        events: {
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          take: 5,
+          select: { action: true, createdAt: true, admin: { select: { id: true, email: true } } },
+        },
       },
     }),
   ]);
@@ -48,6 +55,8 @@ router.get("/", async (req, res) => {
       detail: a.detail,
       createdAt: a.createdAt,
       reviewedAt: a.reviewedAt,
+      reviewedBy: a.reviewedBy,
+      history: a.events.map((e) => ({ action: e.action, at: e.createdAt, admin: e.admin })),
       store: a.store,
       member: { id: a.user.id, memberCode: a.user.memberCode },
     })),
@@ -60,11 +69,19 @@ router.patch("/:id", async (req: AuthedRequest, res) => {
   const parsed = reviewSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
 
-  // Marking an already reviewed alert keeps its original review time and reviewer.
+  // Marking an already reviewed alert keeps its original review time and reviewer, and
+  // reopening an open one does nothing. Every real change leaves a FraudAlertEvent, so a
+  // reopening never erases who reviewed the alert before.
   const reviewed = parsed.data.reviewed;
-  await prisma.fraudAlert.updateMany({
-    where: { id: req.params.id, reviewedAt: reviewed ? null : { not: null } },
-    data: reviewed ? { reviewedAt: new Date(), reviewedById: req.userId } : { reviewedAt: null, reviewedById: null },
+  const adminId = req.userId as string;
+  await prisma.$transaction(async (tx) => {
+    const changed = await tx.fraudAlert.updateMany({
+      where: { id: req.params.id, reviewedAt: reviewed ? null : { not: null } },
+      data: reviewed ? { reviewedAt: new Date(), reviewedById: adminId } : { reviewedAt: null, reviewedById: null },
+    });
+    if (changed.count) {
+      await tx.fraudAlertEvent.create({ data: { alertId: req.params.id, action: reviewed ? "REVIEWED" : "REOPENED", adminId } });
+    }
   });
   const alert = await prisma.fraudAlert.findUnique({
     where: { id: req.params.id },

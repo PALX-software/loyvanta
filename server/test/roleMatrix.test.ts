@@ -6,6 +6,7 @@ import jwt from "jsonwebtoken";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prisma } from "../src/lib/prisma";
 import adminRouter from "../src/routes/admin";
+import adminFraudAlertsRouter from "../src/routes/adminFraudAlerts";
 import adminPlazaRouter from "../src/routes/adminPlaza";
 import assistantRouter, { assistantAdminRouter } from "../src/routes/assistant";
 import couponsRouter from "../src/routes/coupons";
@@ -24,6 +25,7 @@ const mounts: { prefix: string; router: Router; access: Access }[] = [
   { prefix: "/admin", router: adminRouter, access: "admin" },
   { prefix: "/admin/plaza", router: adminPlazaRouter, access: "admin" },
   { prefix: "/admin/assistant", router: assistantAdminRouter, access: "admin" },
+  { prefix: "/admin/fraud-alerts", router: adminFraudAlertsRouter, access: "admin" },
   { prefix: "/retailer", router: retailerRouter, access: "retailer" },
   { prefix: "/wallet", router: walletRouter, access: "user" },
   { prefix: "/coupons", router: couponsRouter, access: "user" },
@@ -69,6 +71,8 @@ describe("role matrix for protected routes", () => {
       "PATCH /admin/stores/xid",
       "PATCH /admin/plaza/",
       "GET /admin/assistant/metrics",
+      "GET /admin/fraud-alerts/",
+      "PATCH /admin/fraud-alerts/xid",
       "POST /retailer/points/award",
       "POST /wallet/rewards/xcouponId/claim",
       "POST /coupons/xuserCouponId/redeem",

@@ -1,11 +1,12 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
-import { plazaDayStart } from "../src/lib/fraud";
+import { DAILY_LIMIT_MESSAGE, plazaDayStart, purchaseLimits } from "../src/lib/fraud";
+import { MAX_AMOUNT_SPENT } from "../src/routes/retailer";
 import { prisma } from "../src/lib/prisma";
 import { api, bearer, createAdmin, createRetailer, createStore, registerUser, resetDb } from "./helpers";
 
 const LIMIT_ENV = [
-  "PURCHASE_POINTS_DAILY_LIMIT_PER_STORE",
-  "PURCHASE_POINTS_DAILY_LIMIT_PER_MEMBER",
+  "PURCHASE_MXN_DAILY_LIMIT_PER_STORE",
+  "PURCHASE_MXN_DAILY_LIMIT_PER_MEMBER",
   "PURCHASES_DAILY_LIMIT_PER_STORE",
   "FRAUD_ALERT_BURST_COUNT",
   "FRAUD_ALERT_BURST_WINDOW_MINUTES",
@@ -28,8 +29,8 @@ async function member(email = "ana@test.com") {
   return { token, userId, memberCode };
 }
 
-async function store(email = "shop@test.com") {
-  const s = await createStore({ pointsPerUnit: 1 });
+async function store(email = "shop@test.com", pointsPerUnit = 1) {
+  const s = await createStore({ pointsPerUnit });
   return { storeId: s.id, token: await createRetailer(s.id, email) };
 }
 
@@ -56,55 +57,65 @@ describe("plazaDayStart (America/Mexico_City)", () => {
 });
 
 describe("daily purchase limits (/retailer/points/award)", () => {
-  it("refuses a purchase over the member+store daily points limit with 409 and credits nothing", async () => {
-    setLimits({ PURCHASE_POINTS_DAILY_LIMIT_PER_STORE: 1000 });
+  it("defaults never reject a single ticket the cashier can register", () => {
+    const limits = purchaseLimits();
+    expect(limits.storeDailyMxn).toBeGreaterThanOrEqual(MAX_AMOUNT_SPENT);
+    expect(limits.plazaDailyMxn).toBeGreaterThanOrEqual(limits.storeDailyMxn);
+    expect(limits).toMatchObject({ storeDailyMxn: 150_000, plazaDailyMxn: 300_000, storeDailyPurchases: 10 });
+  });
+
+  it("refuses a purchase over the member+store daily MXN limit with 409 and credits nothing", async () => {
+    setLimits({ PURCHASE_MXN_DAILY_LIMIT_PER_STORE: 1000 });
     const { userId, memberCode } = await member();
     const { storeId, token } = await store();
 
     expect((await award(token, { memberCode, amountSpent: 600 })).status).toBe(200);
     const over = await award(token, { memberCode, amountSpent: 500 });
     expect(over.status).toBe(409);
-    expect(over.body.code).toBe("DAILY_LIMIT");
-    expect(over.body.error).toMatch(/límite diario de puntos por compras en esta tienda/);
+    expect(over.body).toEqual({ code: "DAILY_LIMIT", error: DAILY_LIMIT_MESSAGE });
 
     expect(await balance(userId)).toBe(600);
     expect(await prisma.pointsTransaction.count({ where: { userId } })).toBe(1);
-    // Exactly at the limit is still allowed.
-    expect((await award(token, { memberCode, amountSpent: 400 })).status).toBe(200);
-    expect(await balance(userId)).toBe(1000);
+    // Exactly at the limit is still allowed (cents are compared exactly).
+    expect((await award(token, { memberCode, amountSpent: 399.5 })).status).toBe(200);
+    expect((await award(token, { memberCode, amountSpent: 0.5 })).status).toBe(200); // $1,000.00 exactly
+    expect((await award(token, { memberCode, amountSpent: 0.5 })).status).toBe(409);
 
     const alerts = await prisma.fraudAlert.findMany({ where: { userId } });
     expect(alerts).toHaveLength(1);
-    expect(alerts[0]).toMatchObject({ storeId, kind: "STORE_DAILY_POINTS", reviewedAt: null });
-    expect(alerts[0].detail).toEqual({ limit: 1000, creditedToday: 600, attempted: 500 });
+    expect(alerts[0]).toMatchObject({ storeId, kind: "STORE_DAILY_MXN", reviewedAt: null });
+    expect(alerts[0].detail).toEqual({ limitMxn: 1000, spentTodayMxn: 600, attemptedMxn: 500 });
   });
 
   it("records one limit alert per member, store and day even if the cashier keeps retrying", async () => {
-    setLimits({ PURCHASE_POINTS_DAILY_LIMIT_PER_STORE: 100 });
+    setLimits({ PURCHASE_MXN_DAILY_LIMIT_PER_STORE: 100 });
     const { userId, memberCode } = await member();
     const { token } = await store();
 
     for (let i = 0; i < 3; i++) expect((await award(token, { memberCode, amountSpent: 500 })).status).toBe(409);
-    expect(await prisma.fraudAlert.count({ where: { userId, kind: "STORE_DAILY_POINTS" } })).toBe(1);
+    expect(await prisma.fraudAlert.count({ where: { userId, kind: "STORE_DAILY_MXN" } })).toBe(1);
     expect(await balance(userId)).toBe(0);
   });
 
-  it("applies the plaza-wide limit across stores, separately from the per-store limit", async () => {
-    setLimits({ PURCHASE_POINTS_DAILY_LIMIT_PER_STORE: 1000, PURCHASE_POINTS_DAILY_LIMIT_PER_MEMBER: 1500 });
+  it("applies the plaza-wide MXN limit across stores without telling the cashier which limit it was", async () => {
+    setLimits({ PURCHASE_MXN_DAILY_LIMIT_PER_STORE: 1000, PURCHASE_MXN_DAILY_LIMIT_PER_MEMBER: 1500 });
     const { userId, memberCode } = await member();
     const a = await store("a@test.com");
-    const b = await store("b@test.com");
+    const b = await store("b@test.com", 10);
 
     expect((await award(a.token, { memberCode, amountSpent: 900 })).status).toBe(200);
-    // Store B has credited nothing today (under its own limit) but the plaza total would be 1800.
+    // Store B has registered nothing today (under its own limit) but the plaza total would be $1,800.
     const over = await award(b.token, { memberCode, amountSpent: 900 });
     expect(over.status).toBe(409);
-    expect(over.body.error).toMatch(/límite diario de puntos por compras en la plaza/);
-    expect((await award(b.token, { memberCode, amountSpent: 600 })).status).toBe(200);
-    expect(await balance(userId)).toBe(1500);
+    expect(over.body).toEqual({ code: "DAILY_LIMIT", error: DAILY_LIMIT_MESSAGE });
+    expect(over.body.error).not.toMatch(/en la plaza|en esta tienda/);
+    // $600 more reaches exactly $1,500 spent; store B's rate (10 pts/MXN) does not matter.
+    expect((await award(b.token, { memberCode, amountSpent: 600 })).body.pointsEarned).toBe(6000);
+    expect(await balance(userId)).toBe(6900);
 
     const alert = await prisma.fraudAlert.findFirstOrThrow({ where: { userId } });
-    expect(alert).toMatchObject({ storeId: b.storeId, kind: "PLAZA_DAILY_POINTS" });
+    expect(alert).toMatchObject({ storeId: b.storeId, kind: "PLAZA_DAILY_MXN" });
+    expect(alert.detail).toEqual({ limitMxn: 1500, spentTodayMxn: 900, attemptedMxn: 900 });
 
     // Another member at the same stores is unaffected.
     const other = await member("luis@test.com");
@@ -120,7 +131,7 @@ describe("daily purchase limits (/retailer/points/award)", () => {
     for (let i = 0; i < 3; i++) expect((await award(a.token, { memberCode, amountSpent: 10 })).status).toBe(200);
     const fourth = await award(a.token, { memberCode, amountSpent: 10 });
     expect(fourth.status).toBe(409);
-    expect(fourth.body.error).toMatch(/máximo de compras registradas hoy en esta tienda/);
+    expect(fourth.body).toEqual({ code: "DAILY_LIMIT", error: DAILY_LIMIT_MESSAGE });
     expect((await award(b.token, { memberCode, amountSpent: 10 })).status).toBe(200);
     expect(await balance(userId)).toBe(40);
     expect(await prisma.fraudAlert.findFirstOrThrow({ where: { userId } })).toMatchObject({
@@ -130,22 +141,23 @@ describe("daily purchase limits (/retailer/points/award)", () => {
     });
   });
 
-  it("never exceeds the per-store limit under concurrent awards", async () => {
-    setLimits({ PURCHASE_POINTS_DAILY_LIMIT_PER_STORE: 1000, PURCHASES_DAILY_LIMIT_PER_STORE: 100 });
+  it("never exceeds the per-store MXN limit under concurrent awards", async () => {
+    setLimits({ PURCHASE_MXN_DAILY_LIMIT_PER_STORE: 1000, PURCHASES_DAILY_LIMIT_PER_STORE: 100 });
     const { userId, memberCode } = await member();
-    const { token } = await store();
+    const { token } = await store("shop@test.com", 3);
 
     const results = await Promise.all(Array.from({ length: 20 }, () => award(token, { memberCode, amountSpent: 100 })));
     const statuses = results.map((r) => r.status).sort();
     expect(statuses.filter((s) => s === 200)).toHaveLength(10);
     expect(statuses.filter((s) => s === 409)).toHaveLength(10);
-    expect(await balance(userId)).toBe(1000);
+    expect(await balance(userId)).toBe(3000);
     expect(await prisma.pointsTransaction.count({ where: { userId } })).toBe(10);
   });
 
-  it("never exceeds the plaza limit under concurrent awards from different stores", async () => {
-    setLimits({ PURCHASE_POINTS_DAILY_LIMIT_PER_MEMBER: 1000, PURCHASES_DAILY_LIMIT_PER_STORE: 100 });
+  it("never exceeds the plaza MXN limit under concurrent awards from different stores", async () => {
+    setLimits({ PURCHASE_MXN_DAILY_LIMIT_PER_MEMBER: 1000, PURCHASES_DAILY_LIMIT_PER_STORE: 100 });
     const { userId, memberCode } = await member();
+    await prisma.user.update({ where: { id: userId }, data: { subscriptionStatus: "ACTIVE" } });
     const a = await store("a@test.com");
     const b = await store("b@test.com");
 
@@ -154,11 +166,13 @@ describe("daily purchase limits (/retailer/points/award)", () => {
     );
     expect(results.filter((r) => r.status === 200)).toHaveLength(6);
     expect(results.every((r) => r.status === 200 || r.status === 409)).toBe(true);
-    expect(await balance(userId)).toBe(900);
+    const spent = await prisma.pointsTransaction.aggregate({ where: { userId }, _sum: { amountSpent: true } });
+    expect(spent._sum.amountSpent).toBe(900);
+    expect(await balance(userId)).toBe(1800); // Elite 2x does not count against the MXN cap
   });
 
   it("counts only purchases of the current Mexico City day", async () => {
-    setLimits({ PURCHASE_POINTS_DAILY_LIMIT_PER_STORE: 1000 });
+    setLimits({ PURCHASE_MXN_DAILY_LIMIT_PER_STORE: 1000 });
     const { userId, memberCode } = await member();
     const { storeId, token } = await store();
     const dayStart = plazaDayStart(new Date());
@@ -174,29 +188,27 @@ describe("daily purchase limits (/retailer/points/award)", () => {
   });
 
   it("does not count check-ins or other non-purchase credits", async () => {
-    setLimits({ PURCHASE_POINTS_DAILY_LIMIT_PER_STORE: 1000 });
+    setLimits({ PURCHASE_MXN_DAILY_LIMIT_PER_STORE: 1000 });
     const { userId, memberCode } = await member();
     const { storeId, token } = await store();
     await prisma.pointsTransaction.create({ data: { userId, storeId, type: "EARN", description: "Check-in", amount: 5000 } });
     expect((await award(token, { memberCode, amountSpent: 1000 })).status).toBe(200);
   });
 
-  it("caps the points credited after the Elite 2x multiplier", async () => {
-    setLimits({ PURCHASE_POINTS_DAILY_LIMIT_PER_STORE: 1000 });
+  it("measures the cap in MXN spent, not in points after the Elite 2x", async () => {
+    setLimits({ PURCHASE_MXN_DAILY_LIMIT_PER_STORE: 1000 });
     const elite = await member();
     await prisma.user.update({ where: { id: elite.userId }, data: { subscriptionStatus: "ACTIVE" } });
-    const regular = await member("luis@test.com");
     const { token } = await store();
 
-    // 600 base points become 1200 for Elite: over the 1000 limit.
-    expect((await award(token, { memberCode: elite.memberCode, amountSpent: 600 })).status).toBe(409);
-    expect((await award(token, { memberCode: elite.memberCode, amountSpent: 500 })).body.pointsEarned).toBe(1000);
-    expect((await award(token, { memberCode: regular.memberCode, amountSpent: 600 })).status).toBe(200);
-    expect(await balance(elite.userId)).toBe(1000);
+    // $1,000 spent is 2,000 points for Elite: still within the $1,000 cap.
+    expect((await award(token, { memberCode: elite.memberCode, amountSpent: 1000 })).body.pointsEarned).toBe(2000);
+    expect((await award(token, { memberCode: elite.memberCode, amountSpent: 1 })).status).toBe(409);
+    expect(await balance(elite.userId)).toBe(2000);
   });
 
   it("replays an Idempotency-Key retry without counting it again, even near the limit", async () => {
-    setLimits({ PURCHASE_POINTS_DAILY_LIMIT_PER_STORE: 1000, PURCHASES_DAILY_LIMIT_PER_STORE: 1 });
+    setLimits({ PURCHASE_MXN_DAILY_LIMIT_PER_STORE: 1000, PURCHASES_DAILY_LIMIT_PER_STORE: 1 });
     const { userId, memberCode } = await member();
     const { token } = await store();
 
@@ -210,7 +222,7 @@ describe("daily purchase limits (/retailer/points/award)", () => {
   });
 
   it("replays concurrent retries of the same key instead of answering with a limit error", async () => {
-    setLimits({ PURCHASE_POINTS_DAILY_LIMIT_PER_STORE: 1000 });
+    setLimits({ PURCHASE_MXN_DAILY_LIMIT_PER_STORE: 1000 });
     const { userId, memberCode } = await member();
     const { token } = await store();
 
@@ -225,7 +237,7 @@ describe("daily purchase limits (/retailer/points/award)", () => {
   });
 
   it("still answers 'Ticket ya registrado' for a repeated receipt near the limit", async () => {
-    setLimits({ PURCHASE_POINTS_DAILY_LIMIT_PER_STORE: 1000 });
+    setLimits({ PURCHASE_MXN_DAILY_LIMIT_PER_STORE: 1000 });
     const { userId, memberCode } = await member();
     const { token } = await store();
 
@@ -237,14 +249,64 @@ describe("daily purchase limits (/retailer/points/award)", () => {
     expect(await prisma.fraudAlert.count()).toBe(0);
   });
 
-  it("lets a normal shopper make large everyday purchases with the default limits", async () => {
-    const { userId, memberCode } = await member();
-    const a = await store("a@test.com");
-    const b = await store("b@test.com");
-    expect((await award(a.token, { memberCode, amountSpent: 18_500 })).status).toBe(200);
-    expect((await award(a.token, { memberCode, amountSpent: 12_000 })).status).toBe(200);
-    expect((await award(b.token, { memberCode, amountSpent: 45_000 })).status).toBe(200);
-    expect(await balance(userId)).toBe(75_500);
+  describe("with the default limits, legitimate shoppers are never rejected", () => {
+    it("credits an Elite member's $30,000 ticket at 1 pt/MXN", async () => {
+      const elite = await member();
+      await prisma.user.update({ where: { id: elite.userId }, data: { subscriptionStatus: "ACTIVE" } });
+      const { token } = await store();
+      const res = await award(token, { memberCode: elite.memberCode, amountSpent: 30_000 });
+      expect(res.status).toBe(200);
+      expect(res.body.pointsEarned).toBe(60_000);
+    });
+
+    it("credits a $6,000 ticket at a 10 pts/MXN store, also for Elite", async () => {
+      const regular = await member();
+      const elite = await member("elite@test.com");
+      await prisma.user.update({ where: { id: elite.userId }, data: { subscriptionStatus: "ACTIVE" } });
+      const { token } = await store("shop@test.com", 10);
+      expect((await award(token, { memberCode: regular.memberCode, amountSpent: 6_000 })).body.pointsEarned).toBe(60_000);
+      expect((await award(token, { memberCode: elite.memberCode, amountSpent: 6_000 })).body.pointsEarned).toBe(120_000);
+    });
+
+    it("credits a single $100,000 ticket (the cashier's maximum) and a $60,000 one, Elite at 10 pts/MXN included", async () => {
+      const regular = await member();
+      const elite = await member("elite@test.com");
+      await prisma.user.update({ where: { id: elite.userId }, data: { subscriptionStatus: "ACTIVE" } });
+      const a = await store("a@test.com");
+      const b = await store("b@test.com", 10);
+      expect((await award(a.token, { memberCode: regular.memberCode, amountSpent: MAX_AMOUNT_SPENT })).status).toBe(200);
+      expect((await award(b.token, { memberCode: regular.memberCode, amountSpent: 60_000 })).status).toBe(200);
+      const big = await award(b.token, { memberCode: elite.memberCode, amountSpent: MAX_AMOUNT_SPENT });
+      expect(big.status).toBe(200);
+      expect(big.body.pointsEarned).toBe(2_000_000);
+      expect(await balance(regular.userId)).toBe(700_000);
+    });
+
+    it("lets a shopper make several large purchases across stores in one day", async () => {
+      const { userId, memberCode } = await member();
+      const a = await store("a@test.com");
+      const b = await store("b@test.com");
+      expect((await award(a.token, { memberCode, amountSpent: 18_500 })).status).toBe(200);
+      expect((await award(a.token, { memberCode, amountSpent: 12_000 })).status).toBe(200);
+      expect((await award(b.token, { memberCode, amountSpent: 45_000 })).status).toBe(200);
+      expect(await balance(userId)).toBe(75_500);
+    });
+
+    it("still refuses once the default MXN caps are exceeded", async () => {
+      const { userId, memberCode } = await member();
+      const a = await store("a@test.com");
+      const b = await store("b@test.com");
+      const c = await store("c@test.com");
+      expect((await award(a.token, { memberCode, amountSpent: 100_000 })).status).toBe(200);
+      expect((await award(a.token, { memberCode, amountSpent: 50_000 })).status).toBe(200);
+      expect((await award(a.token, { memberCode, amountSpent: 1 })).status).toBe(409); // $150,000 per store
+      expect((await award(b.token, { memberCode, amountSpent: 100_000 })).status).toBe(200);
+      expect((await award(c.token, { memberCode, amountSpent: 50_000 })).status).toBe(200);
+      expect((await award(c.token, { memberCode, amountSpent: 1 })).status).toBe(409); // $300,000 plaza
+      expect(await balance(userId)).toBe(300_000);
+      expect((await prisma.fraudAlert.findMany({ where: { kind: { in: ["STORE_DAILY_MXN", "PLAZA_DAILY_MXN"] } } })).map((a) => a.kind).sort())
+        .toEqual(["PLAZA_DAILY_MXN", "STORE_DAILY_MXN"]);
+    });
   });
 });
 
@@ -359,9 +421,44 @@ describe("GET/PATCH /admin/fraud-alerts", () => {
     expect(reviewed.body.items.map((a: { id: string }) => a.id)).toEqual([first.id]);
     expect((await api().get("/admin/fraud-alerts?status=all").set(bearer(admin))).body.total).toBe(3);
 
-    const reopened = await api().patch(`/admin/fraud-alerts/${first.id}`).set(bearer(admin)).send({ reviewed: false });
+    const reviewedItem = reviewed.body.items[0];
+    expect(reviewedItem.reviewedBy).toEqual({ id: adminId, email: "admin@test.com" });
+    expect(reviewedItem.history).toEqual([{ action: "REVIEWED", at: expect.any(String), admin: { id: adminId, email: "admin@test.com" } }]);
+  });
+
+  it("keeps an audit trail when an alert is reopened and reviewed again", async () => {
+    await seedAlerts(1);
+    const firstAdmin = await createAdmin("first-admin@test.com");
+    const secondAdmin = await createAdmin("second-admin@test.com");
+    const ids = Object.fromEntries((await prisma.admin.findMany()).map((a) => [a.email, a.id]));
+    const alert = await prisma.fraudAlert.findFirstOrThrow();
+    const patch = (token: string, reviewed: boolean) =>
+      api().patch(`/admin/fraud-alerts/${alert.id}`).set(bearer(token)).send({ reviewed });
+
+    expect((await patch(firstAdmin, true)).status).toBe(200);
+    const reopened = await patch(secondAdmin, false);
+    expect(reopened.status).toBe(200);
     expect(reopened.body.reviewedAt).toBeNull();
-    expect((await prisma.fraudAlert.findUniqueOrThrow({ where: { id: first.id } })).reviewedById).toBeNull();
+    // Reopening an alert that is already open records nothing new.
+    await patch(secondAdmin, false);
+
+    const events = await prisma.fraudAlertEvent.findMany({ where: { alertId: alert.id }, orderBy: { createdAt: "asc" } });
+    expect(events.map((e) => [e.action, e.adminId])).toEqual([
+      ["REVIEWED", ids["first-admin@test.com"]],
+      ["REOPENED", ids["second-admin@test.com"]],
+    ]);
+
+    const open = await api().get("/admin/fraud-alerts").set(bearer(firstAdmin));
+    expect(open.body.items[0]).toMatchObject({ id: alert.id, reviewedAt: null, reviewedBy: null });
+    expect(open.body.items[0].history.map((h: { action: string; admin: { email: string } }) => [h.action, h.admin.email])).toEqual([
+      ["REOPENED", "second-admin@test.com"],
+      ["REVIEWED", "first-admin@test.com"],
+    ]);
+    // Admins' e-mails only: never the member's.
+    expect(JSON.stringify(open.body)).not.toContain("ana@test.com");
+
+    expect((await patch(firstAdmin, true)).status).toBe(200);
+    expect(await prisma.fraudAlertEvent.count({ where: { alertId: alert.id } })).toBe(3);
   });
 
   it("answers 404 for an unknown alert and 400 for an invalid body", async () => {
