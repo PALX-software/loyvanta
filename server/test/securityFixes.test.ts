@@ -167,6 +167,28 @@ describe("purchase retries without a receipt number (Idempotency-Key)", () => {
     expect((await prisma.user.findUniqueOrThrow({ where: { id: member.userId } })).points).toBe(150);
   });
 
+  it("replays a landed purchase even if the store was deactivated or the balance changed since", async () => {
+    const { store, member, award } = await setup();
+    const key = "replay-after-change-1";
+    expect((await award(key)).status).toBe(200);
+
+    await prisma.store.update({ where: { id: store.id }, data: { active: false } });
+    const afterDeactivation = await award(key);
+    expect(afterDeactivation.status).toBe(200);
+    expect(afterDeactivation.body).toMatchObject({ pointsEarned: 150, replayed: true });
+
+    await prisma.store.update({ where: { id: store.id }, data: { active: true } });
+    await prisma.user.update({ where: { id: member.userId }, data: { points: 2_147_483_600 } });
+    const nearLimit = await award(key);
+    expect(nearLimit.status).toBe(200);
+    expect(nearLimit.body).toMatchObject({ pointsEarned: 150, replayed: true });
+
+    expect(await prisma.pointsTransaction.count({ where: { userId: member.userId } })).toBe(1);
+    // A new key on the inactive store is still refused.
+    await prisma.store.update({ where: { id: store.id }, data: { active: false } });
+    expect((await award("replay-after-change-2")).status).toBe(403);
+  });
+
   it("rejects reusing a key for a different purchase", async () => {
     const { member, award } = await setup();
     expect((await award("clave-unica-123")).status).toBe(200);

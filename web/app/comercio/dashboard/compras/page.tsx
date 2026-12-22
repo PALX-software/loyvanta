@@ -345,7 +345,7 @@ export default function RegistrarCompraPage() {
               </div>
             )}
             {checkout.step !== "review" && (
-              <button onClick={reset} className={`mt-5 ${primary}`}>Nueva compra</button>
+              <button onClick={reset} disabled={busy} className={`mt-5 ${primary}`}>Nueva compra</button>
             )}
           </>
         )}
