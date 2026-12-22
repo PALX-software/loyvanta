@@ -195,3 +195,97 @@ describe("purchase retries without a receipt number (Idempotency-Key)", () => {
     expect(await prisma.pointsTransaction.count({ where: { userId: member.userId } })).toBe(0);
   });
 });
+
+describe("inputs that used to cause server errors", () => {
+  it("only members can check in or self-scan", async () => {
+    process.env.ALLOW_SELF_SCAN = "true";
+    try {
+      const store = await createStore();
+      const retailerToken = await createRetailer(store.id);
+      const adminToken = await createAdmin();
+      for (const token of [retailerToken, adminToken]) {
+        const checkin = await api().post("/points/checkin").set(bearer(token)).send({ latitude: 19.44, longitude: -99.2 });
+        expect(checkin.status).toBe(403);
+        const scan = await api().post("/points/scan").set(bearer(token)).send({ amount: 10 });
+        expect(scan.status).toBe(403);
+      }
+      expect(await prisma.pointsTransaction.count()).toBe(0);
+    } finally {
+      delete process.env.ALLOW_SELF_SCAN;
+    }
+  });
+
+  it("rejects non-finite or out-of-range numbers", async () => {
+    process.env.ALLOW_SELF_SCAN = "true";
+    try {
+      const { token } = await registerUser();
+      await createStore();
+      const raw = (path: string, body: string) =>
+        api().post(path).set(bearer(token)).set("Content-Type", "application/json").send(body);
+      expect((await raw("/points/scan", '{"amount": 1e400}')).status).toBe(400);
+      expect((await raw("/points/scan", '{"amount": 1e300}')).status).toBe(400);
+      expect((await raw("/points/checkin", '{"latitude": 1e400, "longitude": -99.2}')).status).toBe(400);
+      expect((await raw("/points/checkin", '{"latitude": 19.44, "longitude": 500}')).status).toBe(400);
+
+      const adminToken = await createAdmin();
+      const store = await createStore();
+      const patch = await api().patch(`/admin/stores/${store.id}`).set(bearer(adminToken))
+        .set("Content-Type", "application/json").send('{"pointsPerUnit": 1e400}');
+      expect(patch.status).toBe(400);
+    } finally {
+      delete process.env.ALLOW_SELF_SCAN;
+    }
+  });
+
+  it("answers 409 instead of 500 when a check-in would exceed the balance limit", async () => {
+    const { token, userId } = await registerUser();
+    await createStore({ latitude: 19.44, longitude: -99.2 });
+    await prisma.user.update({ where: { id: userId }, data: { points: 2_147_483_640 } });
+    const res = await api().post("/points/checkin").set(bearer(token)).send({ latitude: 19.44, longitude: -99.2 });
+    expect(res.status).toBe(409);
+    expect(res.body.error).toBe("El saldo excedería el límite permitido");
+    expect(await prisma.pointsTransaction.count({ where: { userId } })).toBe(0);
+  });
+
+  it("validates promotion expiry dates and points cost", async () => {
+    const store = await createStore();
+    const retailerToken = await createRetailer(store.id);
+    const create = (body: Record<string, unknown>) =>
+      api().post("/retailer/promotions").set(bearer(retailerToken))
+        .send({ title: "Promo", description: "Descripción", pointsCost: 100, expiresAt: "2999-01-01T00:00:00.000Z", ...body });
+
+    for (const expiresAt of ["no-es-fecha", "2020-01-01T00:00:00.000Z", ""]) {
+      expect((await create({ expiresAt })).status).toBe(400);
+    }
+    for (const pointsCost of [1_000_001, 1e20, 1.5, 0]) {
+      expect((await create({ pointsCost })).status).toBe(400);
+    }
+    expect(await prisma.promotion.count()).toBe(0);
+
+    // The web sends the chosen day as UTC midnight; today must still be accepted.
+    const today = new Date(new Date().toISOString().slice(0, 10)).toISOString();
+    expect((await create({ expiresAt: today })).status).toBe(201);
+    expect((await create({ pointsCost: 1_000_000 })).status).toBe(201);
+  });
+
+  it("does not leave an orphan store when the retailer e-mail is taken", async () => {
+    const adminToken = await createAdmin();
+    const existing = await createStore();
+    await createRetailer(existing.id, "tomado@test.com");
+
+    const res = await api().post("/admin/stores").set(bearer(adminToken)).send({
+      name: "Nueva tienda", category: "Moda",
+      retailer: { name: "Dueño", email: "tomado@test.com", password: "secret123" },
+    });
+    expect(res.status).toBe(409);
+    expect(res.body.error).toMatch(/correo/);
+    expect(await prisma.store.count({ where: { name: "Nueva tienda" } })).toBe(0);
+
+    const ok = await api().post("/admin/stores").set(bearer(adminToken)).send({
+      name: "Nueva tienda", category: "Moda",
+      retailer: { name: "Dueño", email: "libre@test.com", password: "secret123" },
+    });
+    expect(ok.status).toBe(201);
+    expect(ok.body.retailer).toMatchObject({ email: "libre@test.com" });
+  });
+});
