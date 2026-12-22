@@ -33,6 +33,7 @@ type Checkout =
   | { step: "inactive" }
   | { step: "review"; purchase: Purchase; estimated: number }
   | { step: "rejected"; purchase: Purchase; reason: "duplicate" | "balance" | "key" }
+  | { step: "rejected"; purchase: Purchase; reason: "limit"; message: string }
   // error: why the last retry failed; the purchase and its idempotencyKey are kept.
   | { step: "uncertain"; purchase: Purchase; error?: string }
   | { step: "success"; purchase: Purchase; result: AwardResult };
@@ -181,6 +182,9 @@ export default function RegistrarCompraPage() {
       const message = err instanceof ApiError ? err.message : "";
       if (status === 409 && message === "Esta clave de idempotencia ya se usó para otra compra") {
         setCheckout({ step: "rejected", purchase, reason: "key" });
+      } else if (status === 409 && err instanceof ApiError && err.code === "DAILY_LIMIT") {
+        // Definitive: a retry of an attempt that already landed is replayed before any limit check.
+        setCheckout({ step: "rejected", purchase, reason: "limit", message });
       } else if (retrying && !(status === 401 || (status === 403 && message !== "Comercio inactivo"))) {
         // Inactive store, member not found, rate limit or network: none of them says whether
         // the first attempt was credited. Stay here so a retry reuses the same key.
@@ -312,7 +316,9 @@ export default function RegistrarCompraPage() {
             )}
             {checkout.step === "rejected" && (
               <p role="alert" className="rounded-lg bg-amber-50 p-4 text-sm text-amber-950">
-                {checkout.reason === "duplicate"
+                {checkout.reason === "limit"
+                  ? checkout.message
+                  : checkout.reason === "duplicate"
                   ? "Ticket ya registrado. Este folio ya se usó en tu tienda. No registres el mismo ticket con otro folio."
                   : checkout.reason === "key"
                     ? "Este registro coincide con otra compra ya guardada y no se acreditaron puntos con él. Revisa los movimientos del miembro antes de registrar la compra de nuevo."

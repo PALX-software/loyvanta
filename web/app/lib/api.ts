@@ -19,11 +19,14 @@ const READ_ONLY_POSTS = /^\/assistant\/chat(\?|$)/;
 /** Error thrown by apiFetch; carries the HTTP status so callers can branch on it (e.g. 429/503). */
 export class ApiError extends Error {
   status: number;
+  /** Código de negocio opcional del servidor (p. ej. "DAILY_LIMIT"). */
+  code?: string;
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, code?: string) {
     super(message);
     this.name = "ApiError";
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -72,7 +75,7 @@ export async function apiFetch<T>(
         clearToken(tokenKey);
       }
     }
-    throw new ApiError(message, res.status);
+    throw new ApiError(message, res.status, typeof body.code === "string" ? body.code : undefined);
   }
   return res.json();
 }
