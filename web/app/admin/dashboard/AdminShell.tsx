@@ -87,7 +87,7 @@ function AdminDashboard({ children }: { children: React.ReactNode }) {
               onClick={logout}
               className="h-9 w-9 rounded-full bg-mp-navy text-xs font-bold text-white"
               title="Cerrar sesión"
-              aria-label="Cerrar sesión"
+              aria-label="Cerrar sesión (AE)"
             >
               AE
             </button>

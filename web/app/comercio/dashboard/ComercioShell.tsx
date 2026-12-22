@@ -78,7 +78,7 @@ function ComercioDashboard({ children }: { children: React.ReactNode }) {
             <button
               onClick={logout}
               title="Cerrar sesión"
-              aria-label="Cerrar sesión"
+              aria-label="Cerrar sesión (RT)"
               className="flex h-9 w-9 items-center justify-center rounded-full bg-black text-xs font-bold text-white"
             >
               RT
