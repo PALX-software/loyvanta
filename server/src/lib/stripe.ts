@@ -57,3 +57,16 @@ export async function cancelStripeSubscription(stripe: Stripe, subscriptionId: s
     if (!isTerminalStripeStatus(current.status)) throw err;
   }
 }
+
+// Statuses that grant Elite and are being billed normally.
+export function isLiveStripeStatus(status: string) {
+  return status === "active" || status === "trialing";
+}
+
+export const STRIPE_UNAVAILABLE_CODE = "STRIPE_UNAVAILABLE";
+export const STRIPE_UNAVAILABLE_MESSAGE =
+  "No pudimos comunicarnos con Stripe para procesar tu suscripción. Intenta de nuevo en unos minutos.";
+
+export function stripeUnavailableBody(message = STRIPE_UNAVAILABLE_MESSAGE) {
+  return { error: message, code: STRIPE_UNAVAILABLE_CODE };
+}
