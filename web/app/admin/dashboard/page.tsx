@@ -1,8 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { ADMIN_TOKEN_KEY, apiFetch } from "../../lib/api";
+import { LoadingState, useApiResource } from "../../lib/resource";
 
 interface StoreRank {
   storeId: string;
@@ -33,14 +32,11 @@ interface Metrics {
 const CHART_HOURS = [8, 10, 12, 14, 16, 18, 20];
 
 export default function AdminAnalyticsPage() {
-  const [metrics, setMetrics] = useState<Metrics | null>(null);
-
-  useEffect(() => {
-    apiFetch<Metrics>("/admin/metrics", ADMIN_TOKEN_KEY).then(setMetrics);
-  }, []);
+  const resource = useApiResource<Metrics>("admin", "/admin/metrics");
+  const metrics = resource.data;
 
   if (!metrics) {
-    return <div className="p-10 text-mp-navy/60">Cargando...</div>;
+    return <div className="p-10"><LoadingState resource={resource} label="las métricas" /></div>;
   }
 
   const chartData = CHART_HOURS.map((h) => metrics.hourlyTraffic.find((t) => t.hour === h)?.visits ?? 0);

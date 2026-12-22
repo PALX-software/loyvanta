@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { ADMIN_TOKEN_KEY, apiFetch } from "../../../lib/api";
+import { LoadingState } from "../../../lib/resource";
 
 interface StoreRow {
   id: string;
@@ -33,14 +34,26 @@ const SORTS = [
 export default function LocatariosPage() {
   const [stores, setStores] = useState<StoreRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [category, setCategory] = useState("Todos");
   const [locations, setLocations] = useState<string[]>([]);
   const [sort, setSort] = useState<(typeof SORTS)[number]["key"]>("name");
 
   function load() {
     apiFetch<StoreRow[]>("/admin/stores", ADMIN_TOKEN_KEY)
-      .then(setStores)
+      .then((rows) => {
+        setStores(rows);
+        setLoadFailed(false);
+      })
+      .catch(() => setLoadFailed(true))
       .finally(() => setLoading(false));
+  }
+
+  function retry() {
+    setLoading(true);
+    setLoadFailed(false);
+    load();
   }
 
   useEffect(load, []);
@@ -48,10 +61,15 @@ export default function LocatariosPage() {
   async function toggleActive(store: StoreRow, e: React.MouseEvent) {
     e.preventDefault();
     e.stopPropagation();
-    await apiFetch(`/admin/stores/${store.id}`, ADMIN_TOKEN_KEY, {
-      method: "PATCH",
-      body: JSON.stringify({ active: !store.active }),
-    });
+    setActionError(null);
+    try {
+      await apiFetch(`/admin/stores/${store.id}`, ADMIN_TOKEN_KEY, {
+        method: "PATCH",
+        body: JSON.stringify({ active: !store.active }),
+      });
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "No se pudo actualizar el comercio.");
+    }
     load();
   }
 
@@ -150,8 +168,9 @@ export default function LocatariosPage() {
             </select>
           </div>
 
-          {loading ? (
-            <p className="mt-6 text-sm text-mp-navy/50">Cargando...</p>
+          {actionError && <p role="alert" className="mt-4 text-xs font-semibold text-red-600">{actionError}</p>}
+          {loading || loadFailed ? (
+            <div className="mt-6"><LoadingState resource={{ failed: !loading && loadFailed, reload: retry }} label="los comercios" /></div>
           ) : (
             <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
               {filtered.map((s, i) => (

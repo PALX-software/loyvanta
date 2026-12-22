@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { apiFetch, fileUrl, RETAILER_TOKEN_KEY } from "../../../lib/api";
+import { LoadingState } from "../../../lib/resource";
 
 interface StoreData {
   name: string;
@@ -22,43 +23,64 @@ export default function BrandProfilePage() {
   const [coverUrl, setCoverUrl] = useState("");
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
   const logoInputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    apiFetch<{ store: StoreData }>("/retailer/me", RETAILER_TOKEN_KEY).then(({ store }) => {
-      setStore(store);
-      setTagline(store.tagline ?? "");
-      setPerks(store.perks ?? "");
-      setLogoUrl(store.logoUrl ?? "");
-      setCoverUrl(store.coverUrl ?? "");
-    });
-  }, []);
+  function retry() {
+    setLoadFailed(false);
+    load();
+  }
+
+  function load() {
+    apiFetch<{ store: StoreData }>("/retailer/me", RETAILER_TOKEN_KEY)
+      .then(({ store }) => {
+        setStore(store);
+        setTagline(store.tagline ?? "");
+        setPerks(store.perks ?? "");
+        setLogoUrl(store.logoUrl ?? "");
+        setCoverUrl(store.coverUrl ?? "");
+      })
+      .catch(() => setLoadFailed(true));
+  }
+
+  useEffect(load, []);
 
   async function uploadLogo(file: File) {
+    setActionError(null);
     const form = new FormData();
     form.append("file", file);
-    const result = await apiFetch<{ url: string }>("/retailer/upload", RETAILER_TOKEN_KEY, {
-      method: "POST",
-      body: form,
-    });
-    setLogoUrl(result.url);
+    try {
+      const result = await apiFetch<{ url: string }>("/retailer/upload", RETAILER_TOKEN_KEY, {
+        method: "POST",
+        body: form,
+      });
+      setLogoUrl(result.url);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "No se pudo subir la imagen.");
+    }
   }
 
   async function save() {
     setSaving(true);
     setSaved(false);
+    setActionError(null);
     try {
       await apiFetch("/retailer/store", RETAILER_TOKEN_KEY, {
         method: "PATCH",
         body: JSON.stringify({ tagline, perks, logoUrl, coverUrl }),
       });
       setSaved(true);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "No se pudieron guardar los cambios.");
     } finally {
       setSaving(false);
     }
   }
 
-  if (!store) return <div className="p-10 text-black/50">Cargando...</div>;
+  if (!store) {
+    return <div className="p-10"><LoadingState resource={{ failed: loadFailed, reload: retry }} label="tu perfil" className="text-black" /></div>;
+  }
 
   return (
     <div className="mx-auto max-w-3xl px-8 py-10">
@@ -118,6 +140,7 @@ export default function BrandProfilePage() {
         </label>
 
         {saved && <p className="mt-4 text-xs font-semibold text-green-600">Perfil actualizado.</p>}
+        {actionError && <p role="alert" className="mt-4 text-xs font-semibold text-red-600">{actionError}</p>}
 
         <button
           onClick={save}
