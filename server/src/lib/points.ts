@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { eliteWhere, isEliteNow } from "./elite";
+import { eliteWhere, isEliteNow, notEliteWhere } from "./elite";
 import { Prisma } from "@prisma/client";
 import { assertWithinDailyLimits, lockMemberPurchases, recordPurchaseAlerts } from "./fraud";
 import { prisma } from "./prisma";
@@ -58,7 +58,7 @@ async function creditBalance(tx: Tx, userId: string, base: number, purchase: boo
       where: {
         id: userId,
         points: { lte: MAX_POINTS - base },
-        ...(purchase ? { NOT: eliteWhere(now) } : {}),
+        ...(purchase ? notEliteWhere(now) : {}),
       },
       data: { points: { increment: base } },
     });

@@ -143,7 +143,7 @@ export async function syncCheckoutSubscription(
     if (user.stripeSubscriptionId && user.stripeSubscriptionId !== subscriptionId) return null;
     await prisma.user.update({
       where: { id: userId },
-      data: { subscriptionStatus: local, stripeSubscriptionId: subscriptionId },
+      data: { subscriptionStatus: local, stripeSubscriptionId: subscriptionId, subscriptionCancelAtPeriodEnd: false },
     });
     return local;
   }

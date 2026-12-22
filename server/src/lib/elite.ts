@@ -17,6 +17,17 @@ export function eliteWhere(now: Date = new Date()): Prisma.UserWhereInput {
   };
 }
 
+// Exact complement of eliteWhere, written out explicitly: NOT(eliteWhere) is NULL in SQL
+// when subscriptionRenewsAt is NULL, which would match neither branch of the 2x credit.
+export function notEliteWhere(now: Date = new Date()): Prisma.UserWhereInput {
+  return {
+    OR: [
+      { subscriptionStatus: { not: "ACTIVE" } },
+      { subscriptionCancelAtPeriodEnd: true, OR: [{ subscriptionRenewsAt: null }, { subscriptionRenewsAt: { lte: now } }] },
+    ],
+  };
+}
+
 export function isEliteNow(user: EliteFields, now: Date = new Date()) {
   if (user.subscriptionStatus !== "ACTIVE") return false;
   if (!user.subscriptionCancelAtPeriodEnd) return true;

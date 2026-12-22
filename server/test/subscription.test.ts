@@ -545,6 +545,17 @@ describe("Elite lapse and checkout sync after a pending cancellation (review fix
     expect(award.body.pointsEarned).toBe(100);
   });
 
+  it("credits 1x (never rejects the purchase) for a pending cancellation with no stored date", async () => {
+    const { userId } = await eliteMember();
+    await prisma.user.update({ where: { id: userId }, data: { subscriptionCancelAtPeriodEnd: true, subscriptionRenewsAt: null } });
+    const store = await createStore();
+    const retailerToken = await createRetailer(store.id);
+    const { memberCode } = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    const award = await api().post("/retailer/points/award").set(bearer(retailerToken)).send({ memberCode, amountSpent: 100 });
+    expect(award.status).toBe(200);
+    expect(award.body.pointsEarned).toBe(100);
+  });
+
   it("keeps Elite and the 2x right up to the paid-through date", async () => {
     const { token, userId } = await eliteMember();
     await prisma.user.update({
