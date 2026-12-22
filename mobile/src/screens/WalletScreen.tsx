@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useRef, useState } from "react";
 import { useFocusEffect } from "@react-navigation/native";
 import {
   ActivityIndicator,
@@ -9,9 +9,10 @@ import {
   Text,
   View,
 } from "react-native";
-import { api } from "../api/client";
-import { HistoryItem, WalletData } from "../api/types";
+import { api, isNoResponse, isUnauthorized } from "../api/client";
+import { HistoryItem, WalletCoupon, WalletData } from "../api/types";
 import MembershipCard from "../components/MembershipCard";
+import { confirmAsync, notify } from "../lib/dialogs";
 import { colors, radius, spacing, typography } from "../theme";
 
 function daysUntil(iso: string) {
@@ -54,13 +55,49 @@ export default function WalletScreen() {
     }, [load])
   );
 
-  async function handleRedeem(userCouponId: string) {
-    setRedeemingId(userCouponId);
+  // Ref-based guard: React state updates are async, so a fast double tap could otherwise
+  // open two confirmations or send two redeem requests.
+  const redeemInFlight = useRef(false);
+
+  async function handleRedeem(coupon: WalletCoupon) {
+    if (redeemInFlight.current) return;
+    redeemInFlight.current = true;
     try {
-      await api.post(`/coupons/${userCouponId}/redeem`);
+      const confirmed = await confirmAsync({
+        title: `¿Canjear "${coupon.title}"?`,
+        message:
+          "Hazlo frente al personal de caja: muestra esto en caja al confirmar. El canje no se puede deshacer y el cupón dejará de estar disponible.",
+        confirmText: "Canjear ahora",
+      });
+      if (!confirmed) return;
+
+      setRedeemingId(coupon.id);
+      try {
+        await api.post(`/coupons/${coupon.id}/redeem`);
+        const time = new Date().toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" });
+        notify("Cupón canjeado", `${coupon.title} (${coupon.value}) · ${time}. Muestra este mensaje en caja.`);
+      } catch (err) {
+        if (isUnauthorized(err)) return; // Session expired: the interceptor already returns to login.
+        if (isNoResponse(err)) {
+          notify(
+            "No pudimos confirmar el canje",
+            "Revisa tu conexión. Actualizamos tu billetera: si el cupón ya no aparece, sí se canjeó."
+          );
+        } else {
+          const status = (err as { response?: { status?: number } }).response?.status;
+          notify(
+            "No se pudo canjear",
+            status === 400 || status === 404
+              ? "Este cupón ya fue canjeado o venció."
+              : "Ocurrió un problema al canjear el cupón. Intenta de nuevo en un momento."
+          );
+        }
+      }
+      // Refresh after success, failure or an uncertain result so the list reflects the server.
       await load();
     } finally {
       setRedeemingId(null);
+      redeemInFlight.current = false;
     }
   }
 
@@ -130,8 +167,10 @@ export default function WalletScreen() {
             <Text style={styles.couponExpiry}>Expira {daysUntil(c.expiresAt)}</Text>
             <Pressable
               style={styles.couponButton}
-              onPress={() => handleRedeem(c.id)}
-              disabled={redeemingId === c.id}
+              onPress={() => handleRedeem(c)}
+              disabled={redeemingId !== null}
+              accessibilityRole="button"
+              accessibilityLabel={`Canjear ${c.title}`}
             >
               <Text style={styles.couponButtonText}>{redeemingId === c.id ? "..." : "CANJEAR"}</Text>
             </Pressable>
