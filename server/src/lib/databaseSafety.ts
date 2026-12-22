@@ -2,7 +2,7 @@
  * Destructive scripts must never connect to the shared Supabase database.
  * Keep the allow-list explicit so a typo cannot reset the Zeqhora schema.
  */
-export function assertLocalDatabaseUrl(raw: string | undefined, database: "loyvanta" | "loyvanta_test" | "loyvanta_eval") {
+export function assertLocalDatabaseUrl(raw: string | undefined, database: "loyvanta" | "loyvanta_test" | "loyvanta_eval" | "loyvanta_e2e") {
   let url: URL;
   try {
     if (!raw) throw new Error();

@@ -55,7 +55,21 @@ cd server
 npm test
 ```
 
-GitHub Actions (`.github/workflows/ci.yml`) corre en cada push y PR: tests de la API con PostgreSQL real, revisión de que las migraciones coinciden con el esquema, lint + build de la web y chequeo de tipos de la app móvil.
+### Pruebas end-to-end de la web (Playwright)
+
+`web/e2e/` cubre los flujos de los tres portales (inicio y cierre de sesión, puntos y billetera, registro de compras y folio duplicado, canjes que no se repiten, dashboard y Asistente del admin, permisos por rol). Usan selectores por rol, etiqueta, texto visible o `data-testid`, nunca clases CSS, para sobrevivir a cambios de diseño.
+
+La suite levanta la API en el puerto 4100 contra una base aislada `loyvanta_e2e` (la migra y la vuelve a sembrar con los datos demo en cada corrida, sin `ANTHROPIC_API_KEY` ni Stripe) y la web con `next build && next start` en el puerto 3100:
+
+```bash
+cd web
+npx playwright install chromium   # solo la primera vez
+npm run test:e2e                  # E2E_SKIP_BUILD=1 reutiliza el build existente
+```
+
+La base se crea sola si el rol `loyvanta` puede crear bases; si no: `docker compose exec db createdb -U loyvanta loyvanta_e2e`. Otra base: `E2E_DATABASE_URL` (solo se acepta `loyvanta_e2e` local). Nota: el build queda en `web/.next` apuntando a la API de pruebas; vuelve a correr `npm run build` antes de `npm start` local.
+
+GitHub Actions (`.github/workflows/ci.yml`) corre en cada push y PR: tests de la API con PostgreSQL real, pruebas e2e de la web con Playwright, revisión de que las migraciones coinciden con el esquema, lint + build de la web y chequeo de tipos de la app móvil.
 
 ## Asistente Loyvanta (agente con IA)
 
