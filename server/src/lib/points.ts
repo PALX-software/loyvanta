@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
+import { assertWithinDailyLimits, lockMemberPurchases, recordPurchaseAlerts } from "./fraud";
 import { prisma } from "./prisma";
 import { tierForPoints } from "./tiers";
 
@@ -74,7 +75,12 @@ async function creditBalance(tx: Tx, userId: string, base: number, purchase: boo
 // the moment of crediting. Returns the points actually credited.
 export async function awardPoints(userId: string, amount: number, description: string, options: AwardOptions = {}) {
   const id = awardLedgerId(options);
-  return prisma.$transaction((tx) => awardPointsInTx(tx, userId, amount, description, options, id));
+  // Store purchases of one member are serialized by an advisory lock (daily limits), so
+  // concurrent awards may wait for each other: allow more than the 5 s default.
+  return prisma.$transaction((tx) => awardPointsInTx(tx, userId, amount, description, options, id), {
+    maxWait: 10_000,
+    timeout: 20_000,
+  });
 }
 
 // Same as awardPoints, but runs inside a transaction the caller already holds.
@@ -87,17 +93,34 @@ export async function awardPointsInTx(
   id?: string
 ) {
   const { storeId, amountSpent, purchase = false } = options;
+  // A purchase registered by a store counts towards the member's daily limits.
+  const storePurchase = purchase && storeId !== undefined && amountSpent !== undefined;
+  let checkLimits = storePurchase;
+  if (storePurchase) {
+    await lockMemberPurchases(tx, userId);
+    // A retry of a receipt / idempotency key that already landed must reach the duplicate-key
+    // error below (replay or "Ticket ya registrado"), never a limit error, and never count twice.
+    if (id && (await tx.pointsTransaction.findUnique({ where: { id }, select: { id: true } }))) checkLimits = false;
+  }
+  // Taken after the lock: the day and window are those of the moment the purchase lands.
+  const now = new Date();
   const credited = await creditBalance(tx, userId, amount, purchase);
+  // Limits apply to the points actually credited, i.e. after the Elite multiplier.
+  if (checkLimits) await assertWithinDailyLimits(tx, userId, storeId as string, credited.amount, now);
   // Duplicate receipts / idempotency keys fail here on the primary key and roll back the credit above.
   await tx.pointsTransaction.create({
     data: {
       id, userId, amount: credited.amount, multiplier: credited.multiplier,
       type: "EARN", description, storeId, amountSpent,
+      ...(storePurchase ? { createdAt: now } : {}),
     },
   });
   if (storeId && amountSpent !== undefined) {
     const store = await tx.store.findUniqueOrThrow({ where: { id: storeId }, select: { active: true } });
     if (!store.active) throw new InactiveStoreError();
+  }
+  if (storePurchase) {
+    await recordPurchaseAlerts(tx, { userId, storeId: storeId as string, amountSpent: amountSpent as number, credited: credited.amount, now });
   }
   const user = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { points: true, tier: true } });
   const tier = tierForPoints(user.points);

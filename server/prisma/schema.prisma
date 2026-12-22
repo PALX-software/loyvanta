@@ -35,6 +35,7 @@ model User {
   transactions          PointsTransaction[]
   userCoupons           UserCoupon[]
   promotionRedemptions  PromotionRedemption[]
+  fraudAlerts           FraudAlert[]
 }
 
 model Admin {
@@ -45,6 +46,7 @@ model Admin {
   createdAt    DateTime @default(now())
 
   plaza Plaza?
+  reviewedFraudAlerts FraudAlert[]
 }
 
 model Plaza {
@@ -116,6 +118,7 @@ model Store {
   transactions PointsTransaction[]
   retailer     Retailer?
   promotions   Promotion[]
+  fraudAlerts  FraudAlert[]
 }
 
 model Coupon {
@@ -226,4 +229,27 @@ model AssistantRun {
 
   @@index([createdAt])
   @@index([role, createdAt])
+}
+
+// Suspicious purchase activity for the plaza admin to review (see src/lib/fraud.ts).
+// Only ids and numbers: no names, e-mails or receipt numbers.
+// kind: STORE_DAILY_POINTS | PLAZA_DAILY_POINTS | STORE_DAILY_PURCHASES | BURST | LARGE_TICKET
+model FraudAlert {
+  id           String    @id @default(cuid())
+  storeId      String
+  store        Store     @relation(fields: [storeId], references: [id])
+  userId       String
+  user         User      @relation(fields: [userId], references: [id])
+  kind         String
+  detail       Json
+  createdAt    DateTime  @default(now())
+  reviewedAt   DateTime?
+  reviewedById String?
+  reviewedBy   Admin?    @relation(fields: [reviewedById], references: [id])
+
+  @@index([createdAt])
+  @@index([reviewedAt, createdAt])
+  @@index([userId, storeId, kind, createdAt])
+  @@index([storeId])
+  @@index([reviewedById])
 }

@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { Response, Router } from "express";
 import { z } from "zod";
+import { DAILY_LIMIT_MESSAGES, DailyLimitError, recordLimitAlert } from "../lib/fraud";
 import { awardLedgerId, awardPoints, BalanceLimitError, InactiveStoreError, MAX_POINTS } from "../lib/points";
 import { prisma } from "../lib/prisma";
 import { saveUpload, upload } from "../lib/upload";
@@ -268,6 +269,12 @@ router.post("/points/award", async (req: AuthedRequest, res) => {
     });
   } catch (err) {
     if (err instanceof InactiveStoreError) return res.status(403).json({ error: "Comercio inactivo" });
+    if (err instanceof DailyLimitError) {
+      // Nothing was credited; leave a trace for the plaza's review (ids only).
+      // A failure to record the alert must not hide the limit from the cashier.
+      await recordLimitAlert(member.id, store.id, err).catch((alertErr) => console.error(alertErr));
+      return res.status(409).json({ error: DAILY_LIMIT_MESSAGES[err.kind], code: "DAILY_LIMIT" });
+    }
     if (err instanceof BalanceLimitError) {
       return res.status(409).json({ error: "El saldo excedería el límite permitido" });
     }

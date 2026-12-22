@@ -8,6 +8,7 @@ import { ImageError } from "./lib/imageStorage";
 import adminRouter from "./routes/admin";
 import assistantRouter, { assistantAdminRouter } from "./routes/assistant";
 import adminAuthRouter from "./routes/adminAuth";
+import adminFraudAlertsRouter from "./routes/adminFraudAlerts";
 import adminPlazaRouter from "./routes/adminPlaza";
 import authRouter from "./routes/auth";
 import couponsRouter from "./routes/coupons";
@@ -62,6 +63,7 @@ app.use("/assistant", assistantRouter);
 app.use("/admin/auth", adminAuthRouter);
 app.use("/admin/plaza", adminPlazaRouter);
 app.use("/admin/assistant", assistantAdminRouter);
+app.use("/admin/fraud-alerts", adminFraudAlertsRouter);
 app.use("/admin", adminRouter);
 
 app.use("/retailer/auth", retailerAuthRouter);
