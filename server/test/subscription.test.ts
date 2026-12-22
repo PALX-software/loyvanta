@@ -11,9 +11,18 @@ const WEBHOOK_SECRET = "whsec_test_only_not_a_real_secret";
 const fake = vi.hoisted(() => ({
   userId: "",
   subscriptionStatus: "active",
+  // Subscriptions with their own state, by id; any other id answers with subscriptionStatus.
+  subs: {} as Record<string, any>,
+  // What subscriptions.list returns for the member's customer (newest first, like Stripe).
+  customerSubs: [] as any[],
   // When set, the matching Stripe call throws this instead of answering.
   retrieveError: null as unknown,
   cancelError: null as unknown,
+  listErrors: [] as unknown[],
+  customerCreateError: null as unknown,
+  sessionCreateError: null as unknown,
+  refundError: null as unknown,
+  voidError: null as unknown,
   openSessions: [] as object[],
   calls: [] as { method: string; args: unknown[] }[],
 }));
@@ -24,13 +33,25 @@ vi.mock("../src/lib/stripe", async (importOriginal) => {
     fake.calls.push({ method, args });
     return result(...args);
   };
+  const subscription = (id: string) =>
+    fake.subs[id] ?? { id, status: fake.subscriptionStatus, customer: "cus_test_1", created: 1_700_000_000, latest_invoice: null };
+  let customerCount = 0;
   const client = {
-    customers: { create: record("customers.create", () => ({ id: "cus_test_1" })) },
+    customers: {
+      create: record("customers.create", () => {
+        if (fake.customerCreateError) throw fake.customerCreateError;
+        customerCount += 1;
+        return { id: customerCount === 1 ? "cus_test_1" : `cus_test_${customerCount}` };
+      }),
+    },
     checkout: {
       sessions: {
-        create: record("checkout.sessions.create", () => ({ id: "cs_test_new", url: "https://checkout.stripe.test/cs_test_new" })),
+        create: record("checkout.sessions.create", () => {
+          if (fake.sessionCreateError) throw fake.sessionCreateError;
+          return { id: "cs_test_new", url: "https://checkout.stripe.test/cs_test_new" };
+        }),
         retrieve: async (id: string) => ({
-          id, payment_status: "paid", subscription: "sub_test_1", metadata: { userId: fake.userId },
+          id, payment_status: "paid", subscription: "sub_test_1", customer: "cus_test_1", metadata: { userId: fake.userId },
         }),
         list: record("checkout.sessions.list", () => ({ data: fake.openSessions })),
       },
@@ -38,11 +59,29 @@ vi.mock("../src/lib/stripe", async (importOriginal) => {
     subscriptions: {
       retrieve: record("subscriptions.retrieve", (id: string) => {
         if (fake.retrieveError) throw fake.retrieveError;
-        return { id, status: fake.subscriptionStatus };
+        return subscription(id);
+      }),
+      list: record("subscriptions.list", () => {
+        const err = fake.listErrors.shift();
+        if (err) throw err;
+        return { data: fake.customerSubs.map((s) => fake.subs[s.id] ?? s) };
       }),
       cancel: record("subscriptions.cancel", (id: string) => {
         if (fake.cancelError) throw fake.cancelError;
+        if (fake.subs[id]) fake.subs[id] = { ...fake.subs[id], status: "canceled" };
         return { id, status: "canceled" };
+      }),
+    },
+    invoices: {
+      voidInvoice: record("invoices.voidInvoice", (id: string) => {
+        if (fake.voidError) throw fake.voidError;
+        return { id, status: "void" };
+      }),
+    },
+    refunds: {
+      create: record("refunds.create", () => {
+        if (fake.refundError) throw fake.refundError;
+        return { id: "re_test_1", status: "succeeded" };
       }),
     },
     webhooks: new RealStripe("sk_test_offline_only").webhooks,
@@ -58,8 +97,15 @@ beforeEach(async () => {
   await resetDb();
   fake.calls = [];
   fake.subscriptionStatus = "active";
+  fake.subs = {};
+  fake.customerSubs = [];
   fake.retrieveError = null;
   fake.cancelError = null;
+  fake.listErrors = [];
+  fake.customerCreateError = null;
+  fake.sessionCreateError = null;
+  fake.refundError = null;
+  fake.voidError = null;
   fake.openSessions = [];
   process.env.STRIPE_WEBHOOK_SECRET = WEBHOOK_SECRET;
 });
@@ -95,7 +141,8 @@ describe("GET /subscription/confirm", () => {
       fake.subscriptionStatus = status;
       const res = await api().get("/subscription/confirm?session_id=cs_test_1").set(bearer(token));
       expect(res.status).toBe(200);
-      expect(res.body).toEqual({ status: "CANCELED", isElite: false });
+      // The subscription's current status in Stripe is saved; none of these grant Elite.
+      expect(res.body).toEqual({ status: status === "past_due" ? "PAST_DUE" : "CANCELED", isElite: false });
     }
   });
 });
@@ -147,6 +194,8 @@ describe("POST /subscription/webhook", () => {
     const luis = await eliteMember("luis@test.com", "sub_test_2");
     const periodEnd = 1_900_000_000;
 
+    // Stripe's current state of the subscription, which the webhook re-reads.
+    fake.subs.sub_test_1 = { id: "sub_test_1", status: "past_due", items: { data: [{ current_period_end: periodEnd }] } };
     const pastDue = await sendEvent({
       type: "customer.subscription.updated",
       data: { object: { id: "sub_test_1", object: "subscription", status: "past_due", items: { data: [{ current_period_end: periodEnd }] } } },
@@ -158,21 +207,25 @@ describe("POST /subscription/webhook", () => {
     expect(saved.subscriptionRenewsAt?.getTime()).toBe(periodEnd * 1000);
     expect((await prisma.user.findUniqueOrThrow({ where: { id: luis.userId } })).subscriptionStatus).toBe("ACTIVE");
 
+    fake.subs.sub_test_1 = { id: "sub_test_1", status: "active", items: { data: [] } };
     await sendEvent({ type: "customer.subscription.updated", data: { object: { id: "sub_test_1", status: "active", items: { data: [] } } } }).expect(200);
     expect((await api().get("/subscription").set(bearer(ana.token))).body).toMatchObject({ status: "ACTIVE", isElite: true });
 
+    fake.subs.sub_test_1 = { id: "sub_test_1", status: "unpaid", items: { data: [] } };
     await sendEvent({ type: "customer.subscription.updated", data: { object: { id: "sub_test_1", status: "unpaid", items: { data: [] } } } }).expect(200);
     expect((await api().get("/subscription").set(bearer(ana.token))).body).toMatchObject({ status: "CANCELED", isElite: false });
   });
 
   it("customer.subscription.updated treats trialing as Elite, like /confirm does", async () => {
     const { token } = await eliteMember();
+    fake.subscriptionStatus = "trialing";
     await sendEvent({ type: "customer.subscription.updated", data: { object: { id: "sub_test_1", status: "trialing", items: { data: [] } } } }).expect(200);
     expect((await api().get("/subscription").set(bearer(token))).body).toMatchObject({ status: "ACTIVE", isElite: true });
   });
 
   it("customer.subscription.deleted cancels Elite and stops the 2x on purchases", async () => {
     const { userId, token } = await eliteMember();
+    fake.subscriptionStatus = "canceled";
     await sendEvent({ type: "customer.subscription.deleted", data: { object: { id: "sub_test_1", object: "subscription" } } }).expect(200);
     expect((await api().get("/subscription").set(bearer(token))).body).toMatchObject({ status: "CANCELED", isElite: false });
 
@@ -217,18 +270,19 @@ describe("POST /subscription/checkout", () => {
     const res = await api().post("/subscription/checkout").set(bearer(token));
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ url: "https://checkout.stripe.test/cs_test_new" });
-    expect(methods()).toEqual(["customers.create", "checkout.sessions.list", "checkout.sessions.create"]);
+    expect(methods()).toEqual(["customers.create", "subscriptions.list", "checkout.sessions.list", "checkout.sessions.create"]);
     expect(fake.calls[0].args[0]).toMatchObject({ email: "ana@test.com", metadata: { userId } });
     expect(fake.calls[0].args[1]).toEqual({ idempotencyKey: `elite-customer:${userId}` });
-    expect(fake.calls[1].args[0]).toMatchObject({ customer: "cus_test_1", status: "open" });
-    const session = fake.calls[2].args[0] as any;
+    expect(fake.calls[1].args[0]).toMatchObject({ customer: "cus_test_1", status: "all" });
+    expect(fake.calls[2].args[0]).toMatchObject({ customer: "cus_test_1", status: "open" });
+    const session = fake.calls[3].args[0] as any;
     expect(session).toMatchObject({ mode: "subscription", customer: "cus_test_1", metadata: { userId } });
     expect(session.line_items[0].price_data).toMatchObject({ currency: "mxn", unit_amount: 19900, recurring: { interval: "month" } });
     expect((await prisma.user.findUniqueOrThrow({ where: { id: userId } })).stripeCustomerId).toBe("cus_test_1");
 
     fake.calls = [];
     await api().post("/subscription/checkout").set(bearer(token)).expect(200);
-    expect(methods()).toEqual(["checkout.sessions.list", "checkout.sessions.create"]);
+    expect(methods()).toEqual(["subscriptions.list", "checkout.sessions.list", "checkout.sessions.create"]);
   });
 
   it("refuses a second subscription for a member whose subscription Stripe still reports active", async () => {
@@ -257,7 +311,7 @@ describe("POST /subscription/checkout", () => {
     const res = await api().post("/subscription/checkout").set(bearer(token));
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ url: "https://checkout.stripe.test/cs_test_new" });
-    expect(methods()).toEqual(["subscriptions.retrieve", "checkout.sessions.list", "checkout.sessions.create"]);
+    expect(methods()).toEqual(["subscriptions.retrieve", "subscriptions.list", "checkout.sessions.list", "checkout.sessions.create"]);
     expect((await prisma.user.findUniqueOrThrow({ where: { id: userId } })).subscriptionStatus).toBe("CANCELED");
   });
 
@@ -294,10 +348,21 @@ describe("POST /subscription/checkout", () => {
       await prisma.user.update({ where: { id: userId }, data: { subscriptionStatus: "PAST_DUE" } });
       const res = await api().post("/subscription/checkout").set(bearer(token));
       expect(res.status).toBe(200);
-      expect(methods()).toEqual(["subscriptions.retrieve", "subscriptions.cancel", "checkout.sessions.list", "checkout.sessions.create"]);
-      expect(fake.calls[1].args[0]).toBe("sub_test_1");
+      expect(methods()).toEqual(["subscriptions.retrieve", "subscriptions.retrieve", "subscriptions.cancel", "subscriptions.list", "checkout.sessions.list", "checkout.sessions.create"]);
+      expect(fake.calls[1].args).toEqual(["sub_test_1", { expand: ["latest_invoice"] }]);
+      expect(fake.calls[2].args[0]).toBe("sub_test_1");
       expect((await prisma.user.findUniqueOrThrow({ where: { id: userId } })).subscriptionStatus).toBe("CANCELED");
     }
+  });
+
+  it("does not cancel the stored past_due subscription when its latest invoice was just paid", async () => {
+    const { token, userId } = await eliteMember();
+    await prisma.user.update({ where: { id: userId }, data: { subscriptionStatus: "PAST_DUE" } });
+    fake.subs.sub_test_1 = { id: "sub_test_1", status: "past_due", customer: "cus_test_1", created: 1, latest_invoice: { id: "in_paid", status: "paid" } };
+    const res = await api().post("/subscription/checkout").set(bearer(token));
+    expect(res.status).toBe(409);
+    expect(methods()).not.toContain("subscriptions.cancel");
+    expect(methods()).not.toContain("checkout.sessions.create");
   });
 
   it("does not open a new Checkout when the old PAST_DUE subscription cannot be canceled", async () => {
@@ -320,7 +385,7 @@ describe("POST /subscription/checkout", () => {
     const res = await api().post("/subscription/checkout").set(bearer(token));
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ url: "https://checkout.stripe.test/cs_open" });
-    expect(methods()).toEqual(["checkout.sessions.list"]);
+    expect(methods()).toEqual(["subscriptions.list", "checkout.sessions.list"]);
   });
 
   it("sends the same idempotency key for back-to-back checkouts so Stripe returns one session", async () => {
@@ -372,5 +437,196 @@ describe("POST /subscription/cancel", () => {
     const { token } = await registerUser();
     expect((await api().post("/subscription/cancel").set(bearer(token))).status).toBe(400);
     expect(fake.calls).toEqual([]);
+  });
+});
+
+// --- Regression tests for the independent review of the Elite billing flow ---
+
+const paidInvoice = (id: string, payment: Record<string, string>) => ({
+  id,
+  status: "paid",
+  payments: { data: [{ status: "paid", payment }] },
+});
+
+function stripeSub(id: string, status: string, created: number, latestInvoice: unknown = null) {
+  return { id, status, customer: "cus_test_1", created, latest_invoice: latestInvoice, items: { data: [] } };
+}
+
+async function memberWithCustomer(email = "ana@test.com") {
+  const member = await registerUser(email);
+  await prisma.user.update({ where: { id: member.userId }, data: { stripeCustomerId: "cus_test_1" } });
+  return member;
+}
+
+describe("checkout uses Stripe's subscriptions as the source of truth (no double charge)", () => {
+  it("refuses a new Checkout when Stripe bills an active subscription never saved locally, and saves it", async () => {
+    for (const status of ["active", "trialing"]) {
+      await resetDb();
+      fake.calls = [];
+      const { token, userId } = await memberWithCustomer();
+      fake.customerSubs = [stripeSub("sub_orphan", status, 1_700_000_100)];
+      const res = await api().post("/subscription/checkout").set(bearer(token));
+      expect(res.status).toBe(409);
+      expect(methods()).not.toContain("checkout.sessions.create");
+      expect(fake.calls.find((c) => c.method === "subscriptions.list")?.args[0]).toMatchObject({
+        customer: "cus_test_1", status: "all", limit: 10,
+      });
+      const saved = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+      expect(saved.stripeSubscriptionId).toBe("sub_orphan");
+      expect(saved.subscriptionStatus).toBe("ACTIVE");
+    }
+  });
+
+  it("cancels an unsaved past_due subscription and voids its open invoice before opening a new Checkout", async () => {
+    const { token } = await memberWithCustomer();
+    fake.customerSubs = [stripeSub("sub_old", "past_due", 1_700_000_100)];
+    fake.subs.sub_old = stripeSub("sub_old", "past_due", 1_700_000_100, { id: "in_open", status: "open" });
+    const res = await api().post("/subscription/checkout").set(bearer(token));
+    expect(res.status).toBe(200);
+    const order = methods();
+    expect(order.indexOf("subscriptions.cancel")).toBeGreaterThan(-1);
+    expect(order.indexOf("subscriptions.cancel")).toBeLessThan(order.indexOf("checkout.sessions.create"));
+    expect(fake.calls.find((c) => c.method === "subscriptions.cancel")?.args[0]).toBe("sub_old");
+    expect(fake.calls.find((c) => c.method === "invoices.voidInvoice")?.args[0]).toBe("in_open");
+    const retrieve = fake.calls.find((c) => c.method === "subscriptions.retrieve" && c.args[0] === "sub_old");
+    expect(retrieve?.args[1]).toMatchObject({ expand: expect.arrayContaining(["latest_invoice"]) });
+  });
+
+  it("does not cancel a past_due subscription whose latest invoice was just paid, nor open a new Checkout", async () => {
+    const { token } = await memberWithCustomer();
+    fake.customerSubs = [stripeSub("sub_old", "past_due", 1_700_000_100)];
+    fake.subs.sub_old = stripeSub("sub_old", "past_due", 1_700_000_100, { id: "in_paid", status: "paid" });
+    const res = await api().post("/subscription/checkout").set(bearer(token));
+    expect(res.status).toBe(409);
+    expect(methods()).not.toContain("subscriptions.cancel");
+    expect(methods()).not.toContain("checkout.sessions.create");
+  });
+
+  it("fails closed with 503 STRIPE_UNAVAILABLE when Stripe cannot list the member's subscriptions", async () => {
+    const { token } = await memberWithCustomer();
+    fake.listErrors = [new Stripe.errors.StripeConnectionError({ message: "network down" })];
+    const res = await api().post("/subscription/checkout").set(bearer(token));
+    expect(res.status).toBe(503);
+    expect(res.body.code).toBe("STRIPE_UNAVAILABLE");
+    expect(methods()).not.toContain("checkout.sessions.create");
+  });
+});
+
+describe("a duplicate paid subscription is not silently overwritten", () => {
+  it("checkout.session.completed keeps the earliest active subscription, refunds and cancels the duplicate", async () => {
+    const { userId } = await eliteMember("ana@test.com", "sub_first");
+    await prisma.user.update({ where: { id: userId }, data: { stripeCustomerId: "cus_test_1" } });
+    fake.subs.sub_first = stripeSub("sub_first", "active", 1_700_000_000);
+    fake.subs.sub_second = stripeSub("sub_second", "active", 1_700_000_500, paidInvoice("in_second", { type: "payment_intent", payment_intent: "pi_second" }));
+    fake.customerSubs = [fake.subs.sub_second, fake.subs.sub_first];
+
+    await sendEvent({
+      type: "checkout.session.completed",
+      data: { object: { id: "cs_dup", object: "checkout.session", subscription: "sub_second", customer: "cus_test_1", metadata: { userId } } },
+    }).expect(200);
+
+    const saved = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    expect(saved.stripeSubscriptionId).toBe("sub_first");
+    expect(saved.subscriptionStatus).toBe("ACTIVE");
+    const refund = fake.calls.find((c) => c.method === "refunds.create");
+    expect(refund?.args[0]).toMatchObject({ payment_intent: "pi_second", reason: "duplicate" });
+    expect(refund?.args[1]).toMatchObject({ idempotencyKey: expect.stringContaining("in_second") });
+    expect(fake.calls.filter((c) => c.method === "subscriptions.cancel").map((c) => c.args[0])).toEqual(["sub_second"]);
+  });
+
+  it("/confirm keeps an earlier unsaved active subscription and refunds the new duplicate's charge", async () => {
+    const { token, userId } = await memberWithCustomer();
+    fake.userId = userId;
+    fake.subs.sub_orphan = stripeSub("sub_orphan", "active", 1_700_000_000);
+    fake.subs.sub_test_1 = stripeSub("sub_test_1", "active", 1_700_000_900, paidInvoice("in_dup", { type: "charge", charge: "ch_dup" }));
+    fake.customerSubs = [fake.subs.sub_test_1, fake.subs.sub_orphan];
+
+    const res = await api().get("/subscription/confirm?session_id=cs_test_1").set(bearer(token));
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ status: "ACTIVE", isElite: true });
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: userId } })).stripeSubscriptionId).toBe("sub_orphan");
+    expect(fake.calls.find((c) => c.method === "refunds.create")?.args[0]).toMatchObject({ charge: "ch_dup" });
+    expect(fake.calls.filter((c) => c.method === "subscriptions.cancel").map((c) => c.args[0])).toEqual(["sub_test_1"]);
+  });
+
+  it("a retried webhook does not fail when the duplicate's charge was already refunded", async () => {
+    const { userId } = await eliteMember("ana@test.com", "sub_first");
+    fake.subs.sub_first = stripeSub("sub_first", "active", 1_700_000_000);
+    fake.subs.sub_second = stripeSub("sub_second", "active", 1_700_000_500, paidInvoice("in_second", { type: "payment_intent", payment_intent: "pi_second" }));
+    fake.customerSubs = [fake.subs.sub_second, fake.subs.sub_first];
+    fake.refundError = stripeError("Charge has already been refunded.", "charge_already_refunded");
+    await sendEvent({
+      type: "checkout.session.completed",
+      data: { object: { id: "cs_dup", object: "checkout.session", subscription: "sub_second", metadata: { userId } } },
+    }).expect(200);
+    expect(fake.calls.filter((c) => c.method === "subscriptions.cancel").map((c) => c.args[0])).toEqual(["sub_second"]);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: userId } })).stripeSubscriptionId).toBe("sub_first");
+  });
+});
+
+describe("webhooks apply the subscription's current status in Stripe, not the event payload", () => {
+  it("an out-of-order customer.subscription.updated 'active' does not re-activate a canceled subscription", async () => {
+    const { userId } = await eliteMember();
+    await prisma.user.update({ where: { id: userId }, data: { subscriptionStatus: "CANCELED" } });
+    fake.subscriptionStatus = "canceled";
+    await sendEvent({
+      type: "customer.subscription.updated",
+      data: { object: { id: "sub_test_1", object: "subscription", status: "active", items: { data: [] } } },
+    }).expect(200);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: userId } })).subscriptionStatus).toBe("CANCELED");
+  });
+
+  it("customer.subscription.deleted reads Stripe and leaves Elite on when Stripe still reports a live subscription", async () => {
+    const { userId } = await eliteMember();
+    fake.subscriptionStatus = "active";
+    await sendEvent({ type: "customer.subscription.deleted", data: { object: { id: "sub_test_1", object: "subscription" } } }).expect(200);
+    expect(fake.calls.some((c) => c.method === "subscriptions.retrieve" && c.args[0] === "sub_test_1")).toBe(true);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: userId } })).subscriptionStatus).toBe("ACTIVE");
+  });
+
+  it("a late checkout.session.completed does not activate Elite for a subscription Stripe reports canceled or unpaid", async () => {
+    for (const status of ["canceled", "unpaid", "incomplete_expired"]) {
+      await resetDb();
+      const { userId } = await registerUser();
+      fake.subs.sub_late = stripeSub("sub_late", status, 1_700_000_000);
+      await sendEvent({
+        type: "checkout.session.completed",
+        data: { object: { id: "cs_late", object: "checkout.session", subscription: "sub_late", metadata: { userId } } },
+      }).expect(200);
+      expect((await prisma.user.findUniqueOrThrow({ where: { id: userId } })).subscriptionStatus).not.toBe("ACTIVE");
+    }
+  });
+});
+
+describe("Stripe errors while starting a Checkout", () => {
+  it("answers 503 STRIPE_UNAVAILABLE in Spanish when creating the Stripe customer fails", async () => {
+    const { token, userId } = await registerUser();
+    fake.customerCreateError = new Stripe.errors.StripeConnectionError({ message: "network down" });
+    const res = await api().post("/subscription/checkout").set(bearer(token));
+    expect(res.status).toBe(503);
+    expect(res.body).toMatchObject({ code: "STRIPE_UNAVAILABLE", error: expect.stringMatching(/Stripe/) });
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: userId } })).stripeCustomerId).toBeNull();
+  });
+
+  it("answers 503 STRIPE_UNAVAILABLE when creating the Checkout session fails", async () => {
+    const { token } = await memberWithCustomer();
+    fake.sessionCreateError = new Stripe.errors.StripeAPIError({ message: "stripe down" });
+    const res = await api().post("/subscription/checkout").set(bearer(token));
+    expect(res.status).toBe(503);
+    expect(res.body.code).toBe("STRIPE_UNAVAILABLE");
+  });
+
+  it("recreates the Stripe customer when the stored one no longer exists", async () => {
+    const { token, userId } = await registerUser();
+    await prisma.user.update({ where: { id: userId }, data: { stripeCustomerId: "cus_deleted" } });
+    fake.listErrors = [stripeError("No such customer: 'cus_deleted'", "resource_missing")];
+    const res = await api().post("/subscription/checkout").set(bearer(token));
+    expect(res.status).toBe(200);
+    const create = fake.calls.find((c) => c.method === "customers.create");
+    expect(create).toBeDefined();
+    expect((create?.args[1] as any).idempotencyKey).not.toBe(`elite-customer:${userId}`);
+    const saved = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    expect(saved.stripeCustomerId).not.toBe("cus_deleted");
+    expect(fake.calls.find((c) => c.method === "checkout.sessions.create")?.args[0]).toMatchObject({ customer: saved.stripeCustomerId });
   });
 });

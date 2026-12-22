@@ -89,6 +89,10 @@ function EliteContent() {
   }
 
   async function cancel() {
+    const confirmed = window.confirm(
+      "¿Cancelar tu suscripción Loyvanta Elite?\n\nLa cancelación es inmediata: pierdes los beneficios Elite (incluido el 2x en puntos) en este momento."
+    );
+    if (!confirmed) return;
     setError(null);
     setLoading(true);
     try {
