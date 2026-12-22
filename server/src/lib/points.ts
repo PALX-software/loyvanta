@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { eliteWhere, isEliteNow } from "./elite";
 import { Prisma } from "@prisma/client";
 import { assertWithinDailyLimits, lockMemberPurchases, recordPurchaseAlerts } from "./fraud";
 import { prisma } from "./prisma";
@@ -42,12 +43,13 @@ function sha256(value: unknown) {
 async function creditBalance(tx: Tx, userId: string, base: number, purchase: boolean) {
   // A concurrent subscription change between the two statements can make both miss
   // without the balance being at its limit; re-evaluate a few times before giving up.
+  const now = new Date();
   for (let attempt = 0; attempt < 3; attempt++) {
     // A doubled amount beyond INT4 cannot be stored; the re-read below answers BalanceLimitError.
     if (purchase && base * ELITE_PURCHASE_MULTIPLIER <= MAX_POINTS) {
       const elite = base * ELITE_PURCHASE_MULTIPLIER;
       const updated = await tx.user.updateMany({
-        where: { id: userId, subscriptionStatus: ELITE_ACTIVE_STATUS, points: { lte: MAX_POINTS - elite } },
+        where: { id: userId, ...eliteWhere(now), points: { lte: MAX_POINTS - elite } },
         data: { points: { increment: elite } },
       });
       if (updated.count) return { amount: elite, multiplier: ELITE_PURCHASE_MULTIPLIER };
@@ -56,15 +58,18 @@ async function creditBalance(tx: Tx, userId: string, base: number, purchase: boo
       where: {
         id: userId,
         points: { lte: MAX_POINTS - base },
-        ...(purchase ? { subscriptionStatus: { not: ELITE_ACTIVE_STATUS } } : {}),
+        ...(purchase ? { NOT: eliteWhere(now) } : {}),
       },
       data: { points: { increment: base } },
     });
     if (updated.count) return { amount: base, multiplier: 1 };
 
-    const user = await tx.user.findUnique({ where: { id: userId }, select: { points: true, subscriptionStatus: true } });
+    const user = await tx.user.findUnique({
+      where: { id: userId },
+      select: { points: true, subscriptionStatus: true, subscriptionCancelAtPeriodEnd: true, subscriptionRenewsAt: true },
+    });
     if (!user) throw new BalanceLimitError();
-    const wanted = purchase && user.subscriptionStatus === ELITE_ACTIVE_STATUS ? base * ELITE_PURCHASE_MULTIPLIER : base;
+    const wanted = purchase && isEliteNow(user, now) ? base * ELITE_PURCHASE_MULTIPLIER : base;
     if (user.points > MAX_POINTS - wanted) throw new BalanceLimitError();
   }
   throw new BalanceLimitError();

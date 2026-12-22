@@ -1,4 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { eliteWhere, isEliteNow } from "../lib/elite";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
@@ -127,7 +128,7 @@ const getMyWalletSummary = defineTool({
         tier: user.tier,
         nextTier,
         pointsToNextTier: Math.max(pointsToNext, 0),
-        isElite: user.subscriptionStatus === "ACTIVE",
+        isElite: isEliteNow(user),
         memberSince: user.memberSince.toISOString().slice(0, 10),
         activeCoupons: coupons.map((c) => ({
           title: c.coupon.title,
@@ -261,7 +262,7 @@ const getPlazaOverview = defineTool({
         prisma.user.count({ where: { createdAt: { gte: prevStart, lt: start } } }),
         prisma.store.count(),
         prisma.store.count({ where: { active: true } }),
-        prisma.user.count({ where: { subscriptionStatus: "ACTIVE" } }),
+        prisma.user.count({ where: eliteWhere() }),
         earnStats({ createdAt: { gte: start, lt: end } }),
         earnStats({ createdAt: { gte: prevStart, lt: start } }),
         redeemed(start, end),
@@ -357,7 +358,7 @@ const getTierDistribution = defineTool({
   async run() {
     const [groups, elite, total] = await Promise.all([
       prisma.user.groupBy({ by: ["tier"], _count: true }),
-      prisma.user.count({ where: { subscriptionStatus: "ACTIVE" } }),
+      prisma.user.count({ where: eliteWhere() }),
       prisma.user.count(),
     ]);
     const counts = Object.fromEntries(groups.map((g) => [g.tier, g._count]));

@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { isEliteNow } from "../lib/elite";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { AuthedRequest, requireRole } from "../middleware/auth";
@@ -48,7 +49,7 @@ router.get("/", async (req: AuthedRequest, res) => {
     validUntil: user.validUntil,
     expiringPoints,
     expiringInDays,
-    isElite: user.subscriptionStatus === "ACTIVE",
+    isElite: isEliteNow(user),
     activeCoupons: userCoupons.map((uc) => ({
       id: uc.id,
       couponId: uc.coupon.id,
