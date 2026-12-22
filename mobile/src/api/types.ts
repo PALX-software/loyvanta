@@ -85,3 +85,22 @@ export interface CatalogCoupon {
   store: string | null;
   expiresAt: string;
 }
+
+/** Points-for-coupon reward from GET /wallet/rewards (only rewards the member has not claimed). */
+export interface Reward {
+  id: string;
+  title: string;
+  description: string;
+  expiresAt: string;
+  store: string | null;
+  pointsCost: number;
+  pointsToUnlock: number;
+  unlocked: boolean;
+}
+
+export interface ClaimRewardResult {
+  id: string;
+  couponId: string;
+  points: number;
+  tier: Tier;
+}
