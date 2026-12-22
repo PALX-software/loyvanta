@@ -1,20 +1,22 @@
 import { Router } from "express";
-import { AuthedRequest, requireAuth } from "../middleware/auth";
+import { AuthedRequest, requireRole } from "../middleware/auth";
 import { prisma } from "../lib/prisma";
 
 const router = Router();
+router.use(requireRole("user"));
 
-router.get("/", requireAuth, async (req: AuthedRequest, res) => {
+router.get("/", async (req: AuthedRequest, res) => {
   const userCoupons = await prisma.userCoupon.findMany({
     where: { userId: req.userId },
     include: { coupon: { include: { store: true } } },
     orderBy: { assignedAt: "desc" },
   });
 
+  const now = new Date();
   res.json(
     userCoupons.map((uc) => ({
       id: uc.id,
-      status: uc.status,
+      status: uc.status === "ACTIVE" && uc.coupon.expiresAt <= now ? "EXPIRED" : uc.status,
       redeemedAt: uc.redeemedAt,
       title: uc.coupon.title,
       description: uc.coupon.description,
@@ -26,7 +28,7 @@ router.get("/", requireAuth, async (req: AuthedRequest, res) => {
   );
 });
 
-router.post("/:userCouponId/redeem", requireAuth, async (req: AuthedRequest, res) => {
+router.post("/:userCouponId/redeem", async (req: AuthedRequest, res) => {
   const { userCouponId } = req.params;
 
   const userCoupon = await prisma.userCoupon.findUnique({
@@ -40,14 +42,14 @@ router.post("/:userCouponId/redeem", requireAuth, async (req: AuthedRequest, res
   if (userCoupon.status !== "ACTIVE") {
     return res.status(400).json({ error: "Coupon is not active" });
   }
-  if (userCoupon.coupon.expiresAt < new Date()) {
+  if (userCoupon.coupon.expiresAt <= new Date()) {
     return res.status(400).json({ error: "Coupon has expired" });
   }
 
   // Conditional update so two simultaneous requests can't both redeem it.
   const redeemedAt = new Date();
   const { count } = await prisma.userCoupon.updateMany({
-    where: { id: userCouponId, status: "ACTIVE" },
+    where: { id: userCouponId, userId: req.userId, status: "ACTIVE", coupon: { expiresAt: { gt: redeemedAt } } },
     data: { status: "REDEEMED", redeemedAt },
   });
   if (count === 0) {
