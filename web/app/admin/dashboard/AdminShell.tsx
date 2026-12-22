@@ -1,9 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { useEffect } from "react";
-import { ADMIN_TOKEN_KEY, clearToken, getToken } from "../../lib/api";
+import { usePathname } from "next/navigation";
+import { clearSession, useRoleSession } from "../../lib/session";
 
 const navItems = [
   { href: "/admin/dashboard", icon: "📊", label: "Analíticas de Tráfico" },
@@ -18,16 +17,17 @@ function isActive(pathname: string, href: string, root = "/admin/dashboard") {
 }
 
 export default function AdminShell({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname();
-  const router = useRouter();
+  // Desmonta la vista si la sesión se cierra, vence o cambia en esta u otra pestaña.
+  const active = useRoleSession("admin");
+  if (!active) return null;
+  return <AdminDashboard>{children}</AdminDashboard>;
+}
 
-  useEffect(() => {
-    if (!getToken(ADMIN_TOKEN_KEY)) router.replace("/admin");
-  }, [router]);
+function AdminDashboard({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
 
   function logout() {
-    clearToken(ADMIN_TOKEN_KEY);
-    router.replace("/admin");
+    clearSession("admin");
   }
 
   return (
@@ -87,6 +87,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
               onClick={logout}
               className="h-9 w-9 rounded-full bg-mp-navy text-xs font-bold text-white"
               title="Cerrar sesión"
+              aria-label="Cerrar sesión"
             >
               AE
             </button>
