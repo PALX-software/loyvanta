@@ -16,4 +16,4 @@ Cuesta $199 MXN al mes. Se paga con tarjeta mediante Stripe y se renueva cada me
 - Preventas y eventos exclusivos para miembros Elite.
 
 # Cancelación
-El socio puede cancelar desde su perfil (sección Elite). La suscripción sigue activa hasta el final del periodo ya pagado y después no se renueva.
+El socio puede cancelar desde su perfil (sección Elite). La cancelación es inmediata: los beneficios Elite terminan en ese momento y ya no se vuelve a cobrar. Para recuperarlos hay que suscribirse de nuevo.
