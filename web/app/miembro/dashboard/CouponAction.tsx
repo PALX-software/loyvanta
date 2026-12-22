@@ -39,10 +39,6 @@ export default function CouponAction({ benefit, className, refreshList }: Props)
       window.location.reload();
       return;
     }
-    if (expires.getTime() <= Date.now()) {
-      setResult({ success: false, message: "Este beneficio ya venció." });
-      return;
-    }
     setPending(true);
     try {
       const id = encodeURIComponent(benefit.id);
@@ -52,6 +48,7 @@ export default function CouponAction({ benefit, className, refreshList }: Props)
           body: JSON.stringify({ pointsCost: benefit.pointsCost }),
           signal: AbortSignal.timeout(20000),
         });
+        if (!wallet.isCurrentSession()) return;
         setResult({
           success: true,
           message: `Guardamos el cupón en tu billetera. Tu saldo es de ${points.toLocaleString("es-MX")} pts.`,
@@ -61,16 +58,22 @@ export default function CouponAction({ benefit, className, refreshList }: Props)
           method: "POST",
           signal: AbortSignal.timeout(20000),
         });
+        if (!wallet.isCurrentSession()) return;
         setResult({
           success: true,
           message: `Cupón utilizado el ${new Date(redeemedAt).toLocaleString("es-MX")}. Muestra esta confirmación en caja.`,
         });
       }
     } catch (error) {
+      if (!wallet.isCurrentSession()) return;
       let message = "No pudimos confirmar la operación. Revisa tu billetera antes de volver a intentarlo.";
       if (error instanceof ApiError && error.status < 500) {
         if (error.status === 401) message = "Tu sesión venció. Inicia sesión de nuevo.";
-        else if (claim) message = error.message;
+        else if (error.status === 403) message = "Esta sesión no permite canjear beneficios. Inicia sesión como miembro.";
+        else if (error.status === 429) message = "Hay demasiadas solicitudes. Espera un momento y revisa tu billetera.";
+        else if (claim && error.status === 409) message = "El saldo, el costo o la disponibilidad cambiaron. Actualiza tu billetera.";
+        else if (claim && error.status === 404) message = "Esta recompensa venció o ya no está disponible.";
+        else if (claim) message = "No se pudo obtener esta recompensa. Actualiza tu billetera.";
         else if (error.message === "Coupon has expired") message = "Este cupón ya venció.";
         else message = "Este cupón ya no está disponible.";
       }

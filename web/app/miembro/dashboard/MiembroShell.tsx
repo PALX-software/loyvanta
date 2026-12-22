@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { clearToken, MEMBER_TOKEN_KEY } from "../../lib/api";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { tierLabels } from "../../lib/theme";
-import { useMemberResource, WalletContext, type WalletData } from "./memberData";
+import { clearMemberSession, readMemberSession, subscribeToSession, useMemberResource, WalletContext, type WalletData } from "./memberData";
 
 const navItems = [
   { href: "/miembro/dashboard", icon: "🏠", label: "Inicio" },
@@ -20,15 +20,24 @@ function isActive(pathname: string, href: string, root = "/miembro/dashboard") {
 }
 
 export default function MiembroShell({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname();
   const router = useRouter();
+  const [initialSession] = useState(readMemberSession);
+  const session = useSyncExternalStore<string | null | undefined>(subscribeToSession, readMemberSession, () => undefined);
+  const active = !!session && session === initialSession;
+
+  useEffect(() => {
+    if (session !== undefined && !active) router.replace("/miembro");
+  }, [session, active, router]);
+
+  // Desmonta también los diálogos y el historial al cambiar la cuenta en otra pestaña.
+  if (!active) return null;
+  return <MemberDashboard>{children}</MemberDashboard>;
+}
+
+function MemberDashboard({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
   const wallet = useMemberResource<WalletData>("/wallet", pathname);
   const profile = wallet.data;
-
-  function logout() {
-    clearToken(MEMBER_TOKEN_KEY);
-    router.replace("/miembro");
-  }
 
   return (
     <div className="flex min-h-screen bg-mp-surface">
@@ -57,7 +66,7 @@ export default function MiembroShell({ children }: { children: React.ReactNode }
         </nav>
 
         <div className="mt-auto space-y-3 pt-10">
-          <button onClick={logout} className="w-full text-left text-sm font-semibold text-mp-navy/40 hover:text-mp-navy">
+          <button onClick={clearMemberSession} className="w-full text-left text-sm font-semibold text-mp-navy/40 hover:text-mp-navy">
             Cerrar sesión
           </button>
           {profile && (
