@@ -3,6 +3,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
 import { signAuthToken } from "../middleware/auth";
+import { loginRateLimit, registerRateLimit } from "../lib/authRateLimit";
 
 const router = Router();
 
@@ -18,7 +19,7 @@ function generateMemberCode() {
   return `EV-${digits}-${suffix}`;
 }
 
-router.post("/register", async (req, res) => {
+router.post("/register", registerRateLimit, async (req, res) => {
   const parsed = registerSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ error: parsed.error.flatten() });
@@ -53,7 +54,7 @@ const loginSchema = z.object({
   password: z.string().min(1),
 });
 
-router.post("/login", async (req, res) => {
+router.post("/login", loginRateLimit("member"), async (req, res) => {
   const parsed = loginSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ error: parsed.error.flatten() });

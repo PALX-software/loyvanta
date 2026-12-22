@@ -16,6 +16,15 @@ interface Purchase {
   amountSpent: number;
   storeName: string;
   ticketReference?: string;
+  // One key per submit attempt; retries of that attempt reuse it so the server
+  // never credits the same purchase twice.
+  idempotencyKey: string;
+}
+
+function newIdempotencyKey() {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  // randomUUID needs a secure context; fall back for plain-HTTP local networks.
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 type Checkout =
@@ -124,7 +133,10 @@ export default function RegistrarCompraPage() {
       }
       setCheckout({
         step: "review",
-        purchase: { memberCode: code, amountSpent, storeName: store.name, ticketReference: reference || undefined },
+        purchase: {
+          memberCode: code, amountSpent, storeName: store.name, ticketReference: reference || undefined,
+          idempotencyKey: newIdempotencyKey(),
+        },
         estimated,
       });
     } catch (err) {
@@ -143,13 +155,14 @@ export default function RegistrarCompraPage() {
   }
 
   async function confirmPurchase() {
-    if (pending.current || checkout.step !== "review" || !sameSession()) return;
+    if (pending.current || (checkout.step !== "review" && checkout.step !== "uncertain") || !sameSession()) return;
     const { purchase } = checkout;
     pending.current = "award";
     setBusy(true);
     try {
       const result = await apiFetch<AwardResult>("/retailer/points/award", RETAILER_TOKEN_KEY, {
         method: "POST",
+        headers: { "Idempotency-Key": purchase.idempotencyKey },
         body: JSON.stringify({
           memberCode: purchase.memberCode,
           amountSpent: purchase.amountSpent,
@@ -289,8 +302,17 @@ export default function RegistrarCompraPage() {
             )}
             {checkout.step === "uncertain" && (
               <p role="alert" className="rounded-lg bg-amber-50 p-4 text-sm text-amber-950">
-                No pudimos confirmar el registro. Pide al cliente que revise sus movimientos y evita duplicar el ticket.
+                {checkout.purchase.ticketReference
+                  ? "No pudimos confirmar el registro. Pide al cliente que revise sus movimientos y evita duplicar el ticket."
+                  : "No pudimos confirmar el registro. Puedes reintentar: si la compra ya se registró, no se acreditará dos veces."}
               </p>
+            )}
+            {/* Retrying reuses this attempt's Idempotency-Key. With a folio, a retry after a
+                lost success would read as "Ticket ya registrado", so it is not offered. */}
+            {checkout.step === "uncertain" && !checkout.purchase.ticketReference && (
+              <button disabled={busy} onClick={confirmPurchase} className={`mt-5 mr-3 ${primary}`}>
+                {busy ? "Reintentando…" : "Reintentar registro"}
+              </button>
             )}
             {checkout.step === "success" && (
               <div role="status">

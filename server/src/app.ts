@@ -23,6 +23,10 @@ import { prisma } from "./lib/prisma";
 
 const app = express();
 
+// In production the API runs behind Render's proxy; trust that single hop so req.ip
+// is the client's address (used by the login rate limits), not the proxy's.
+if (process.env.NODE_ENV === "production") app.set("trust proxy", 1);
+
 // Only verified web origins may make browser requests in production. Native clients
 // and monitoring probes need not send an Origin header.
 const origins = process.env.NODE_ENV === "production" ? new Set(allowedOrigins()) : null;
