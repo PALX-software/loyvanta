@@ -146,8 +146,11 @@ router.patch("/promotions/:id", async (req: AuthedRequest, res) => {
 });
 
 router.patch("/store", async (req: AuthedRequest, res) => {
+  // The points rate is a plaza-wide business rule: only the admin may set it.
+  if (req.body && typeof req.body === "object" && "pointsPerUnit" in req.body) {
+    return res.status(400).json({ error: "Solo la administración de la plaza puede cambiar la tasa de puntos" });
+  }
   const schema = z.object({
-    pointsPerUnit: z.number().positive().optional(),
     tagline: z.string().optional(),
     perks: z.string().optional(),
     logoUrl: z.string().optional(),
