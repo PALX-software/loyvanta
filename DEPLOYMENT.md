@@ -6,9 +6,9 @@
 - API Node.js 22 / Express con Prisma y PostgreSQL.
 - App Expo para iOS y Android.
 - Supabase de Zeqhora (proyecto compartido): esquema PostgreSQL privado `loyvanta` y buckets privados de destino `loyvanta-stores`, `loyvanta-promotions` (validar su creación antes de integrar Storage). No exponer el esquema a PostgREST ni usar la cuenta `postgres` en el API.
-- Cloudflare: DNS y alojamiento web según la compatibilidad del build. El dominio de producción queda pendiente de registro y verificación.
+- Cloudflare: DNS y alojamiento web según la compatibilidad del build. El dominio de producción `loyvanta.com.mx` está registrado y activo (plan DNS Free, confirmado el 22 de diciembre de 2026). Aún no hay registros DNS de aplicación o de correo.
 
-## Estado de seguridad y publicación (21 de diciembre de 2026)
+## Estado de seguridad y publicación (22 de diciembre de 2026)
 
 **Bloqueo de lanzamiento:** en el proyecto compartido, el rol NOLOGIN de Loyvanta no tiene acceso directo a las tablas públicas, pero existen tres funciones SECURITY DEFINER ejecutables mediante PUBLIC que operan sobre recursos de Zeqhora. Una conexión SQL externa no debe habilitarse mientras estas capacidades no estén aisladas. El código de producción rechaza las conexiones y la identidad de Storage del proyecto compartido conocido. No revocar permisos globales, cambiar datos ni crear credenciales de acceso en ese proyecto para resolverlo sin una revisión de impacto.
 
@@ -55,6 +55,13 @@ El archivo [render.yaml](render.yaml) define un único Web Service Docker en el 
 4. Verificar `/health` y `/ready` (la segunda solo comprueba lectura de PostgreSQL). Realizar una prueba de carga/lectura de Storage con imagen sin datos sensibles y verificar aislamiento de los roles antes de publicar.
 5. Confirmar el origen público HTTPS de la API, configurar la exportación de Pages y restringir el acceso al portal de pruebas. No cargar clientes reales, habilitar Stripe ni publicar como producto comercial hasta completar las pruebas de extremo a extremo.
 
+## Dominio y correo institucional
+
+- Dominio registrado: `loyvanta.com.mx`; DNS administrado exclusivamente en su zona de Cloudflare. No modificar las zonas de SchoolCoins ni Zeqhora.
+- Origen web previsto: `https://loyvanta.com.mx`; `www.loyvanta.com.mx` será redirigido al dominio principal después de que se configure el sitio. API: usar el origen HTTPS real del hosting, y opcionalmente `api.loyvanta.com.mx` solo después de verificar soporte de dominio personalizado, TLS y el servicio.
+- Correo previsto: `hola@loyvanta.com.mx` y alias `soporte@loyvanta.com.mx`. Zoho Mail ofrece una modalidad gratuita para un dominio; completar el alta con el titular, verificar el dominio y copiar exclusivamente los registros de verificación, MX, SPF y DKIM que indique su consola. Agregar DMARC y comprobar envío/recepción antes de usar la dirección para servicios. No mezclar los MX de Zoho con Cloudflare Email Routing ni contratar otro plan sin autorización.
+- Ninguno de los hosts web/API ni los buzones previstos se considera operativo hasta tener comprobaciones reales de HTTPS y correo. La compra del dominio no crea automáticamente el alojamiento ni el buzón.
+
 ## Cloudflare Pages y API
 
 Configurar el proyecto Pages conectado al repositorio **PALX-software/loyvanta**, cuando se autorice la publicación:
@@ -93,7 +100,7 @@ La API dispone de un contenedor Node.js 22 / Prisma que se puede construir desde
 
 - Storage: creación de buckets privados, identidad dedicada, políticas RLS y una carga/descarga real en ambiente de prueba. El bucket de promociones queda reservado para una futura carga específica; las rutas actuales de logo y portada utilizan el bucket de tiendas. La creación y la concesión de acceso no se automatizan con credenciales globales.
 
-1. Confirmar dominio y titularidad de la marca; configurar DNS solo después del registro.
+1. Dominio registrado y activo. Completar alta de correo y verificación del dominio; agregar los DNS del sitio/API cuando existan orígenes verificados. La titularidad registral de la marca debe verificarse por separado.
 2. Conectar Render Free para una prueba; el runtime de Supabase Edge Functions no equivale a un servidor Node permanente.
 3. Verificar la línea base de migraciones y habilitar la cuenta de conexión aislada en el almacén de secretos.
 4. Compilar y desplegar el API en un ambiente privado de prueba; comprobar `/health` y `/ready`.
