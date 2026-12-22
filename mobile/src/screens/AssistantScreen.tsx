@@ -56,7 +56,7 @@ export default function AssistantScreen() {
         {
           id: res.runId || nextMessageId(),
           role: "assistant",
-          content: res.reply,
+          content: res.reply ?? "",
           toolCalls: res.toolCalls,
           sources: res.sources,
         },
