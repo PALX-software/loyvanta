@@ -7,7 +7,7 @@ import { spacing } from "../theme";
 type Block =
   | { type: "p"; lines: string[] }
   | { type: "ul"; items: string[] }
-  | { type: "ol"; items: string[] }
+  | { type: "ol"; items: string[]; numbers: string[] }
   | { type: "h"; text: string };
 
 export function parseBlocks(text: string): Block[] {
@@ -16,7 +16,7 @@ export function parseBlocks(text: string): Block[] {
     const line = raw.trimEnd();
     const last = blocks[blocks.length - 1];
     const bullet = line.match(/^\s*[-*•]\s+(.*)$/);
-    const numbered = line.match(/^\s*\d+[.)]\s+(.*)$/);
+    const numbered = line.match(/^\s*(\d+)[.)]\s+(.*)$/);
     const heading = line.match(/^\s*#{1,6}\s+(.*)$/);
 
     if (!line.trim()) {
@@ -25,8 +25,11 @@ export function parseBlocks(text: string): Block[] {
       if (last?.type === "ul") last.items.push(bullet[1]);
       else blocks.push({ type: "ul", items: [bullet[1]] });
     } else if (numbered) {
-      if (last?.type === "ol") last.items.push(numbered[1]);
-      else blocks.push({ type: "ol", items: [numbered[1]] });
+      // Keep the model's own numbers: lists separated by blank lines would otherwise restart at 1.
+      if (last?.type === "ol") {
+        last.items.push(numbered[2]);
+        last.numbers.push(numbered[1]);
+      } else blocks.push({ type: "ol", items: [numbered[2]], numbers: [numbered[1]] });
     } else if (heading) {
       blocks.push({ type: "h", text: heading[1] });
     } else if (last?.type === "p") {
@@ -71,7 +74,7 @@ export default function FormattedText({ text, style }: { text: string; style?: S
             <View key={i} style={styles.list}>
               {block.items.map((item, j) => (
                 <View key={j} style={styles.listItem}>
-                  <Text style={[style, styles.marker]}>{block.type === "ul" ? "•" : `${j + 1}.`}</Text>
+                  <Text style={[style, styles.marker]}>{block.type === "ul" ? "•" : `${block.numbers[j]}.`}</Text>
                   <Text style={[style, styles.listText]}>
                     <Inline text={item} />
                   </Text>

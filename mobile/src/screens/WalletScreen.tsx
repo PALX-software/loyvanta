@@ -75,7 +75,7 @@ export default function WalletScreen() {
       try {
         await api.post(`/coupons/${coupon.id}/redeem`);
         const time = new Date().toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" });
-        notify("Cupón canjeado", `${coupon.title} (${coupon.value}) · ${time}. Muestra este mensaje en caja.`);
+        notify("Cupón canjeado", `${coupon.title} (${coupon.value}) · ${time} · Muestra este mensaje en caja.`);
       } catch (err) {
         if (isUnauthorized(err)) return; // Session expired: the interceptor already returns to login.
         if (isNoResponse(err)) {

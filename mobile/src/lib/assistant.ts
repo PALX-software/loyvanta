@@ -69,6 +69,8 @@ export function describeReplyMeta(message: ChatMessage): string | null {
   return parts.length ? parts.join(" · ") : null;
 }
 
+const ASSISTANT_TIMEOUT_MS = 90_000;
+
 let idCounter = 0;
 export function nextMessageId() {
   idCounter += 1;
@@ -79,12 +81,17 @@ export function nextMessageId() {
 export function buildHistory(messages: ChatMessage[]) {
   const recent = messages.slice(-MAX_HISTORY);
   while (recent.length > 0 && recent[0].role !== "user") recent.shift();
-  return recent.map(({ role, content }) => ({ role, content }));
+  // The server caps every message at 2000 chars; long assistant replies are trimmed so a
+  // long answer does not make every follow-up question fail.
+  return recent.map(({ role, content }) => ({ role, content: content.slice(0, MAX_MESSAGE_LENGTH) }));
 }
 
 /** Sends the conversation using the shared API client (Bearer token from the current session). */
 export async function sendAssistantChat(messages: ChatMessage[]) {
-  const { data } = await api.post<AssistantChatResponse>("/assistant/chat", { messages: buildHistory(messages) });
+  const { data } = await api.post<AssistantChatResponse>("/assistant/chat", { messages: buildHistory(messages) }, {
+    // Multi-step tool calls can take longer than the client's default 20 s timeout.
+    timeout: ASSISTANT_TIMEOUT_MS,
+  });
   return data;
 }
 
@@ -102,6 +109,9 @@ export function toChatError(err: unknown): ChatError {
     }
     if (status === 401) return { kind: "generic", message: "Tu sesión expiró. Vuelve a iniciar sesión." };
     return { kind: "generic", message: message || "El asistente no pudo responder en este momento. Intenta de nuevo." };
+  }
+  if (isAxiosError(err) && err.code === "ECONNABORTED") {
+    return { kind: "generic", message: "El asistente tardó demasiado en responder. Intenta con una pregunta más corta." };
   }
   return { kind: "generic", message: "No pudimos conectar con el servidor. Revisa tu conexión e inténtalo de nuevo." };
 }
