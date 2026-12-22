@@ -50,7 +50,6 @@ export default defineConfig({
         ANTHROPIC_API_KEY: "",
         STRIPE_SECRET_KEY: "",
         STRIPE_WEBHOOK_SECRET: "",
-        ALLOW_SELF_SCAN: "",
       },
     },
     {
