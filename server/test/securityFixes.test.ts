@@ -224,44 +224,38 @@ describe("purchase retries without a receipt number (Idempotency-Key)", () => {
 });
 
 describe("inputs that used to cause server errors", () => {
-  it("only members can check in or self-scan", async () => {
-    process.env.ALLOW_SELF_SCAN = "true";
-    try {
-      const store = await createStore();
-      const retailerToken = await createRetailer(store.id);
-      const adminToken = await createAdmin();
-      for (const token of [retailerToken, adminToken]) {
-        const checkin = await api().post("/points/checkin").set(bearer(token)).send({ latitude: 19.44, longitude: -99.2 });
-        expect(checkin.status).toBe(403);
-        const scan = await api().post("/points/scan").set(bearer(token)).send({ amount: 10 });
-        expect(scan.status).toBe(403);
-      }
-      expect(await prisma.pointsTransaction.count()).toBe(0);
-    } finally {
-      delete process.env.ALLOW_SELF_SCAN;
+  it("only members can check in", async () => {
+    const store = await createStore();
+    const retailerToken = await createRetailer(store.id);
+    const adminToken = await createAdmin();
+    for (const token of [retailerToken, adminToken]) {
+      const checkin = await api().post("/points/checkin").set(bearer(token)).send({ latitude: 19.44, longitude: -99.2 });
+      expect(checkin.status).toBe(403);
     }
+    expect(await prisma.pointsTransaction.count()).toBe(0);
+  });
+
+  it("the demo self-scan endpoint no longer exists", async () => {
+    const { token, userId } = await registerUser();
+    const res = await api().post("/points/scan").set(bearer(token)).send({ amount: 5200 });
+    expect(res.status).toBe(404);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: userId } })).points).toBe(0);
+    expect(await prisma.pointsTransaction.count()).toBe(0);
   });
 
   it("rejects non-finite or out-of-range numbers", async () => {
-    process.env.ALLOW_SELF_SCAN = "true";
-    try {
-      const { token } = await registerUser();
-      await createStore();
-      const raw = (path: string, body: string) =>
-        api().post(path).set(bearer(token)).set("Content-Type", "application/json").send(body);
-      expect((await raw("/points/scan", '{"amount": 1e400}')).status).toBe(400);
-      expect((await raw("/points/scan", '{"amount": 1e300}')).status).toBe(400);
-      expect((await raw("/points/checkin", '{"latitude": 1e400, "longitude": -99.2}')).status).toBe(400);
-      expect((await raw("/points/checkin", '{"latitude": 19.44, "longitude": 500}')).status).toBe(400);
+    const { token } = await registerUser();
+    await createStore();
+    const raw = (path: string, body: string) =>
+      api().post(path).set(bearer(token)).set("Content-Type", "application/json").send(body);
+    expect((await raw("/points/checkin", '{"latitude": 1e400, "longitude": -99.2}')).status).toBe(400);
+    expect((await raw("/points/checkin", '{"latitude": 19.44, "longitude": 500}')).status).toBe(400);
 
-      const adminToken = await createAdmin();
-      const store = await createStore();
-      const patch = await api().patch(`/admin/stores/${store.id}`).set(bearer(adminToken))
-        .set("Content-Type", "application/json").send('{"pointsPerUnit": 1e400}');
-      expect(patch.status).toBe(400);
-    } finally {
-      delete process.env.ALLOW_SELF_SCAN;
-    }
+    const adminToken = await createAdmin();
+    const store = await createStore();
+    const patch = await api().patch(`/admin/stores/${store.id}`).set(bearer(adminToken))
+      .set("Content-Type", "application/json").send('{"pointsPerUnit": 1e400}');
+    expect(patch.status).toBe(400);
   });
 
   it("answers 409 instead of 500 when a check-in would exceed the balance limit", async () => {

@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "../src/lib/prisma";
 import { api, bearer, createRetailer, createStore, registerUser, resetDb } from "./helpers";
 
@@ -6,33 +6,6 @@ beforeEach(resetDb);
 afterAll(() => prisma.$disconnect());
 
 describe("points", () => {
-  describe("member self-scan (/points/scan)", () => {
-    afterEach(() => {
-      delete process.env.ALLOW_SELF_SCAN;
-    });
-
-    it("is refused by default so members cannot award themselves points", async () => {
-      const { token, userId } = await registerUser();
-
-      const res = await api().post("/points/scan").set(bearer(token)).send({ amount: 5200 });
-      expect(res.status).toBe(403);
-      expect(res.body.error).toEqual(expect.any(String));
-
-      const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
-      expect(user.points).toBe(0);
-      expect(await prisma.pointsTransaction.count({ where: { userId } })).toBe(0);
-    });
-
-    it("still works for local demos when ALLOW_SELF_SCAN=true", async () => {
-      process.env.ALLOW_SELF_SCAN = "true";
-      const { token } = await registerUser();
-
-      const res = await api().post("/points/scan").set(bearer(token)).send({ amount: 5200 });
-      expect(res.status).toBe(200);
-      expect(res.body).toMatchObject({ pointsEarned: 5200, totalPoints: 5200, tier: "GOLD" });
-    });
-  });
-
   describe("retailer award (/retailer/points/award)", () => {
     async function setup(pointsPerUnit = 1) {
       const member = await registerUser();

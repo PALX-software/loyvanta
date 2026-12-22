@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "../src/lib/prisma";
 import { MAX_POINTS } from "../src/lib/points";
 import { api, bearer, createRetailer, createStore, registerUser, resetDb } from "./helpers";
@@ -111,18 +111,7 @@ describe("Loyvanta Elite 2x on purchases", () => {
   });
 });
 
-describe("Elite on the demo self-scan", () => {
-  afterEach(() => {
-    delete process.env.ALLOW_SELF_SCAN;
-  });
-
-  it("applies 2x since it simulates a purchase", async () => {
-    process.env.ALLOW_SELF_SCAN = "true";
-    const { token } = await setup("ACTIVE");
-    const res = await api().post("/points/scan").set(bearer(token)).send({ amount: 100 }).expect(200);
-    expect(res.body).toMatchObject({ pointsEarned: 200, totalPoints: 200 });
-  });
-
+describe("Elite balance column limits", () => {
   it("answers 409 (not 500) when the doubled purchase would not fit in the balance column", async () => {
     // Only reachable with a legacy store rate set before retailers lost that permission.
     const { userId, award } = await setup("ACTIVE", 20000);
