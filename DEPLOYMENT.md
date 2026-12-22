@@ -45,6 +45,8 @@ npx prisma migrate status
 
 Detenerse si hay diferencias o si se detectan cambios concurrentes. No usar `migrate deploy` hasta completar y verificar la línea base. Guardar la URL de migraciones por separado de `DATABASE_URL` del runtime.
 
+Las migraciones posteriores a la línea base (`20261222203910_points_multiplier` y `20261222230000_fraud_alerts`) sí cambian el esquema y se aplican después, con el mismo entorno autorizado. La segunda crea la tabla `FraudAlert` (alertas antifraude, solo identificadores y cifras): habilitar RLS en ella y conceder a `loyvanta_runtime` únicamente `SELECT`, `INSERT` y `UPDATE`, igual que en las demás tablas del runtime.
+
 ## Hosting de prueba: Render Free
 
 El archivo [render.yaml](render.yaml) define un único Web Service Docker en el plan Free, sin disco, bases adicionales ni despliegues automáticos. La imagen ya usa Node.js 22. Render genera un JWT secreto y deja el resto de las credenciales para introducir en su propia configuración protegida. No aplicar el Blueprint hasta disponer de un proyecto Supabase dedicado y auditado, una cuenta de conexión restringida y la identidad de Storage. Confirmar que el importe que muestra Render es $0 antes de aceptar; si pide un plan de pago, detenerse. Render Free puede suspenderse por inactividad y no es una garantía de servicio comercial.
