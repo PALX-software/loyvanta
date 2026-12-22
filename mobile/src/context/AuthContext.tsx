@@ -1,7 +1,8 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import React, { createContext, useContext, useEffect, useState } from "react";
-import { api, TOKEN_KEY } from "../api/client";
+import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { api, isUnauthorized, setUnauthorizedHandler } from "../api/client";
 import { AuthUser } from "../api/types";
+import { clearToken, getToken, migrateLegacyToken, setToken } from "../lib/tokenStorage";
 
 interface AuthContextValue {
   user: AuthUser | null;
@@ -13,27 +14,68 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
+// Non-secret profile cache (id, name, email). The token itself lives in SecureStore.
 const USER_KEY = "loyvanta_user";
+
+// Startup validation should not keep the splash screen up for the full request timeout.
+const VALIDATE_TIMEOUT_MS = 8_000;
+
+function parseUser(raw: string | null): AuthUser | null {
+  if (!raw) return null;
+  try {
+    const u = JSON.parse(raw);
+    return u && typeof u.id === "string" && typeof u.name === "string" ? (u as AuthUser) : null;
+  } catch {
+    return null;
+  }
+}
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  useEffect(() => {
-    (async () => {
-      const [token, storedUser] = await Promise.all([
-        AsyncStorage.getItem(TOKEN_KEY),
-        AsyncStorage.getItem(USER_KEY),
-      ]);
-      if (token && storedUser) {
-        setUser(JSON.parse(storedUser));
-      }
-      setIsLoading(false);
-    })();
+  const logout = useCallback(async () => {
+    setUser(null);
+    await clearToken();
+    await AsyncStorage.removeItem(USER_KEY).catch(() => undefined);
   }, []);
 
+  // Any authenticated request answered with 401 (expired/revoked token) clears the session.
+  useEffect(() => setUnauthorizedHandler(() => void logout()), [logout]);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        await migrateLegacyToken();
+        const [token, storedUser] = await Promise.all([getToken(), AsyncStorage.getItem(USER_KEY)]);
+        const cachedUser = parseUser(storedUser);
+        if (!token || !cachedUser) {
+          if (token || storedUser) await logout();
+          return;
+        }
+        try {
+          // Lightweight authenticated call to confirm the token is still valid.
+          await api.get("/wallet", { timeout: VALIDATE_TIMEOUT_MS });
+          setUser(cachedUser);
+        } catch (err) {
+          if (isUnauthorized(err)) {
+            await logout();
+          } else {
+            // Offline / server down: keep the user signed in; screens show their own retry states.
+            setUser(cachedUser);
+          }
+        }
+      } catch {
+        // Storage failure: start signed out rather than crash.
+        setUser(null);
+      } finally {
+        setIsLoading(false);
+      }
+    })();
+  }, [logout]);
+
   async function persistSession(token: string, authUser: AuthUser) {
-    await AsyncStorage.setItem(TOKEN_KEY, token);
+    await setToken(token);
     await AsyncStorage.setItem(USER_KEY, JSON.stringify(authUser));
     setUser(authUser);
   }
@@ -46,11 +88,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   async function register(name: string, email: string, password: string) {
     const { data } = await api.post("/auth/register", { name, email, password });
     await persistSession(data.token, data.user);
-  }
-
-  async function logout() {
-    await AsyncStorage.multiRemove([TOKEN_KEY, USER_KEY]);
-    setUser(null);
   }
 
   return (
