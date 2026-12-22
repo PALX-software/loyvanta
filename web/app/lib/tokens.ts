@@ -9,7 +9,7 @@ export const color = {
   primaryDark: "#002A1C",
   primaryLight: "#14533C",
   inversePrimary: "#96D3B5",
-  secondary: "#835500",
+  secondary: "#FEB956",
   onSecondary: "#FFFFFF",
   secondaryContainer: "#FFEEDD",
   onSecondaryContainer: "#633F00",
@@ -43,14 +43,15 @@ export const color = {
   border: "#BFC9C2",
   textPrimary: "#181C1C",
   textSecondary: "#404943",
-  textMuted: "#707973",
+  textMuted: "#94A3B8",
   textOnPrimary: "#FFFFFF",
   success: "#14533C",
   warning: "#A36B04",
   danger: "#BA1A1A",
-  gold: "#835500",
-  silver: "#707973",
-  platinum: "#552221",
+  gold: "#FEB956",
+  silver: "#BFC9C2",
+  platinum: "#FFB3AF",
+  secondaryStrong: "#835500",
 };
 
 /** Paleta oscura: mismas claves que `color`. */
@@ -104,21 +105,24 @@ export const colorDark: Record<keyof typeof color, string> = {
   gold: "#FEB956",
   silver: "#BFC9C2",
   platinum: "#FFB3AF",
+  secondaryStrong: "#FEB956",
 };
 
 export const tier = {
-  SILVER: { color: "#707973", label: "Nivel Silver" },
-  GOLD: { color: "#835500", label: "Nivel Gold" },
-  PLATINUM: { color: "#552221", label: "Nivel Platinum" },
+  SILVER: { color: "#BFC9C2", label: "Nivel Silver" },
+  GOLD: { color: "#FEB956", label: "Nivel Gold" },
+  PLATINUM: { color: "#FFB3AF", label: "Nivel Platinum" },
 };
 
 export const spacing = {
   xs: 4,
   sm: 8,
-  md: 12,
-  base: 16,
-  lg: 20,
-  xl: 24,
+  md: 16,
+  lg: 24,
+  xl: 32,
+  gutterMd: 12,
+  gutterLg: 20,
+  gutterXl: 24,
   section: 32,
   pageMargin: 32,
 };

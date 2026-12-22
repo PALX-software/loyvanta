@@ -9,7 +9,7 @@
   --mp-navy-dark: #002a1c;
   --mp-navy-light: #14533c;
   --mp-gold: #feb956;
-  --mp-gold-dark: #835500;
+  --mp-gold-dark: #feb956;
   --mp-blue: #003b28;
   --mp-surface: #f7faf8;
 
@@ -21,7 +21,7 @@
   --lv-color-primary-dark: #002a1c;
   --lv-color-primary-light: #14533c;
   --lv-color-inverse-primary: #96d3b5;
-  --lv-color-secondary: #835500;
+  --lv-color-secondary: #feb956;
   --lv-color-on-secondary: #ffffff;
   --lv-color-secondary-container: #ffeedd;
   --lv-color-on-secondary-container: #633f00;
@@ -55,24 +55,27 @@
   --lv-color-border: #bfc9c2;
   --lv-color-text-primary: #181c1c;
   --lv-color-text-secondary: #404943;
-  --lv-color-text-muted: #707973;
+  --lv-color-text-muted: #94a3b8;
   --lv-color-text-on-primary: #ffffff;
   --lv-color-success: #14533c;
   --lv-color-warning: #a36b04;
   --lv-color-danger: #ba1a1a;
-  --lv-color-gold: #835500;
-  --lv-color-silver: #707973;
-  --lv-color-platinum: #552221;
-  --lv-tier-silver: #707973;
-  --lv-tier-gold: #835500;
-  --lv-tier-platinum: #552221;
+  --lv-color-gold: #feb956;
+  --lv-color-silver: #bfc9c2;
+  --lv-color-platinum: #ffb3af;
+  --lv-color-secondary-strong: #835500;
+  --lv-tier-silver: #bfc9c2;
+  --lv-tier-gold: #feb956;
+  --lv-tier-platinum: #ffb3af;
 
   --lv-space-xs: 4px;
   --lv-space-sm: 8px;
-  --lv-space-md: 12px;
-  --lv-space-base: 16px;
-  --lv-space-lg: 20px;
-  --lv-space-xl: 24px;
+  --lv-space-md: 16px;
+  --lv-space-lg: 24px;
+  --lv-space-xl: 32px;
+  --lv-space-gutter-md: 12px;
+  --lv-space-gutter-lg: 20px;
+  --lv-space-gutter-xl: 24px;
   --lv-space-section: 32px;
   --lv-space-page-margin: 32px;
   --lv-radius-sm: 8px;
@@ -234,6 +237,7 @@
   --lv-color-gold: #feb956;
   --lv-color-silver: #bfc9c2;
   --lv-color-platinum: #ffb3af;
+  --lv-color-secondary-strong: #feb956;
   --lv-tier-silver: #bfc9c2;
   --lv-tier-gold: #feb956;
   --lv-tier-platinum: #ffb3af;
@@ -298,6 +302,7 @@
   --color-lv-gold: var(--lv-color-gold);
   --color-lv-silver: var(--lv-color-silver);
   --color-lv-platinum: var(--lv-color-platinum);
+  --color-lv-secondary-strong: var(--lv-color-secondary-strong);
   --font-display: var(--font-fraunces), Georgia, serif;
   --font-body: var(--font-plus-jakarta-sans), system-ui, sans-serif;
   --font-sans: var(--font-plus-jakarta-sans), system-ui, sans-serif;

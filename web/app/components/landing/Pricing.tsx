@@ -59,8 +59,7 @@ export default function Pricing() {
   const toggle = (isAnnual: boolean, label: string) => (
     <button
       type="button"
-      role="tab"
-      aria-selected={annual === isAnnual}
+      aria-pressed={annual === isAnnual}
       onClick={() => setAnnual(isAnnual)}
       className={`rounded-full px-4 py-1 text-label-md transition-colors duration-150 ease-state-change ${
         annual === isAnnual ? "bg-lv-primary text-lv-on-primary" : "text-lv-on-surface-variant hover:text-lv-on-surface"
@@ -82,7 +81,7 @@ export default function Pricing() {
           </p>
         </div>
         <div
-          role="tablist"
+          role="group"
           aria-label="Periodicidad de pago"
           className="inline-flex items-center gap-1 rounded-full border border-lv-outline-variant bg-lv-surface-container p-1"
         >
@@ -91,6 +90,9 @@ export default function Pricing() {
         </div>
       </div>
 
+      <p className="sr-only" aria-live="polite">
+        {annual ? "Mostrando precios con pago anual" : "Mostrando precios con pago mensual"}
+      </p>
       <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-3">
         {PLANS.map((plan) => {
           const dark = plan.highlighted;
