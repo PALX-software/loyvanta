@@ -50,3 +50,27 @@ describe("points rate is set only by the plaza admin", () => {
     expect(ok.body.pointsPerUnit).toBe(10);
   });
 });
+
+describe("check-in cooldown under concurrency", () => {
+  it("credits exactly one check-in when many arrive at once", async () => {
+    const { token, userId } = await registerUser();
+    const store = await createStore({ latitude: 19.44, longitude: -99.2, pointsPerUnit: 2 });
+    const here = { latitude: 19.44, longitude: -99.2 };
+
+    const results = await Promise.all(
+      Array.from({ length: 10 }, () => api().post("/points/checkin").set(bearer(token)).send(here))
+    );
+    expect(results.map((r) => r.status)).toEqual(Array(10).fill(200));
+    const credited = results.filter((r) => r.body.checkedIn);
+    expect(credited).toHaveLength(1);
+    for (const r of results.filter((r) => !r.body.checkedIn)) {
+      expect(r.body).toEqual({
+        checkedIn: false,
+        reason: "COOLDOWN",
+        nearestStore: { name: store.name, distanceMeters: 0 },
+      });
+    }
+    expect(await prisma.pointsTransaction.count({ where: { userId } })).toBe(1);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: userId } })).points).toBe(20);
+  });
+});
