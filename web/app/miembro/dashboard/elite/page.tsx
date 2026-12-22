@@ -156,13 +156,18 @@ function EliteContent() {
           {error && <p className="mt-4 text-xs font-semibold text-red-300">{error}</p>}
 
           {sub.isElite ? (
-            <button
-              onClick={cancel}
-              disabled={loading}
-              className="mt-8 w-full rounded-lg border border-white/20 py-3 text-sm font-bold hover:bg-white/10 disabled:opacity-60"
-            >
-              {loading ? "Cancelando..." : "Cancelar suscripción"}
-            </button>
+            <>
+              <button
+                onClick={cancel}
+                disabled={loading}
+                className="mt-8 w-full rounded-lg border border-white/20 py-3 text-sm font-bold hover:bg-white/10 disabled:opacity-60"
+              >
+                {loading ? "Cancelando..." : "Cancelar suscripción"}
+              </button>
+              <p className="mt-2 text-center text-xs text-white/50">
+                La cancelación es inmediata: pierdes los beneficios Elite en ese momento.
+              </p>
+            </>
           ) : (
             <button
               onClick={subscribe}

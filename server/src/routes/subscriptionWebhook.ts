@@ -1,6 +1,6 @@
 import { Request, Response } from "express";
 import { prisma } from "../lib/prisma";
-import { getStripe } from "../lib/stripe";
+import { getStripe, toLocalSubscriptionStatus } from "../lib/stripe";
 import Stripe from "stripe";
 
 export async function handleStripeWebhook(req: Request, res: Response) {
@@ -36,7 +36,7 @@ export async function handleStripeWebhook(req: Request, res: Response) {
     }
     case "customer.subscription.updated": {
       const sub = event.data.object as Stripe.Subscription;
-      const status = sub.status === "active" ? "ACTIVE" : sub.status === "past_due" ? "PAST_DUE" : "CANCELED";
+      const status = toLocalSubscriptionStatus(sub.status);
       const periodEnd = sub.items.data[0]?.current_period_end;
       await prisma.user.updateMany({
         where: { stripeSubscriptionId: sub.id },
