@@ -232,7 +232,10 @@ router.post("/points/award", async (req: AuthedRequest, res) => {
   // deactivated or the balance changed since, so the cashier's attempt can resolve.
   if (idempotencyKey && member) {
     const id = awardLedgerId({ storeId: store.id, idempotencyKey }) as string;
-    if (await prisma.pointsTransaction.findUnique({ where: { id }, select: { id: true } })) {
+    const landed = await prisma.pointsTransaction.findUnique({ where: { id }, select: { userId: true, amountSpent: true } });
+    // Only an exact retry (same member and amount) replays early; anything else follows the
+    // normal checks, so an inactive store cannot probe which member codes exist.
+    if (landed && landed.userId === member.id && landed.amountSpent === amountSpent) {
       return replayPurchase(res, store.id, idempotencyKey, member, amountSpent);
     }
   }
