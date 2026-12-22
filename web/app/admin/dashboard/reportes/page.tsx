@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { ADMIN_TOKEN_KEY, apiFetch } from "../../../lib/api";
+import { LoadingState, useApiResource } from "../../../lib/resource";
 
 interface Metrics {
   pointsIssued: number;
@@ -11,13 +10,10 @@ interface Metrics {
 }
 
 export default function ReportesPage() {
-  const [metrics, setMetrics] = useState<Metrics | null>(null);
+  const resource = useApiResource<Metrics>("admin", "/admin/metrics");
+  const metrics = resource.data;
 
-  useEffect(() => {
-    apiFetch<Metrics>("/admin/metrics", ADMIN_TOKEN_KEY).then(setMetrics);
-  }, []);
-
-  if (!metrics) return <div className="p-10 text-mp-navy/60">Cargando...</div>;
+  if (!metrics) return <div className="p-10"><LoadingState resource={resource} label="los reportes" /></div>;
 
   const netLiability = metrics.pointsIssued - metrics.pointsRedeemed;
 

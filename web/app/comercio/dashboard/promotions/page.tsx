@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { apiFetch, RETAILER_TOKEN_KEY } from "../../../lib/api";
+import { LoadingState } from "../../../lib/resource";
 
 interface Promotion {
   id: string;
@@ -20,36 +21,59 @@ export default function PromotionsPage() {
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   function load() {
     apiFetch<Promotion[]>("/retailer/promotions", RETAILER_TOKEN_KEY)
-      .then(setPromotions)
+      .then((rows) => {
+        setPromotions(rows);
+        setLoadFailed(false);
+      })
+      .catch(() => setLoadFailed(true))
       .finally(() => setLoading(false));
+  }
+
+  function retry() {
+    setLoading(true);
+    setLoadFailed(false);
+    load();
   }
 
   useEffect(load, []);
 
   async function createPromotion(e: React.FormEvent) {
     e.preventDefault();
-    await apiFetch("/retailer/promotions", RETAILER_TOKEN_KEY, {
-      method: "POST",
-      body: JSON.stringify({
-        title: form.title,
-        description: form.description,
-        pointsCost: Number(form.pointsCost),
-        expiresAt: new Date(form.expiresAt).toISOString(),
-      }),
-    });
+    setActionError(null);
+    try {
+      await apiFetch("/retailer/promotions", RETAILER_TOKEN_KEY, {
+        method: "POST",
+        body: JSON.stringify({
+          title: form.title,
+          description: form.description,
+          pointsCost: Number(form.pointsCost),
+          expiresAt: new Date(form.expiresAt).toISOString(),
+        }),
+      });
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "No se pudo publicar la oferta.");
+      return;
+    }
     setForm(emptyForm);
     setShowForm(false);
     load();
   }
 
   async function toggleActive(promo: Promotion) {
-    await apiFetch(`/retailer/promotions/${promo.id}`, RETAILER_TOKEN_KEY, {
-      method: "PATCH",
-      body: JSON.stringify({ active: !promo.active }),
-    });
+    setActionError(null);
+    try {
+      await apiFetch(`/retailer/promotions/${promo.id}`, RETAILER_TOKEN_KEY, {
+        method: "PATCH",
+        body: JSON.stringify({ active: !promo.active }),
+      });
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "No se pudo actualizar la oferta.");
+    }
     load();
   }
 
@@ -84,9 +108,11 @@ export default function PromotionsPage() {
         </form>
       )}
 
+      {actionError && <p role="alert" className="mt-4 text-xs font-semibold text-red-600">{actionError}</p>}
+
       <div className="mt-6 rounded-2xl bg-white p-6 shadow-sm">
-        {loading ? (
-          <p className="text-sm text-black/40">Cargando...</p>
+        {loading || loadFailed ? (
+          <LoadingState resource={{ failed: !loading && loadFailed, reload: retry }} label="tus campañas" className="text-black" />
         ) : (
           <table className="w-full text-left text-sm">
             <thead>

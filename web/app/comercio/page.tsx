@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import SessionNotice from "../components/SessionNotice";
+import { loginErrorMessage } from "../lib/loginError";
 import { apiFetch, RETAILER_TOKEN_KEY, setToken } from "../lib/api";
 
 export default function RetailerLoginPage() {
@@ -23,7 +25,7 @@ export default function RetailerLoginPage() {
       setToken(RETAILER_TOKEN_KEY, data.token);
       router.push("/comercio/dashboard");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Error al iniciar sesión");
+      setError(loginErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -35,6 +37,8 @@ export default function RetailerLoginPage() {
         <p className="text-xs font-bold tracking-wide text-mp-navy/50">LOYVANTA</p>
         <h1 className="mt-1 text-xl font-bold text-mp-navy">Panel de Comercio</h1>
         <p className="mt-1 text-sm text-mp-navy/50">Para locatarios independientes del ecosistema.</p>
+
+        <SessionNotice />
 
         <div className="mt-6 space-y-4">
           <div>
@@ -56,7 +60,7 @@ export default function RetailerLoginPage() {
             />
           </div>
 
-          {error && <p className="text-xs font-semibold text-red-600">{error}</p>}
+          {error && <p role="alert" className="text-xs font-semibold text-red-600">{error}</p>}
 
           <button
             type="submit"

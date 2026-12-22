@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { ADMIN_TOKEN_KEY, apiFetch } from "../../../lib/api";
+import { LoadingState, useApiResource } from "../../../lib/resource";
 
 interface Promotion {
   id: string;
@@ -15,11 +14,8 @@ interface Promotion {
 }
 
 export default function CampanasPage() {
-  const [promotions, setPromotions] = useState<Promotion[] | null>(null);
-
-  useEffect(() => {
-    apiFetch<Promotion[]>("/admin/promotions", ADMIN_TOKEN_KEY).then(setPromotions);
-  }, []);
+  const resource = useApiResource<Promotion[]>("admin", "/admin/promotions");
+  const promotions = resource.data;
 
   return (
     <div className="mx-auto max-w-6xl px-8 py-10">
@@ -30,7 +26,7 @@ export default function CampanasPage() {
 
       <div className="mt-8 rounded-2xl bg-white p-6 shadow-sm">
         {!promotions ? (
-          <p className="text-sm text-mp-navy/50">Cargando...</p>
+          <LoadingState resource={resource} label="las campañas" />
         ) : promotions.length === 0 ? (
           <p className="text-sm text-mp-navy/50">Aún no hay campañas registradas por locatarios.</p>
         ) : (
