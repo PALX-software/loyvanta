@@ -1,4 +1,4 @@
-import { clearToken, getToken, roleForTokenKey, trackWrite } from "./session";
+import { clearToken, getToken, markVerifyPending, roleForTokenKey, trackWrite } from "./session";
 
 export {
   ADMIN_TOKEN_KEY,
@@ -13,6 +13,8 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
 
 // Los inicios de sesión responden 401 por credenciales incorrectas, no por sesión vencida.
 const LOGIN_PATH = /\/auth\/login$/;
+// Preguntas al asistente: no modifican datos, así que no piden verificar al perder la sesión.
+const READ_ONLY_POSTS = /^\/assistant\/chat(\?|$)/;
 
 /** Error thrown by apiFetch; carries the HTTP status so callers can branch on it (e.g. 429/503). */
 export class ApiError extends Error {
@@ -25,14 +27,26 @@ export class ApiError extends Error {
   }
 }
 
+export interface ApiFetchOptions extends RequestInit {
+  /**
+   * Reintento de una operación cuyo primer intento quedó sin confirmar. Si la sesión se rechaza,
+   * el inicio de sesión pedirá verificar si se completó (?verificar=1).
+   */
+  outcomeUnknown?: boolean;
+}
+
+export function isWriteRequest(method: string, path: string) {
+  return method !== "GET" && method !== "HEAD" && !(method === "POST" && READ_ONLY_POSTS.test(path));
+}
+
 export async function apiFetch<T>(
   path: string,
   tokenKey: string,
-  options: RequestInit = {}
+  { outcomeUnknown, ...options }: ApiFetchOptions = {}
 ): Promise<T> {
   const token = getToken(tokenKey);
   const method = (options.method ?? "GET").toUpperCase();
-  const release = method === "GET" || method === "HEAD" ? () => {} : trackWrite(tokenKey);
+  const release = isWriteRequest(method, path) ? trackWrite(tokenKey) : () => {};
   let res: Response;
   try {
     res = await fetch(`${API_URL}${path}`, {
@@ -52,7 +66,11 @@ export async function apiFetch<T>(
     const message = body.error?.formErrors?.[0] || body.error || `Request failed (${res.status})`;
     if (token && isSessionRejected(res.status, message) && !LOGIN_PATH.test(path) && getToken(tokenKey) === token) {
       // Solo borra la sesión con la que se hizo la petición, no una iniciada después.
-      if (roleForTokenKey(tokenKey)) clearToken(tokenKey);
+      if (roleForTokenKey(tokenKey)) {
+        // La petición ya terminó, pero un intento anterior pudo haberse aplicado.
+        if (outcomeUnknown) markVerifyPending(tokenKey);
+        clearToken(tokenKey);
+      }
     }
     throw new ApiError(message, res.status);
   }
