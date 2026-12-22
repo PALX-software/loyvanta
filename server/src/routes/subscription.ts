@@ -79,13 +79,19 @@ router.get("/confirm", async (req: AuthedRequest, res) => {
   }
 
   if (session.payment_status === "paid" && session.subscription) {
-    await prisma.user.update({
-      where: { id: req.userId },
-      data: {
-        subscriptionStatus: "ACTIVE",
-        stripeSubscriptionId: session.subscription as string,
-      },
-    });
+    // A paid session stays "paid" after the subscription is canceled, so check the
+    // subscription itself before (re)activating Elite.
+    const subscriptionId = typeof session.subscription === "string" ? session.subscription : session.subscription.id;
+    const subscription = await stripe.subscriptions.retrieve(subscriptionId);
+    if (subscription.status === "active" || subscription.status === "trialing") {
+      await prisma.user.update({
+        where: { id: req.userId },
+        data: {
+          subscriptionStatus: "ACTIVE",
+          stripeSubscriptionId: subscriptionId,
+        },
+      });
+    }
   }
 
   const user = await prisma.user.findUniqueOrThrow({ where: { id: req.userId as string } });
