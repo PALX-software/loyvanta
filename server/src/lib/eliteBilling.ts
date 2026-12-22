@@ -151,7 +151,11 @@ export async function syncCheckoutSubscription(
   const customerId = idOf(sub.customer as string | { id: string });
   const others = customerId ? (await listCustomerSubscriptions(stripe, customerId)).data : [];
   const subs = [sub, ...others.filter((s) => s.id !== sub.id)];
-  const kept = subs.filter((s) => isLiveStripeStatus(s.status)).sort(byCreation)[0];
+  // Prefer a subscription that keeps renewing over one whose cancellation is pending;
+  // among equals, the earliest.
+  const kept = subs
+    .filter((s) => isLiveStripeStatus(s.status))
+    .sort((a, b) => Number(Boolean(a.cancel_at_period_end)) - Number(Boolean(b.cancel_at_period_end)) || byCreation(a, b))[0];
 
   for (const other of subs) {
     if (other.id === kept.id || isTerminalStripeStatus(other.status)) continue;

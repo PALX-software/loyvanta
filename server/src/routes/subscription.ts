@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { AuthedRequest, requireRole } from "../middleware/auth";
 import { prisma } from "../lib/prisma";
+import { isEliteNow } from "../lib/elite";
 import Stripe from "stripe";
 import {
   cancelStripeSubscription,
@@ -30,12 +31,16 @@ router.use(requireRole("user"));
 
 router.get("/", async (req: AuthedRequest, res) => {
   const user = await prisma.user.findUniqueOrThrow({ where: { id: req.userId } });
+  const isElite = isEliteNow(user);
+  // A pending cancellation whose paid period already ended is over, even if Stripe's
+  // final webhook has not arrived yet.
+  const lapsed = user.subscriptionStatus === "ACTIVE" && !isElite;
   res.json({
-    status: user.subscriptionStatus,
-    isElite: user.subscriptionStatus === "ACTIVE",
+    status: lapsed ? "CANCELED" : user.subscriptionStatus,
+    isElite,
     renewsAt: user.subscriptionRenewsAt,
     // When true, Elite ends at renewsAt instead of renewing (the member canceled).
-    cancelAtPeriodEnd: user.subscriptionStatus === "ACTIVE" && user.subscriptionCancelAtPeriodEnd,
+    cancelAtPeriodEnd: isElite && user.subscriptionCancelAtPeriodEnd,
     priceMxn: ELITE_PRICE_MXN_CENTS / 100,
     configured: isStripeConfigured(),
   });
@@ -51,12 +56,34 @@ router.post("/checkout", async (req: AuthedRequest, res) => {
 
   const user = await prisma.user.findUniqueOrThrow({ where: { id: req.userId } });
 
+  // The member already has a live subscription: save it (with its pending cancellation
+  // and paid-through date) and refuse a second one. A pending cancellation points the
+  // member to Reanudar instead.
+  const refuseLive = async (userId: string, sub: Stripe.Subscription) => {
+    const cancelPending = Boolean(sub.cancel_at_period_end);
+    const periodEnd = stripePeriodEnd(sub);
+    await prisma.user.update({
+      where: { id: userId },
+      data: {
+        subscriptionStatus: "ACTIVE",
+        stripeSubscriptionId: sub.id,
+        subscriptionCancelAtPeriodEnd: cancelPending,
+        ...(periodEnd ? { subscriptionRenewsAt: periodEnd } : {}),
+      },
+    });
+    return cancelPending
+      ? res.status(409).json({ error: PENDING_CANCEL, code: "ELITE_CANCEL_PENDING" })
+      : res.status(409).json({ error: ALREADY_ELITE });
+  };
+
   // A second Checkout would open a second, separately billed subscription. The local
   // status can be stale (a lost webhook), so ask Stripe about the current subscription.
   if (user.stripeSubscriptionId) {
     let stripeStatus: string;
+    let stored: Stripe.Subscription | null = null;
     try {
-      stripeStatus = (await stripe.subscriptions.retrieve(user.stripeSubscriptionId)).status;
+      stored = await stripe.subscriptions.retrieve(user.stripeSubscriptionId);
+      stripeStatus = stored.status;
     } catch (err) {
       if (!isStripeResourceMissing(err)) {
         // Fail closed: without Stripe's answer we cannot rule out a live subscription.
@@ -66,14 +93,8 @@ router.post("/checkout", async (req: AuthedRequest, res) => {
     }
 
     const local = toLocalSubscriptionStatus(stripeStatus);
-    if (local === "ACTIVE") {
-      if (user.subscriptionCancelAtPeriodEnd) {
-        return res.status(409).json({ error: PENDING_CANCEL, code: "ELITE_CANCEL_PENDING" });
-      }
-      if (user.subscriptionStatus !== "ACTIVE") {
-        await prisma.user.update({ where: { id: user.id }, data: { subscriptionStatus: "ACTIVE" } });
-      }
-      return res.status(409).json({ error: ALREADY_ELITE });
+    if (local === "ACTIVE" && stored) {
+      return refuseLive(user.id, stored);
     }
 
     if (!isTerminalStripeStatus(stripeStatus)) {
@@ -95,8 +116,11 @@ router.post("/checkout", async (req: AuthedRequest, res) => {
         return res.status(409).json({ error: result === "live" ? ALREADY_ELITE : PAYMENT_SETTLING });
       }
     }
-    if (user.subscriptionStatus !== "CANCELED") {
-      await prisma.user.update({ where: { id: user.id }, data: { subscriptionStatus: "CANCELED" } });
+    if (user.subscriptionStatus !== "CANCELED" || user.subscriptionCancelAtPeriodEnd) {
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { subscriptionStatus: "CANCELED", subscriptionCancelAtPeriodEnd: false },
+      });
     }
   } else if (user.subscriptionStatus === "ACTIVE") {
     // Cannot be verified with Stripe; keep refusing rather than risk a double charge.
@@ -134,11 +158,7 @@ router.post("/checkout", async (req: AuthedRequest, res) => {
 
   const live = customerSubs.find((s) => isLiveStripeStatus(s.status));
   if (live) {
-    await prisma.user.update({
-      where: { id: user.id },
-      data: { subscriptionStatus: "ACTIVE", stripeSubscriptionId: live.id },
-    });
-    return res.status(409).json({ error: ALREADY_ELITE });
+    return refuseLive(user.id, live);
   }
 
   for (const billable of customerSubs.filter((s) => !isTerminalStripeStatus(s.status))) {
@@ -149,11 +169,7 @@ router.post("/checkout", async (req: AuthedRequest, res) => {
       return res.status(503).json(stripeUnavailableBody(STRIPE_UNAVAILABLE));
     }
     if (result === "live") {
-      await prisma.user.update({
-        where: { id: user.id },
-        data: { subscriptionStatus: "ACTIVE", stripeSubscriptionId: billable.id },
-      });
-      return res.status(409).json({ error: ALREADY_ELITE });
+      return refuseLive(user.id, billable);
     }
     if (result === "payment_settling") {
       return res.status(409).json({ error: PAYMENT_SETTLING });
