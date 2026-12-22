@@ -160,6 +160,8 @@ model PointsTransaction {
   type        String
   description String
   amountSpent Float?
+  // Multiplier applied to the base points when credited (2 = Loyvanta Elite on a purchase).
+  multiplier  Int      @default(1)
   storeId     String?
   store       Store?   @relation(fields: [storeId], references: [id])
   createdAt   DateTime @default(now())

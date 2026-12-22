@@ -113,16 +113,16 @@ router.post("/scan", requireRole("user"), async (req: AuthedRequest, res) => {
 
   let result;
   try {
-    result = await awardPoints(req.userId as string, earned, "Compra en tienda", { storeId });
+    result = await awardPoints(req.userId as string, earned, "Compra en tienda", { storeId, purchase: true });
   } catch (err) {
     if (err instanceof BalanceLimitError) {
       return res.status(409).json({ error: "El saldo excedería el límite permitido" });
     }
     throw err;
   }
-  const { points: newPoints, tier: newTier } = result;
+  const { points: newPoints, tier: newTier, pointsEarned } = result;
 
-  res.json({ pointsEarned: earned, totalPoints: newPoints, tier: newTier });
+  res.json({ pointsEarned, totalPoints: newPoints, tier: newTier });
 });
 
 export default router;
