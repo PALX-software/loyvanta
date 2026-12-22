@@ -1,6 +1,6 @@
 import cors from "cors";
 import "dotenv/config";
-import express, { NextFunction, Request, Response } from "express";
+import express, { NextFunction, Response } from "express";
 import "express-async-errors";
 import multer from "multer";
 import { serveUpload } from "./lib/upload";
@@ -20,6 +20,7 @@ import { handleStripeWebhook } from "./routes/subscriptionWebhook";
 import walletRouter from "./routes/wallet";
 import { allowedOrigins } from "./lib/productionConfig";
 import { prisma } from "./lib/prisma";
+import { AuthedRequest } from "./middleware/auth";
 
 const app = express();
 
@@ -66,13 +67,36 @@ app.use("/admin", adminRouter);
 app.use("/retailer/auth", retailerAuthRouter);
 app.use("/retailer", retailerRouter);
 
-app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
+/**
+ * Whether the account behind the request's token still exists. Routes load the caller's own
+ * account with findUniqueOrThrow; if it was deleted, that P2025 means the session is no longer valid.
+ */
+async function sessionAccountExists(req: AuthedRequest) {
+  if (!req.userId) return true;
+  const where = { id: req.userId };
+  const select = { id: true };
+  if (req.role === "retailer") return !!(await prisma.retailer.findUnique({ where, select }));
+  if (req.role === "admin") return !!(await prisma.admin.findUnique({ where, select }));
+  return !!(await prisma.user.findUnique({ where, select }));
+}
+
+app.use(async (err: any, req: AuthedRequest, res: Response, _next: NextFunction) => {
   if (err instanceof ImageError) return res.status(err.status).json({ error: err.message });
   if (err instanceof multer.MulterError) return res.status(err.code === "LIMIT_FILE_SIZE" ? 413 : 400).json({ error: "Carga de imagen no válida" });
-  console.error(err);
   if (err?.code === "P2025") {
-    return res.status(401).json({ error: "Session no longer valid, please log in again" });
+    // Record not found. Only a missing caller account ends the session; anything else
+    // (e.g. PATCH /admin/stores/:id with an unknown id) is a 404 and must not log the client out.
+    try {
+      if (!(await sessionAccountExists(req))) {
+        return res.status(401).json({ error: "Session no longer valid, please log in again" });
+      }
+      return res.status(404).json({ error: "No encontrado" });
+    } catch (lookupErr) {
+      console.error(lookupErr);
+      return res.status(500).json({ error: "Internal server error" });
+    }
   }
+  console.error(err);
   res.status(500).json({ error: "Internal server error" });
 });
 
