@@ -194,14 +194,16 @@ router.post("/points/award", async (req: AuthedRequest, res) => {
   }
 
   try {
-    const { points: totalPoints, tier } = await awardPoints(member.id, pointsEarned, "Compra en tienda", {
+    // pointsEarned is what was actually credited (includes the Elite 2x when it applied).
+    const { points: totalPoints, tier, pointsEarned: credited } = await awardPoints(member.id, pointsEarned, "Compra en tienda", {
       storeId: store.id,
       amountSpent,
       ticketReference,
+      purchase: true,
     });
     res.json({
       member: { name: member.name, memberCode: member.memberCode, tier },
-      pointsEarned,
+      pointsEarned: credited,
       totalPoints,
       tier,
     });
