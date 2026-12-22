@@ -6,12 +6,20 @@ import { LoadingState, useApiResource } from "../../../lib/resource";
 
 /* ---------- API contract: GET /admin/fraud-alerts?status=&page=&pageSize= ---------- */
 
+interface AdminRef {
+  id: string;
+  email: string;
+}
+
 interface FraudAlert {
   id: string;
   kind: string;
   detail: Record<string, number>;
   createdAt: string;
   reviewedAt: string | null;
+  reviewedBy: AdminRef | null;
+  /** Últimos cambios de estatus, del más reciente al más antiguo. */
+  history: { action: "REVIEWED" | "REOPENED"; at: string; admin: AdminRef }[];
   store: { id: string; name: string };
   member: { id: string; memberCode: string };
 }
@@ -34,6 +42,9 @@ const STATUSES = [
 type Status = (typeof STATUSES)[number]["key"];
 
 const KIND_LABELS: Record<string, string> = {
+  STORE_DAILY_MXN: "Límite diario de compras en tienda",
+  PLAZA_DAILY_MXN: "Límite diario de compras en la plaza",
+  // Alertas anteriores, cuando el límite se medía en puntos.
   STORE_DAILY_POINTS: "Límite diario de puntos en tienda",
   PLAZA_DAILY_POINTS: "Límite diario de puntos en la plaza",
   STORE_DAILY_PURCHASES: "Máximo de compras diarias en tienda",
@@ -44,9 +55,23 @@ const KIND_LABELS: Record<string, string> = {
 const number = new Intl.NumberFormat("es-MX");
 const pesos = new Intl.NumberFormat("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+const dateTime = (iso: string) =>
+  new Date(iso).toLocaleString("es-MX", {
+    timeZone: "America/Mexico_City",
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+
+const HISTORY_LABELS = { REVIEWED: "Revisada por", REOPENED: "Reabierta por" } as const;
+
 function describe(alert: FraudAlert) {
   const d = alert.detail;
   switch (alert.kind) {
+    case "STORE_DAILY_MXN":
+    case "PLAZA_DAILY_MXN":
+      return `Intentó $${pesos.format(d.attemptedMxn)} MXN con $${pesos.format(d.spentTodayMxn)} MXN ya registrados hoy (límite $${pesos.format(d.limitMxn)}).`;
     case "STORE_DAILY_POINTS":
     case "PLAZA_DAILY_POINTS":
       return `Intentó ${number.format(d.attempted)} pts con ${number.format(d.creditedToday)} pts ya acreditados hoy (límite ${number.format(d.limit)}).`;
@@ -72,6 +97,8 @@ export default function AlertasPage() {
   );
   const data = resource.data;
   const totalPages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
+  // After a reload the list may have shrunk (alerts reviewed elsewhere): go to the last page.
+  if (data && data.items.length === 0 && page > totalPages) setPage(totalPages);
 
   function changeStatus(next: Status) {
     setStatus(next);
@@ -150,13 +177,7 @@ export default function AlertasPage() {
                   {data.items.map((a) => (
                     <tr key={a.id} className="border-t border-black/5 align-top">
                       <td className="whitespace-nowrap py-2.5 text-mp-navy/70">
-                        {new Date(a.createdAt).toLocaleString("es-MX", {
-                          timeZone: "America/Mexico_City",
-                          day: "2-digit",
-                          month: "short",
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })}
+                        {dateTime(a.createdAt)}
                       </td>
                       <td className="py-2.5 font-medium text-mp-navy">{KIND_LABELS[a.kind] ?? a.kind}</td>
                       <td className="py-2.5 text-mp-navy/70">{a.store.name}</td>
@@ -174,6 +195,15 @@ export default function AlertasPage() {
                         >
                           {a.reviewedAt ? "Revisada" : "Marcar revisada"}
                         </button>
+                        {a.history.length > 0 && (
+                          <ul className="mt-1.5 space-y-0.5 text-[11px] text-mp-navy/50">
+                            {a.history.slice(0, 2).map((h) => (
+                              <li key={`${h.action}-${h.at}`}>
+                                {HISTORY_LABELS[h.action]} {h.admin.email} · {dateTime(h.at)}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
                       </td>
                     </tr>
                   ))}

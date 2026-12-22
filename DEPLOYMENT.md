@@ -45,7 +45,9 @@ npx prisma migrate status
 
 Detenerse si hay diferencias o si se detectan cambios concurrentes. No usar `migrate deploy` hasta completar y verificar la línea base. Guardar la URL de migraciones por separado de `DATABASE_URL` del runtime.
 
-Las migraciones posteriores a la línea base (`20261222203910_points_multiplier` y `20261222230000_fraud_alerts`) sí cambian el esquema y se aplican después, con el mismo entorno autorizado. La segunda crea la tabla `FraudAlert` (alertas antifraude, solo identificadores y cifras): habilitar RLS en ella y conceder a `loyvanta_runtime` únicamente `SELECT`, `INSERT` y `UPDATE`, igual que en las demás tablas del runtime.
+Las migraciones posteriores a la línea base (`20261222203910_points_multiplier`, `20261222230000_fraud_alerts` y `20261223010000_fraud_alert_events`) sí cambian el esquema y se aplican después, con el mismo entorno autorizado. La segunda crea la tabla `FraudAlert` (alertas antifraude, solo identificadores y cifras): habilitar RLS en ella y conceder a `loyvanta_runtime` únicamente `SELECT`, `INSERT` y `UPDATE`, igual que en las demás tablas del runtime. La tercera crea `FraudAlertEvent` (bitácora de quién marcó o reabrió cada alerta; solo se insertan filas): habilitar RLS y conceder a `loyvanta_runtime` únicamente `SELECT` e `INSERT`.
+
+Los límites diarios antifraude de compras se miden en pesos gastados por socio y se configuran con `PURCHASE_MXN_DAILY_LIMIT_PER_STORE` (150000 por defecto), `PURCHASE_MXN_DAILY_LIMIT_PER_MEMBER` (300000) y `PURCHASES_DAILY_LIMIT_PER_STORE` (10); ver `server/.env.example`. El límite por tienda no debe quedar por debajo de 100000, el ticket máximo que acepta la caja. Las variables anteriores `PURCHASE_POINTS_DAILY_LIMIT_*` ya no se leen.
 
 ## Hosting de prueba: Render Free
 
