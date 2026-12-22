@@ -2,13 +2,14 @@ import { Router } from "express";
 import { z } from "zod";
 import { AuthedRequest, requireAuth } from "../middleware/auth";
 import { distanceMeters } from "../lib/geo";
-import { awardPoints } from "../lib/points";
+import { awardPoints, awardPointsInTx } from "../lib/points";
 import { prisma } from "../lib/prisma";
 
 const router = Router();
 
 const CHECKIN_BASE_POINTS = 10;
 const CHECKIN_COOLDOWN_MINUTES = 30;
+const CHECKIN_DESCRIPTION = "Check-in por ubicación";
 
 const checkinSchema = z.object({
   latitude: z.number(),
@@ -46,31 +47,30 @@ router.post("/checkin", requireAuth, async (req: AuthedRequest, res) => {
     });
   }
 
-  const cooldownStart = new Date(Date.now() - CHECKIN_COOLDOWN_MINUTES * 60 * 1000);
-  const recentCheckin = await prisma.pointsTransaction.findFirst({
-    where: {
-      userId: req.userId,
-      storeId: nearest.store.id,
-      description: "Check-in por ubicación",
-      createdAt: { gte: cooldownStart },
-    },
+  const userId = req.userId as string;
+  const storeId = nearest.store.id;
+  const earned = Math.round(CHECKIN_BASE_POINTS * nearest.store.pointsPerUnit);
+  // Serialize check-ins per member and store so the cooldown check and the credit
+  // are atomic: concurrent requests wait here and then see the committed check-in.
+  const awarded = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('checkin'), hashtext(${userId + ":" + storeId}))`;
+    const cooldownStart = new Date(Date.now() - CHECKIN_COOLDOWN_MINUTES * 60 * 1000);
+    const recentCheckin = await tx.pointsTransaction.findFirst({
+      where: { userId, storeId, description: CHECKIN_DESCRIPTION, createdAt: { gte: cooldownStart } },
+      select: { id: true },
+    });
+    if (recentCheckin) return null;
+    return awardPointsInTx(tx, userId, earned, CHECKIN_DESCRIPTION, { storeId });
   });
 
-  if (recentCheckin) {
+  if (!awarded) {
     return res.json({
       checkedIn: false,
       reason: "COOLDOWN",
       nearestStore: { name: nearest.store.name, distanceMeters: Math.round(nearest.distance) },
     });
   }
-
-  const earned = Math.round(CHECKIN_BASE_POINTS * nearest.store.pointsPerUnit);
-  const { points: newPoints, tier: newTier } = await awardPoints(
-    req.userId as string,
-    earned,
-    "Check-in por ubicación",
-    { storeId: nearest.store.id }
-  );
+  const { points: newPoints, tier: newTier } = awarded;
 
   res.json({
     checkedIn: true,
