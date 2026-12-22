@@ -1,11 +1,13 @@
 import bcrypt from "bcryptjs";
 import request from "supertest";
 import app from "../src/app";
+import { resetAuthRateLimits } from "../src/lib/authRateLimit";
 import { prisma } from "../src/lib/prisma";
 
 export const api = () => request(app);
 
 export async function resetDb() {
+  resetAuthRateLimits();
   const tables = await prisma.$queryRaw<{ tablename: string }[]>`
     SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`;
   if (tables.length === 0) return;

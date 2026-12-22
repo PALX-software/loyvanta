@@ -1,4 +1,5 @@
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import app from "../src/app";
 import { prisma } from "../src/lib/prisma";
 import { api, bearer, createAdmin, createRetailer, createStore, registerUser, resetDb } from "./helpers";
 
@@ -72,5 +73,68 @@ describe("check-in cooldown under concurrency", () => {
     }
     expect(await prisma.pointsTransaction.count({ where: { userId } })).toBe(1);
     expect((await prisma.user.findUniqueOrThrow({ where: { id: userId } })).points).toBe(20);
+  });
+});
+
+describe("login and registration rate limits", () => {
+  beforeEach(() => {
+    process.env.LOGIN_MAX_FAILURES_PER_EMAIL = "3";
+    process.env.LOGIN_MAX_FAILURES_PER_IP = "5";
+    process.env.REGISTER_MAX_PER_IP = "2";
+    app.set("trust proxy", 1);
+  });
+  afterEach(() => {
+    delete process.env.LOGIN_MAX_FAILURES_PER_EMAIL;
+    delete process.env.LOGIN_MAX_FAILURES_PER_IP;
+    delete process.env.REGISTER_MAX_PER_IP;
+    app.set("trust proxy", false);
+  });
+
+  const login = (path: string, email: string, password: string, ip = "203.0.113.1") =>
+    api().post(path).set("X-Forwarded-For", ip).send({ email, password });
+
+  it("locks an e-mail after repeated failures without affecting other e-mails", async () => {
+    await registerUser("ana@test.com");
+    await registerUser("beto@test.com");
+    for (let i = 0; i < 3; i++) expect((await login("/auth/login", "ana@test.com", "mala")).status).toBe(401);
+
+    const blocked = await login("/auth/login", "ana@test.com", "secret123");
+    expect(blocked.status).toBe(429);
+    expect(blocked.body.error).toMatch(/Demasiados intentos/);
+    // Another e-mail from the same IP, and the same e-mail on another portal, still work.
+    expect((await login("/auth/login", "beto@test.com", "secret123")).status).toBe(200);
+    expect((await login("/admin/auth/login", "ana@test.com", "mala")).status).toBe(401);
+  });
+
+  it("locks an IP after repeated failures without affecting other IPs", async () => {
+    await registerUser("ana@test.com");
+    const results = await Promise.all(
+      Array.from({ length: 8 }, (_, i) => login("/retailer/auth/login", `nadie${i}@test.com`, "mala"))
+    );
+    expect(results.filter((r) => r.status === 401)).toHaveLength(5);
+    expect(results.filter((r) => r.status === 429)).toHaveLength(3);
+    expect((await login("/retailer/auth/login", "otro@test.com", "mala")).status).toBe(429);
+    expect((await login("/retailer/auth/login", "otro@test.com", "mala", "198.51.100.7")).status).toBe(401);
+  });
+
+  it("does not count successful logins and clears the e-mail counter on success", async () => {
+    await registerUser("ana@test.com");
+    // Four failures stay under the IP limit (5) but would exceed the e-mail limit (3) if not cleared.
+    for (let round = 0; round < 2; round++) {
+      expect((await login("/auth/login", "ana@test.com", "mala")).status).toBe(401);
+      expect((await login("/auth/login", "ana@test.com", "mala")).status).toBe(401);
+      expect((await login("/auth/login", "ana@test.com", "secret123")).status).toBe(200);
+    }
+  });
+
+  it("limits registrations per IP", async () => {
+    const register = (email: string, ip: string) =>
+      api().post("/auth/register").set("X-Forwarded-For", ip).send({ name: "Ana", email, password: "secret123" });
+    expect((await register("a@test.com", "203.0.113.9")).status).toBe(201);
+    expect((await register("b@test.com", "203.0.113.9")).status).toBe(201);
+    const blocked = await register("c@test.com", "203.0.113.9");
+    expect(blocked.status).toBe(429);
+    expect(blocked.body.error).toMatch(/Demasiados intentos/);
+    expect((await register("c@test.com", "198.51.100.7")).status).toBe(201);
   });
 });
