@@ -70,3 +70,9 @@ export const STRIPE_UNAVAILABLE_MESSAGE =
 export function stripeUnavailableBody(message = STRIPE_UNAVAILABLE_MESSAGE) {
   return { error: message, code: STRIPE_UNAVAILABLE_CODE };
 }
+
+// End of the period the member already paid for, from the subscription's first item.
+export function stripePeriodEnd(sub: Pick<Stripe.Subscription, "items"> | null | undefined) {
+  const end = sub?.items?.data?.[0]?.current_period_end;
+  return end ? new Date(end * 1000) : undefined;
+}

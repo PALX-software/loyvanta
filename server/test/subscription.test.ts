@@ -18,6 +18,7 @@ const fake = vi.hoisted(() => ({
   // When set, the matching Stripe call throws this instead of answering.
   retrieveError: null as unknown,
   cancelError: null as unknown,
+  updateError: null as unknown,
   listErrors: [] as unknown[],
   customerCreateError: null as unknown,
   sessionCreateError: null as unknown,
@@ -66,6 +67,12 @@ vi.mock("../src/lib/stripe", async (importOriginal) => {
         if (err) throw err;
         return { data: fake.customerSubs.map((s) => fake.subs[s.id] ?? s) };
       }),
+      update: record("subscriptions.update", (id: string, params: { cancel_at_period_end?: boolean }) => {
+        if (fake.updateError) throw fake.updateError;
+        const updated = { ...subscription(id), cancel_at_period_end: Boolean(params.cancel_at_period_end) };
+        fake.subs[id] = updated;
+        return updated;
+      }),
       cancel: record("subscriptions.cancel", (id: string) => {
         if (fake.cancelError) throw fake.cancelError;
         if (fake.subs[id]) fake.subs[id] = { ...fake.subs[id], status: "canceled" };
@@ -101,6 +108,7 @@ beforeEach(async () => {
   fake.customerSubs = [];
   fake.retrieveError = null;
   fake.cancelError = null;
+  fake.updateError = null;
   fake.listErrors = [];
   fake.customerCreateError = null;
   fake.sessionCreateError = null;
@@ -249,7 +257,7 @@ describe("GET /subscription", () => {
     const { token } = await registerUser();
     const res = await api().get("/subscription").set(bearer(token));
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ status: "NONE", isElite: false, renewsAt: null, priceMxn: 199, configured: true });
+    expect(res.body).toEqual({ status: "NONE", isElite: false, renewsAt: null, cancelAtPeriodEnd: false, priceMxn: 199, configured: true });
   });
 
   it("is only for members", async () => {
@@ -405,38 +413,147 @@ describe("POST /subscription/checkout", () => {
   });
 });
 
-describe("POST /subscription/cancel", () => {
-  it("cancels the member's own subscription in Stripe and locally", async () => {
+describe("POST /subscription/cancel (Elite stays until the end of the paid period)", () => {
+  const PERIOD_END = 1_900_000_000; // seconds; a date in the future
+  const live = (extra: Record<string, unknown> = {}) => ({
+    id: "sub_test_1", status: "active", customer: "cus_test_1", created: 1_700_000_000, latest_invoice: null,
+    cancel_at_period_end: false, items: { data: [{ current_period_end: PERIOD_END }] }, ...extra,
+  });
+
+  it("stops renewal in Stripe but keeps Elite and the 2x until the period ends", async () => {
     const { token, userId } = await eliteMember();
+    fake.subs.sub_test_1 = live();
     const res = await api().post("/subscription/cancel").set(bearer(token));
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ status: "CANCELED" });
-    expect(fake.calls).toEqual([{ method: "subscriptions.cancel", args: ["sub_test_1"] }]);
+    expect(res.body).toEqual({ status: "ACTIVE", cancelAtPeriodEnd: true, activeUntil: new Date(PERIOD_END * 1000).toISOString() });
+    expect(methods()).toEqual(["subscriptions.retrieve", "subscriptions.update"]);
+    expect(fake.calls[1].args).toEqual(["sub_test_1", { cancel_at_period_end: true }]);
+    expect(methods()).not.toContain("subscriptions.cancel");
+
+    const status = await api().get("/subscription").set(bearer(token));
+    expect(status.body).toMatchObject({ status: "ACTIVE", isElite: true, cancelAtPeriodEnd: true });
+    expect(new Date(status.body.renewsAt).getTime()).toBe(PERIOD_END * 1000);
+
+    const store = await createStore();
+    const retailerToken = await createRetailer(store.id);
+    const { memberCode } = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    const award = await api().post("/retailer/points/award").set(bearer(retailerToken)).send({ memberCode, amountSpent: 100 });
+    expect(award.body.pointsEarned).toBe(200);
+  });
+
+  it("ends Elite when Stripe deletes the subscription at the period end", async () => {
+    const { token, userId } = await eliteMember();
+    fake.subs.sub_test_1 = live();
+    await api().post("/subscription/cancel").set(bearer(token)).expect(200);
+    fake.subs.sub_test_1 = live({ status: "canceled", cancel_at_period_end: true });
+    await sendEvent({ type: "customer.subscription.deleted", data: { object: { id: "sub_test_1", object: "subscription" } } }).expect(200);
+    const saved = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    expect(saved.subscriptionStatus).toBe("CANCELED");
+    expect(saved.subscriptionCancelAtPeriodEnd).toBe(false);
+    expect((await api().get("/subscription").set(bearer(token))).body).toMatchObject({ isElite: false, cancelAtPeriodEnd: false });
+  });
+
+  it("is idempotent: a second cancel does not call Stripe's update again", async () => {
+    const { token } = await eliteMember();
+    fake.subs.sub_test_1 = live({ cancel_at_period_end: true });
+    const res = await api().post("/subscription/cancel").set(bearer(token));
+    expect(res.status).toBe(200);
+    expect(res.body.cancelAtPeriodEnd).toBe(true);
+    expect(methods()).toEqual(["subscriptions.retrieve"]);
+  });
+
+  it("customer.subscription.updated keeps the pending cancellation in sync", async () => {
+    const { userId } = await eliteMember();
+    fake.subs.sub_test_1 = live({ cancel_at_period_end: true });
+    await sendEvent({ type: "customer.subscription.updated", data: { object: { id: "sub_test_1", status: "active" } } }).expect(200);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: userId } })).subscriptionCancelAtPeriodEnd).toBe(true);
+    fake.subs.sub_test_1 = live({ cancel_at_period_end: false });
+    await sendEvent({ type: "customer.subscription.updated", data: { object: { id: "sub_test_1", status: "active" } } }).expect(200);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: userId } })).subscriptionCancelAtPeriodEnd).toBe(false);
+  });
+
+  it("refuses a new checkout while a cancellation is pending and points to Reanudar", async () => {
+    const { token } = await eliteMember();
+    fake.subs.sub_test_1 = live();
+    await api().post("/subscription/cancel").set(bearer(token)).expect(200);
+    fake.calls = [];
+    const res = await api().post("/subscription/checkout").set(bearer(token));
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe("ELITE_CANCEL_PENDING");
+    expect(methods()).not.toContain("checkout.sessions.create");
+  });
+
+  it("cancels at once a subscription that is not billing a paid period (past_due)", async () => {
+    const { token, userId } = await eliteMember();
+    await prisma.user.update({ where: { id: userId }, data: { subscriptionStatus: "PAST_DUE" } });
+    fake.subs.sub_test_1 = live({ status: "past_due" });
+    const res = await api().post("/subscription/cancel").set(bearer(token));
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ status: "CANCELED", cancelAtPeriodEnd: false, activeUntil: null });
+    expect(methods()).toEqual(["subscriptions.retrieve", "subscriptions.cancel"]);
+  });
+
+  it("treats a subscription already canceled or unknown in Stripe as canceled instead of failing", async () => {
+    const { token, userId } = await eliteMember();
+    fake.retrieveError = stripeError("No such subscription: 'sub_test_1'", "resource_missing");
+    const res = await api().post("/subscription/cancel").set(bearer(token));
+    expect(res.status).toBe(200);
+    expect(res.body.status).toBe("CANCELED");
     expect((await prisma.user.findUniqueOrThrow({ where: { id: userId } })).subscriptionStatus).toBe("CANCELED");
   });
 
-  it("treats a subscription already canceled in Stripe as canceled instead of failing", async () => {
+  it("answers 503 and changes nothing when Stripe cannot be reached", async () => {
     const { token, userId } = await eliteMember();
-    fake.cancelError = stripeError("No such subscription: 'sub_test_1'", "resource_missing");
-    fake.subscriptionStatus = "canceled";
+    fake.subs.sub_test_1 = live();
+    fake.updateError = new Stripe.errors.StripeConnectionError({ message: "offline" });
     const res = await api().post("/subscription/cancel").set(bearer(token));
-    expect(res.status).toBe(200);
-    expect(res.body).toEqual({ status: "CANCELED" });
-    expect((await prisma.user.findUniqueOrThrow({ where: { id: userId } })).subscriptionStatus).toBe("CANCELED");
-  });
-
-  it("does not mark Elite canceled when Stripe refuses to cancel a subscription that is still active", async () => {
-    const { token, userId } = await eliteMember();
-    fake.cancelError = stripeError("Something else went wrong");
-    fake.subscriptionStatus = "active";
-    expect((await api().post("/subscription/cancel").set(bearer(token))).status).toBeGreaterThanOrEqual(500);
-    expect((await prisma.user.findUniqueOrThrow({ where: { id: userId } })).subscriptionStatus).toBe("ACTIVE");
+    expect(res.status).toBe(503);
+    expect(res.body.code).toBe("STRIPE_UNAVAILABLE");
+    const saved = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    expect(saved.subscriptionStatus).toBe("ACTIVE");
+    expect(saved.subscriptionCancelAtPeriodEnd).toBe(false);
   });
 
   it("answers 400 when the member has no subscription", async () => {
     const { token } = await registerUser();
     expect((await api().post("/subscription/cancel").set(bearer(token))).status).toBe(400);
     expect(fake.calls).toEqual([]);
+  });
+});
+
+describe("POST /subscription/resume", () => {
+  const live = (extra: Record<string, unknown> = {}) => ({
+    id: "sub_test_1", status: "active", customer: "cus_test_1", created: 1_700_000_000, latest_invoice: null,
+    cancel_at_period_end: true, items: { data: [{ current_period_end: 1_900_000_000 }] }, ...extra,
+  });
+
+  it("undoes a pending cancellation so Elite renews again", async () => {
+    const { token, userId } = await eliteMember();
+    await prisma.user.update({ where: { id: userId }, data: { subscriptionCancelAtPeriodEnd: true } });
+    fake.subs.sub_test_1 = live();
+    const res = await api().post("/subscription/resume").set(bearer(token));
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ status: "ACTIVE", cancelAtPeriodEnd: false });
+    expect(fake.calls[1]).toEqual({ method: "subscriptions.update", args: ["sub_test_1", { cancel_at_period_end: false }] });
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: userId } })).subscriptionCancelAtPeriodEnd).toBe(false);
+  });
+
+  it("answers 409 once the period already ended, and syncs the member as canceled", async () => {
+    const { token, userId } = await eliteMember();
+    await prisma.user.update({ where: { id: userId }, data: { subscriptionCancelAtPeriodEnd: true } });
+    fake.subs.sub_test_1 = live({ status: "canceled" });
+    const res = await api().post("/subscription/resume").set(bearer(token));
+    expect(res.status).toBe(409);
+    expect(methods()).not.toContain("subscriptions.update");
+    const saved = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    expect(saved.subscriptionStatus).toBe("CANCELED");
+    expect(saved.subscriptionCancelAtPeriodEnd).toBe(false);
+  });
+
+  it("is refused for retailer and admin tokens", async () => {
+    const store = await createStore();
+    expect((await api().post("/subscription/resume").set(bearer(await createRetailer(store.id)))).status).toBe(403);
+    expect((await api().post("/subscription/resume").set(bearer(await createAdmin()))).status).toBe(403);
   });
 });
 

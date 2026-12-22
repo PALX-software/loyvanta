@@ -63,7 +63,7 @@ export default function ProfileScreen() {
       const confirmed = await confirmAsync({
         title: "¿Cancelar Loyvanta Elite?",
         message:
-          "Tu suscripción se cancelará de inmediato y perderás los beneficios Elite. Esta acción no se puede deshacer; para recuperarlos tendrás que suscribirte de nuevo.",
+          "Ya no se te volverá a cobrar. Conservas los beneficios Elite hasta el fin del periodo que ya pagaste, y puedes reanudar antes de esa fecha.",
         confirmText: "Cancelar suscripción",
         cancelText: "Mantener Elite",
         destructive: true,
@@ -73,7 +73,7 @@ export default function ProfileScreen() {
       setSubLoading(true);
       try {
         await api.post("/subscription/cancel");
-        notify("Suscripción cancelada", "Tu membresía Loyvanta Elite fue cancelada.");
+        notify("Suscripción cancelada", "Ya no se renovará. Conservas Elite hasta el fin del periodo pagado.");
       } catch (e) {
         if (isUnauthorized(e)) return;
         if (isNoResponse(e)) {
@@ -87,6 +87,22 @@ export default function ProfileScreen() {
       }
       await loadSubscription();
     } finally {
+      setSubLoading(false);
+      cancelInFlight.current = false;
+    }
+  }
+
+  async function handleResume() {
+    if (cancelInFlight.current) return;
+    cancelInFlight.current = true;
+    setSubLoading(true);
+    try {
+      await api.post("/subscription/resume");
+      notify("Elite reanudado", "Tu membresía se renovará normalmente.");
+    } catch (e) {
+      if (!isUnauthorized(e)) notify("No se pudo reanudar", serverMessage(e) ?? "Intenta de nuevo más tarde.");
+    } finally {
+      await loadSubscription();
       setSubLoading(false);
       cancelInFlight.current = false;
     }
@@ -116,13 +132,19 @@ export default function ProfileScreen() {
               <Text style={styles.eliteBadge}>★ LOYVANTA ELITE ACTIVA</Text>
               {subscription.renewsAt && (
                 <Text style={styles.eliteText}>
-                  Se renueva el{" "}
+                  {subscription.cancelAtPeriodEnd ? "Tu Elite sigue activo hasta el " : "Se renueva el "}
                   {new Date(subscription.renewsAt).toLocaleDateString("es-MX", { day: "2-digit", month: "long" })}
                 </Text>
               )}
-              <Pressable style={styles.eliteButtonOutline} onPress={handleCancel} disabled={subLoading}>
-                <Text style={styles.eliteButtonOutlineText}>{subLoading ? "..." : "Cancelar suscripción"}</Text>
-              </Pressable>
+              {subscription.cancelAtPeriodEnd ? (
+                <Pressable style={styles.eliteButton} onPress={handleResume} disabled={subLoading} accessibilityRole="button">
+                  <Text style={styles.eliteButtonText}>{subLoading ? "..." : "Reanudar Elite"}</Text>
+                </Pressable>
+              ) : (
+                <Pressable style={styles.eliteButtonOutline} onPress={handleCancel} disabled={subLoading} accessibilityRole="button">
+                  <Text style={styles.eliteButtonOutlineText}>{subLoading ? "..." : "Cancelar suscripción"}</Text>
+                </Pressable>
+              )}
             </>
           ) : (
             <>

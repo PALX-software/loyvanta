@@ -6,6 +6,7 @@ import {
   isStripeResourceMissing,
   isTerminalStripeStatus,
   LocalSubscriptionStatus,
+  stripePeriodEnd,
   toLocalSubscriptionStatus,
 } from "./stripe";
 
@@ -19,10 +20,7 @@ const idOf = (value: string | { id: string } | null | undefined) =>
 const invoiceOf = (sub: Stripe.Subscription) =>
   sub.latest_invoice && typeof sub.latest_invoice === "object" ? sub.latest_invoice : null;
 
-function periodEndOf(sub: Stripe.Subscription) {
-  const end = sub.items?.data?.[0]?.current_period_end;
-  return end ? new Date(end * 1000) : undefined;
-}
+const periodEndOf = (sub: Stripe.Subscription) => stripePeriodEnd(sub);
 
 // Earliest first; the id breaks ties so concurrent callers pick the same subscription.
 const byCreation = (a: Stripe.Subscription, b: Stripe.Subscription) =>
@@ -166,6 +164,7 @@ export async function syncCheckoutSubscription(
     data: {
       subscriptionStatus: "ACTIVE",
       stripeSubscriptionId: kept.id,
+      subscriptionCancelAtPeriodEnd: Boolean(kept.cancel_at_period_end),
       ...(customerId && !user.stripeCustomerId ? { stripeCustomerId: customerId } : {}),
       ...(renewsAt ? { subscriptionRenewsAt: renewsAt } : {}),
     },

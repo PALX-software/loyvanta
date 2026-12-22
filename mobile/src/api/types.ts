@@ -37,6 +37,7 @@ export interface SubscriptionData {
   status: "NONE" | "ACTIVE" | "CANCELED" | "PAST_DUE";
   isElite: boolean;
   renewsAt: string | null;
+  cancelAtPeriodEnd?: boolean;
   priceMxn: number;
   configured: boolean;
 }
