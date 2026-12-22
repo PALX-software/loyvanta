@@ -31,7 +31,8 @@
         {
           "locationWhenInUsePermission": "Loyvanta usa tu ubicación para confirmar tu visita a tiendas participantes y acreditarte puntos."
         }
-      ]
+      ],
+      "expo-secure-store"
     ]
   }
 }
