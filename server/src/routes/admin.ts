@@ -8,6 +8,7 @@ const router = Router();
 router.use(requireRole("admin"));
 
 const POINTS_PER_MXN = 10;
+const pointsPerUnitSchema = z.number().finite().positive().max(10);
 
 router.get("/metrics", async (_req, res) => {
   const [totalMembers, totalStores, activeStores, earnAgg, redeemAgg, storeGroups, earnTimestamps, pendingStores] =
@@ -97,7 +98,7 @@ const createStoreSchema = z.object({
   logoUrl: z.string().optional(),
   coverUrl: z.string().optional(),
   independent: z.boolean().optional(),
-  pointsPerUnit: z.number().positive().optional(),
+  pointsPerUnit: pointsPerUnitSchema.optional(),
   retailer: z
     .object({
       name: z.string().min(2),
@@ -148,7 +149,7 @@ router.post("/stores", async (req, res) => {
 
 router.patch("/stores/:id", async (req, res) => {
   const { id } = req.params;
-  const schema = z.object({ active: z.boolean().optional(), pointsPerUnit: z.number().positive().optional() });
+  const schema = z.object({ active: z.boolean().optional(), pointsPerUnit: pointsPerUnitSchema.optional() });
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
 
