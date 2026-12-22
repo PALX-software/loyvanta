@@ -67,3 +67,43 @@ it("unlocks a reward with a retailer purchase and spends the points only when cl
   const analytics = await api().get("/retailer/analytics").set(retailer).expect(200);
   expect(analytics.body).toMatchObject({ visits: 1, uniqueCustomers: 1, pointsIssued: 5200 });
 });
+
+it("credits a receipt only once per store across concurrent submissions and members", async () => {
+  const store = await createStore();
+  const retailer = await createRetailer(store.id);
+  const ana = await registerUser();
+  const other = await registerUser("otro@test.com");
+  const wallet = async (token: string) => (await api().get("/wallet").set(bearer(token)).expect(200)).body;
+  const { memberCode } = await wallet(ana.token);
+  const submit = (token: string, ticketReference: string, code = memberCode) =>
+    api().post("/retailer/points/award").set(bearer(token)).send({ memberCode: code, amountSpent: 20.35, ticketReference });
+
+  const results = await Promise.all([submit(retailer, " A-101 "), submit(retailer, "a-101")]);
+  expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+  await submit(retailer, "A-101", (await wallet(other.token)).memberCode).expect(409, { error: "Ticket ya registrado" });
+  expect((await wallet(ana.token)).points).toBe(20);
+  expect((await wallet(other.token)).points).toBe(0);
+  expect(await prisma.pointsTransaction.count()).toBe(1);
+
+  const secondRetailer = await createRetailer((await createStore()).id, "shop2@test.com");
+  await submit(secondRetailer, "A-101").expect(200);
+  expect((await wallet(ana.token)).points).toBe(40);
+});
+
+it("rejects invalid purchases and rolls back a receipt when the balance cannot be credited", async () => {
+  const store = await createStore();
+  const retailer = await createRetailer(store.id);
+  const { userId } = await registerUser();
+  const { memberCode } = await prisma.user.update({ where: { id: userId }, data: { points: 2147483640 } });
+  const submit = (amountSpent: number, ticketReference = "A-500") =>
+    api().post("/retailer/points/award").set(bearer(retailer)).send({ memberCode, amountSpent, ticketReference });
+  await submit(20.123).expect(400);
+  await submit(1, "  ").expect(400);
+  await submit(1, "x".repeat(65)).expect(400);
+  await submit(10).expect(409, { error: "El saldo excedería el límite permitido" });
+  await prisma.store.update({ where: { id: store.id }, data: { active: false } });
+  await submit(1).expect(403, { error: "Comercio inactivo" });
+  expect(await prisma.pointsTransaction.count()).toBe(0);
+  await prisma.store.update({ where: { id: store.id }, data: { active: true } });
+  await submit(1).expect(200);
+});

@@ -81,3 +81,20 @@ describe("claiming catalog rewards", () => {
     await expectAccount(userId, 0, 1);
   });
 });
+
+it("keeps member balances, coupon lists and history private from other roles and members", async () => {
+  const { token } = await memberWithBalance(500);
+  const other = await registerUser("otro@test.com");
+  const issued = await claim(token, (await reward()).id).expect(201);
+  const path = `/coupons/${issued.body.id}/redeem`;
+  for (const nonMember of [await createAdmin(), await createRetailer((await createStore()).id)]) {
+    for (const route of ["/wallet", "/wallet/history", "/wallet/rewards", "/coupons"]) {
+      await api().get(route).set(bearer(nonMember)).expect(403);
+    }
+    await api().post(path).set(bearer(nonMember)).expect(403);
+  }
+  await api().get("/wallet/history").set(bearer(other.token)).expect(200, []);
+  await api().get("/coupons").set(bearer(other.token)).expect(200, []);
+  await api().post(path).set(bearer(other.token)).expect(404);
+  await api().post(path).set(bearer(token)).expect(200);
+});

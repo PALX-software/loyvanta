@@ -12,21 +12,21 @@ const POINTS_VALIDITY_DAYS = 365;
 const EXPIRY_WARNING_DAYS = 30;
 
 router.get("/", async (req: AuthedRequest, res) => {
-  const user = await prisma.user.findUniqueOrThrow({ where: { id: req.userId } });
-
-  const userCoupons = await prisma.userCoupon.findMany({
-    where: { userId: user.id, status: "ACTIVE", coupon: { expiresAt: { gt: new Date() } } },
-    include: { coupon: { include: { store: true } } },
-    orderBy: { coupon: { expiresAt: "asc" } },
-  });
+  const userId = req.userId as string;
+  const [user, userCoupons, oldestEarn] = await prisma.$transaction([
+    prisma.user.findUniqueOrThrow({ where: { id: userId } }),
+    prisma.userCoupon.findMany({
+      where: { userId, status: "ACTIVE", coupon: { expiresAt: { gt: new Date() } } },
+      include: { coupon: { include: { store: true } } },
+      orderBy: { coupon: { expiresAt: "asc" } },
+    }),
+    prisma.pointsTransaction.findFirst({
+      where: { userId, type: "EARN" },
+      orderBy: { createdAt: "asc" },
+    }),
+  ], { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
 
   const { nextTier, pointsToNext } = nextTierInfo(user.points, user.tier as Tier);
-
-  const oldestEarn = await prisma.pointsTransaction.findFirst({
-    where: { userId: user.id, type: "EARN" },
-    orderBy: { createdAt: "asc" },
-  });
-
   let expiringPoints: number | null = null;
   let expiringInDays: number | null = null;
   if (oldestEarn) {
@@ -71,14 +71,16 @@ function availableReward(): Prisma.CouponWhereInput {
 }
 
 router.get("/rewards", async (req: AuthedRequest, res) => {
-  const user = await prisma.user.findUniqueOrThrow({ where: { id: req.userId } });
-
-  const rewards = await prisma.coupon.findMany({
-    where: { ...availableReward(), userCoupons: { none: { userId: user.id } } },
-    include: { store: { select: { name: true } } },
-    orderBy: [{ pointsCost: "asc" }, { id: "asc" }],
-    take: 5,
-  });
+  const userId = req.userId as string;
+  const [user, rewards] = await prisma.$transaction([
+    prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { points: true } }),
+    prisma.coupon.findMany({
+      where: { ...availableReward(), userCoupons: { none: { userId } } },
+      include: { store: { select: { name: true } } },
+      orderBy: [{ pointsCost: "asc" }, { id: "asc" }],
+      take: 5,
+    }),
+  ], { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
 
   res.json(
     rewards.map((r) => ({
@@ -93,6 +95,8 @@ router.get("/rewards", async (req: AuthedRequest, res) => {
     }))
   );
 });
+
+class RewardChangedError extends Error {}
 
 const claimSchema = z.object({ pointsCost: z.number().int().positive() }).strict();
 
@@ -135,11 +139,21 @@ router.post("/rewards/:couponId/claim", async (req: AuthedRequest, res) => {
       });
       const tier = tierForPoints(user.points);
       if (tier !== user.tier) await tx.user.update({ where: { id: userId }, data: { tier } });
+      // The debit may have waited for another transaction. Recheck at issuance
+      // and throw so the debit, ledger entry and assignment roll back together.
+      const current = await tx.coupon.findFirst({
+        where: { ...availableReward(), id: couponId, pointsCost: cost, storeId: reward.storeId },
+        select: { id: true },
+      });
+      if (!current) throw new RewardChangedError();
       return { status: 201, body: { id: issued.id, couponId, points: user.points, tier } } as const;
     });
     if (result.status !== 201) return res.status(result.status).json({ error: result.error });
     return res.status(201).json(result.body);
   } catch (err) {
+    if (err instanceof RewardChangedError) {
+      return res.status(409).json({ error: "La recompensa cambió o venció. Actualiza el catálogo." });
+    }
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
       return res.status(409).json({ error: "Ya obtuviste esta recompensa. Revisa tus cupones." });
     }
