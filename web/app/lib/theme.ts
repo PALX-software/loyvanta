@@ -1,11 +1,10 @@
-export const tierLabels: Record<string, string> = {
-  SILVER: "Nivel Silver",
-  GOLD: "Nivel Gold",
-  PLATINUM: "Nivel Platinum",
-};
+// Los valores viven en design/tokens.json (ver design/README.md).
+import { tier } from "./tokens";
 
-export const tierColors: Record<string, string> = {
-  SILVER: "#94A3B8",
-  GOLD: "#EAB308",
-  PLATINUM: "#7C3AED",
-};
+export const tierLabels: Record<string, string> = Object.fromEntries(
+  Object.entries(tier).map(([key, value]) => [key, value.label]),
+);
+
+export const tierColors: Record<string, string> = Object.fromEntries(
+  Object.entries(tier).map(([key, value]) => [key, value.color]),
+);
