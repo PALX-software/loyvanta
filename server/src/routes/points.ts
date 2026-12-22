@@ -2,7 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { AuthedRequest, requireRole } from "../middleware/auth";
 import { distanceMeters } from "../lib/geo";
-import { awardPoints, awardPointsInTx, BalanceLimitError } from "../lib/points";
+import { awardPointsInTx, BalanceLimitError } from "../lib/points";
 import { prisma } from "../lib/prisma";
 
 const router = Router();
@@ -88,41 +88,6 @@ router.post("/checkin", requireRole("user"), async (req: AuthedRequest, res) => 
     totalPoints: newPoints,
     tier: newTier,
   });
-});
-
-const scanSchema = z.object({
-  storeId: z.string().optional(),
-  amount: z.number().finite().positive().max(100000),
-});
-
-// Demo-only: lets a member award themselves points, simulating a checkout scan.
-// Disabled unless ALLOW_SELF_SCAN=true, because any member could mint arbitrary points.
-// Real purchases are registered by the store via POST /retailer/points/award.
-router.post("/scan", requireRole("user"), async (req: AuthedRequest, res) => {
-  if (process.env.NODE_ENV === "production" || process.env.ALLOW_SELF_SCAN !== "true") {
-    return res.status(403).json({
-      error: "Los puntos por compra se registran en la caja de la tienda mostrando tu código de miembro.",
-    });
-  }
-  const parsed = scanSchema.safeParse(req.body);
-  if (!parsed.success) {
-    return res.status(400).json({ error: parsed.error.flatten() });
-  }
-  const { storeId, amount } = parsed.data;
-  const earned = Math.round(amount);
-
-  let result;
-  try {
-    result = await awardPoints(req.userId as string, earned, "Compra en tienda", { storeId, purchase: true });
-  } catch (err) {
-    if (err instanceof BalanceLimitError) {
-      return res.status(409).json({ error: "El saldo excedería el límite permitido" });
-    }
-    throw err;
-  }
-  const { points: newPoints, tier: newTier, pointsEarned } = result;
-
-  res.json({ pointsEarned, totalPoints: newPoints, tier: newTier });
 });
 
 export default router;
