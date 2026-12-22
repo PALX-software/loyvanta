@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import { apiFetch, RETAILER_TOKEN_KEY } from "../../../lib/api";
+import Link from "next/link";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ApiError, apiFetch, getToken, RETAILER_TOKEN_KEY } from "../../../lib/api";
 
 interface AwardResult {
   member: { name: string; memberCode: string; tier: string };
@@ -10,144 +11,301 @@ interface AwardResult {
   tier: string;
 }
 
+interface Purchase {
+  memberCode: string;
+  amountSpent: number;
+  storeName: string;
+  ticketReference?: string;
+}
+
+type Checkout =
+  | { step: "edit"; error?: string }
+  | { step: "login"; checkAward?: boolean }
+  | { step: "inactive" }
+  | { step: "review"; purchase: Purchase; estimated: number }
+  | { step: "rejected"; purchase: Purchase; reason: "duplicate" | "balance" }
+  | { step: "uncertain"; purchase: Purchase }
+  | { step: "success"; purchase: Purchase; result: AwardResult };
+
 const MAX_AMOUNT = 100000;
+const pesos = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" });
+const primary = "rounded-lg bg-black px-6 py-3 text-sm font-bold text-white hover:bg-black/80 disabled:opacity-50";
+const input = "mt-1.5 w-full rounded-lg border border-black/20 bg-white px-3 py-2 text-base focus:border-black";
 
 export default function RegistrarCompraPage() {
   const [memberCode, setMemberCode] = useState("");
   const [amount, setAmount] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<AwardResult | null>(null);
+  const [ticketReference, setTicketReference] = useState("");
+  const [checkout, setCheckout] = useState<Checkout>({ step: "edit" });
+  const [busy, setBusy] = useState(false);
+  const pending = useRef<"review" | "award" | null>(null);
+  const session = useRef<string | null>(null);
 
-  async function registerPurchase(e: React.FormEvent) {
+  const endSession = useCallback((checkAward: boolean) => {
+    session.current = null;
+    setMemberCode("");
+    setAmount("");
+    setTicketReference("");
+    setBusy(false);
+    setCheckout({ step: "login", checkAward });
+  }, []);
+
+  const sameSession = useCallback(() => {
+    if (!session.current) return false;
+    if (session.current === getToken(RETAILER_TOKEN_KEY)) return true;
+    endSession(pending.current === "award");
+    return false;
+  }, [endSession]);
+
+  useEffect(() => {
+    session.current = getToken(RETAILER_TOKEN_KEY);
+    function onStorage(event: StorageEvent) {
+      if (event.storageArea !== localStorage || !session.current) return;
+      if (event.key === null || (event.key === RETAILER_TOKEN_KEY && event.newValue !== session.current)) {
+        endSession(pending.current === "award");
+      }
+    }
+    window.addEventListener("storage", onStorage);
+    window.addEventListener("pageshow", sameSession);
+    window.addEventListener("focus", sameSession);
+    document.addEventListener("visibilitychange", sameSession);
+    return () => {
+      session.current = null;
+      window.removeEventListener("storage", onStorage);
+      window.removeEventListener("pageshow", sameSession);
+      window.removeEventListener("focus", sameSession);
+      document.removeEventListener("visibilitychange", sameSession);
+    };
+  }, [endSession, sameSession]);
+
+  function reset() {
+    setMemberCode("");
+    setAmount("");
+    setTicketReference("");
+    setCheckout({ step: "edit" });
+  }
+
+  async function review(e: React.FormEvent) {
     e.preventDefault();
-    const amountSpent = Number(amount);
-    if (!Number.isFinite(amountSpent) || amountSpent <= 0 || amountSpent > MAX_AMOUNT) {
-      setError(`Ingresa un monto mayor a 0 y hasta $${MAX_AMOUNT.toLocaleString("es-MX")}.`);
+    if (pending.current || checkout.step !== "edit" || !sameSession()) return;
+    const code = memberCode.trim().toUpperCase();
+    const reference = ticketReference.trim();
+    const value = amount.trim().replace(",", ".");
+    const amountSpent = Number(value);
+    if (!code) {
+      setCheckout({ step: "edit", error: "Ingresa el código que aparece junto al QR del miembro." });
+      return;
+    }
+    if (reference.length > 64) {
+      setCheckout({ step: "edit", error: "El folio debe tener como máximo 64 caracteres." });
+      return;
+    }
+    if (!/^\d+(\.\d{1,2})?$/.test(value) || amountSpent <= 0 || amountSpent > MAX_AMOUNT) {
+      setCheckout({ step: "edit", error: `Ingresa entre $0.01 y ${pesos.format(MAX_AMOUNT)}, sin separar los miles y con máximo dos decimales.` });
       return;
     }
 
-    setSubmitting(true);
-    setError(null);
-    setResult(null);
+    pending.current = "review";
+    setBusy(true);
+    setCheckout({ step: "edit" });
     try {
-      const res = await apiFetch<AwardResult>("/retailer/points/award", RETAILER_TOKEN_KEY, {
-        method: "POST",
-        body: JSON.stringify({ memberCode: memberCode.trim(), amountSpent }),
+      const { store } = await apiFetch<{ store: { name: string; pointsPerUnit: number; active: boolean } }>(
+        "/retailer/me", RETAILER_TOKEN_KEY, { cache: "no-store", signal: AbortSignal.timeout(30000) }
+      );
+      if (!sameSession()) return;
+      if (!store.active) {
+        setCheckout({ step: "inactive" });
+        return;
+      }
+      const estimated = Math.round(amountSpent * store.pointsPerUnit);
+      if (estimated < 1) {
+        setCheckout({ step: "edit", error: "El monto de esta compra no alcanza para generar puntos en tu tienda." });
+        return;
+      }
+      setCheckout({
+        step: "review",
+        purchase: { memberCode: code, amountSpent, storeName: store.name, ticketReference: reference || undefined },
+        estimated,
       });
-      setResult(res);
-      setMemberCode("");
-      setAmount("");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "No se pudo registrar la compra.");
+      if (!sameSession()) return;
+      if (err instanceof ApiError && err.status === 403 && err.message === "Comercio inactivo") {
+        setCheckout({ step: "inactive" });
+      } else if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+        endSession(false);
+      } else {
+        setCheckout({ step: "edit", error: "No pudimos consultar la tasa de tu tienda. Revisa tu conexión y vuelve a intentarlo." });
+      }
     } finally {
-      setSubmitting(false);
+      pending.current = null;
+      setBusy(false);
+    }
+  }
+
+  async function confirmPurchase() {
+    if (pending.current || checkout.step !== "review" || !sameSession()) return;
+    const { purchase } = checkout;
+    pending.current = "award";
+    setBusy(true);
+    try {
+      const result = await apiFetch<AwardResult>("/retailer/points/award", RETAILER_TOKEN_KEY, {
+        method: "POST",
+        body: JSON.stringify({
+          memberCode: purchase.memberCode,
+          amountSpent: purchase.amountSpent,
+          ticketReference: purchase.ticketReference,
+        }),
+        signal: AbortSignal.timeout(60000),
+      });
+      if (sameSession()) setCheckout({ step: "success", purchase, result });
+    } catch (err) {
+      if (!sameSession()) return;
+      const status = err instanceof ApiError ? err.status : null;
+      if (err instanceof ApiError && status === 403 && err.message === "Comercio inactivo") {
+        setCheckout({ step: "inactive" });
+      } else if (status === 401 || status === 403) {
+        endSession(false);
+      } else if (err instanceof ApiError && status === 409 && err.message === "Ticket ya registrado") {
+        setCheckout({ step: "rejected", purchase, reason: "duplicate" });
+      } else if (err instanceof ApiError && status === 409 && err.message === "El saldo excedería el límite permitido") {
+        setCheckout({ step: "rejected", purchase, reason: "balance" });
+      } else if (status === 404) {
+        setCheckout({ step: "edit", error: "No encontramos al miembro. Verifica el código con el cliente." });
+      } else if (status === 400) {
+        setCheckout({ step: "edit", error: "Verifica el código y que el monto alcance para generar puntos." });
+      } else if (status === 429) {
+        setCheckout({ step: "edit", error: "Hay demasiadas solicitudes. Espera un momento antes de continuar." });
+      } else {
+        // A lost response can follow a successful award. Never retry the POST automatically.
+        setCheckout({ step: "uncertain", purchase });
+      }
+    } finally {
+      pending.current = null;
+      setBusy(false);
     }
   }
 
   return (
-    <div className="mx-auto max-w-3xl px-8 py-10">
-      <div>
-        <h1 className="text-xl font-bold uppercase tracking-wide">Registrar compra</h1>
-        <p className="mt-1 text-sm text-black/50">
-          Pide al cliente su código de miembro (aparece bajo su QR en la app) e ingresa el monto del ticket. Los puntos se
-          calculan con la tasa de tu tienda.
-        </p>
-      </div>
-
-      <form onSubmit={registerPurchase} className="mt-6 grid gap-4 rounded-2xl bg-white p-6 shadow-sm sm:grid-cols-2">
-        <Input label="Código de miembro" placeholder="EV-1234-ABC" value={memberCode} onChange={setMemberCode} required />
-        <Input
-          label="Monto de la compra ($)"
-          type="number"
-          step="0.01"
-          min="0.01"
-          max={String(MAX_AMOUNT)}
-          value={amount}
-          onChange={setAmount}
-          required
-        />
-        <div className="sm:col-span-2">
-          <button
-            type="submit"
-            disabled={submitting}
-            className="rounded-lg bg-black px-6 py-2.5 text-xs font-bold tracking-wide text-white hover:bg-black/80 disabled:opacity-50"
-          >
-            {submitting ? "Registrando..." : "Registrar compra"}
-          </button>
-        </div>
-      </form>
-
-      {error && (
-        <p role="alert" className="mt-4 rounded-lg bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">
-          {error}
-        </p>
-      )}
-
-      {result && (
-        <div role="status" className="mt-6 rounded-2xl bg-white p-6 shadow-sm">
-          <p className="text-xs font-semibold uppercase tracking-wide text-black/40">Compra registrada</p>
-          <p className="mt-2 text-3xl font-black">+{result.pointsEarned.toLocaleString("es-MX")} pts</p>
-          <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-3">
-            <div>
-              <dt className="text-xs font-semibold uppercase tracking-wide text-black/40">Miembro</dt>
-              <dd className="mt-1 font-semibold">{result.member.name}</dd>
-              <dd className="text-xs text-black/50">{result.member.memberCode}</dd>
-            </div>
-            <div>
-              <dt className="text-xs font-semibold uppercase tracking-wide text-black/40">Saldo total</dt>
-              <dd className="mt-1 font-semibold">{result.totalPoints.toLocaleString("es-MX")} pts</dd>
-            </div>
-            <div>
-              <dt className="text-xs font-semibold uppercase tracking-wide text-black/40">Nivel</dt>
-              <dd className="mt-1">
-                <span className="rounded-full bg-mp-gold/20 px-2.5 py-1 text-[11px] font-bold text-mp-gold-dark">
-                  {result.tier}
+    <div className="mx-auto max-w-2xl px-4 py-8 sm:px-8 sm:py-10">
+      <h1 className="text-xl font-bold uppercase tracking-wide">Registrar compra</h1>
+      <div className="mt-6 rounded-2xl bg-white p-5 shadow-sm sm:p-6" aria-live="polite" aria-busy={busy}>
+        {checkout.step === "edit" && (
+          <form onSubmit={review} autoComplete="off">
+            <p className="text-sm text-black/70">
+              Pide al cliente el código que aparece junto a su QR. Podrás revisar el ticket antes de acreditar los puntos.
+            </p>
+            <fieldset disabled={busy} className="mt-5 grid gap-4 sm:grid-cols-2">
+              <label className="text-sm font-semibold">
+                Código de miembro
+                <input className={input} placeholder="EV-1234-ABC" required autoCapitalize="characters"
+                  spellCheck={false} value={memberCode} onChange={(e) => setMemberCode(e.target.value)} />
+              </label>
+              <label className="text-sm font-semibold">
+                Monto del ticket (MXN)
+                <input className={input} placeholder="150.00" required inputMode="decimal"
+                  value={amount} onChange={(e) => setAmount(e.target.value)} />
+              </label>
+              <label className="text-sm font-semibold sm:col-span-2">
+                Folio del ticket (opcional)
+                <input className={input} placeholder="Ej. CAJA1-005127" spellCheck={false}
+                  value={ticketReference} onChange={(e) => setTicketReference(e.target.value)} />
+                <span className="mt-1.5 block text-xs font-normal text-black/70">
+                  Usa el folio único de tu tienda para evitar acreditar la misma compra dos veces. Máximo 64 caracteres.
                 </span>
-              </dd>
-            </div>
-          </dl>
-        </div>
-      )}
-    </div>
-  );
-}
+              </label>
+            </fieldset>
+            {checkout.error && <p role="alert" className="mt-4 text-sm font-semibold text-red-700">{checkout.error}</p>}
+            <button type="submit" disabled={busy} className={`mt-5 ${primary}`}>
+              {busy ? "Consultando tienda…" : "Revisar compra"}
+            </button>
+          </form>
+        )}
 
-function Input({
-  label,
-  value,
-  onChange,
-  type = "text",
-  required,
-  placeholder,
-  step,
-  min,
-  max,
-}: {
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-  type?: string;
-  required?: boolean;
-  placeholder?: string;
-  step?: string;
-  min?: string;
-  max?: string;
-}) {
-  return (
-    <label className="block text-sm">
-      <span className="text-xs font-semibold uppercase tracking-wide text-black/50">{label}</span>
-      <input
-        type={type}
-        value={value}
-        required={required}
-        placeholder={placeholder}
-        step={step}
-        min={min}
-        max={max}
-        onChange={(e) => onChange(e.target.value)}
-        className="mt-1.5 w-full rounded-lg border border-black/10 bg-white px-3 py-2 text-sm outline-none focus:border-black"
-      />
-    </label>
+        {checkout.step === "login" && (
+          <div role="alert" className="text-sm">
+            <p>La sesión cambió o ya no es válida. Vuelve a ingresar con tu cuenta de comercio.</p>
+            {checkout.checkAward && (
+              <p className="mt-2">La compra pudo haberse registrado. Verifica los movimientos y evita duplicar el registro.</p>
+            )}
+            <Link href="/comercio" className="mt-3 inline-block font-semibold underline">Iniciar sesión</Link>
+          </div>
+        )}
+
+        {checkout.step === "inactive" && (
+          <div role="alert" className="text-sm">
+            <p className="font-bold">Comercio inactivo</p>
+            <p className="mt-2">No se acreditaron puntos. Contacta a la administración de la plaza para reactivar tu tienda.</p>
+            <Link href="/comercio/dashboard" className="mt-3 inline-block font-semibold underline">Volver al panel</Link>
+          </div>
+        )}
+
+        {"purchase" in checkout && (
+          <>
+            <h2 className="text-lg font-bold">
+              {checkout.step === "review" ? "Confirma los datos del ticket" :
+                checkout.step === "rejected" ? "No se acreditaron puntos" :
+                checkout.step === "success" ? "Compra registrada" : "Registro sin confirmar"}
+            </h2>
+            <p className="mt-1 text-sm text-black/70">{checkout.purchase.storeName}</p>
+            <dl className="my-5 grid gap-3 border-y border-black/10 py-4 text-sm sm:grid-cols-2">
+              <div>
+                <dt className="text-black/60">Miembro</dt>
+                <dd className="wrap-anywhere font-semibold">
+                  {checkout.step === "success"
+                    ? `${checkout.result.member.name} · ${checkout.result.member.memberCode}`
+                    : checkout.purchase.memberCode}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-black/60">Monto del ticket</dt>
+                <dd className="font-semibold">{pesos.format(checkout.purchase.amountSpent)} MXN</dd>
+              </div>
+              <div className="sm:col-span-2">
+                <dt className="text-black/60">Folio del ticket</dt>
+                <dd className="wrap-anywhere font-semibold">{checkout.purchase.ticketReference ?? "Sin folio"}</dd>
+              </div>
+            </dl>
+            {checkout.step === "review" && (
+              <>
+                <p className="text-2xl font-black">+{checkout.estimated.toLocaleString("es-MX")} pts estimados</p>
+                <p className="mt-1 text-sm text-black/70">Los puntos se calculan con la tasa vigente al confirmar.</p>
+                <div className="mt-5 flex flex-wrap gap-3">
+                  <button disabled={busy} onClick={() => setCheckout({ step: "edit" })}
+                    className="rounded-lg border border-black/20 px-5 py-3 text-sm font-semibold disabled:opacity-50">
+                    Corregir datos
+                  </button>
+                  <button disabled={busy} onClick={confirmPurchase} className={primary}>
+                    {busy ? "Registrando…" : "Confirmar y acreditar puntos"}
+                  </button>
+                </div>
+              </>
+            )}
+            {checkout.step === "rejected" && (
+              <p role="alert" className="rounded-lg bg-amber-50 p-4 text-sm text-amber-950">
+                {checkout.reason === "duplicate"
+                  ? "Ticket ya registrado. Este folio ya se usó en tu tienda. No registres el mismo ticket con otro folio."
+                  : "El saldo excedería el límite permitido. Consulta a la administración de la plaza."}
+              </p>
+            )}
+            {checkout.step === "uncertain" && (
+              <p role="alert" className="rounded-lg bg-amber-50 p-4 text-sm text-amber-950">
+                No pudimos confirmar el registro. Pide al cliente que revise sus movimientos y evita duplicar el ticket.
+              </p>
+            )}
+            {checkout.step === "success" && (
+              <div role="status">
+                <p className="text-2xl font-black">+{checkout.result.pointsEarned.toLocaleString("es-MX")} pts acreditados</p>
+                <p className="mt-1 text-sm text-black/70">
+                  Saldo total {checkout.result.totalPoints.toLocaleString("es-MX")} pts · Nivel {checkout.result.tier}
+                </p>
+              </div>
+            )}
+            {checkout.step !== "review" && (
+              <button onClick={reset} className={`mt-5 ${primary}`}>Nueva compra</button>
+            )}
+          </>
+        )}
+      </div>
+    </div>
   );
 }

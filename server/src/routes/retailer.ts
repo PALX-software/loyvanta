@@ -1,6 +1,7 @@
+import { Prisma } from "@prisma/client";
 import { Router } from "express";
 import { z } from "zod";
-import { awardPoints } from "../lib/points";
+import { awardPoints, BalanceLimitError, InactiveStoreError, MAX_POINTS } from "../lib/points";
 import { prisma } from "../lib/prisma";
 import { saveUpload, upload } from "../lib/upload";
 import { AuthedRequest, requireRole } from "../middleware/auth";
@@ -167,7 +168,8 @@ const MAX_AMOUNT_SPENT = 100000;
 
 const awardSchema = z.object({
   memberCode: z.string().trim().min(1),
-  amountSpent: z.number().positive().max(MAX_AMOUNT_SPENT),
+  amountSpent: z.number().positive().max(MAX_AMOUNT_SPENT).refine((n) => Number(n.toFixed(2)) === n),
+  ticketReference: z.string().trim().min(1).max(64).transform((s) => s.normalize("NFC").toUpperCase()).optional(),
 });
 
 // Registers a purchase at the retailer's own store: the cashier enters the member's
@@ -176,29 +178,43 @@ const awardSchema = z.object({
 router.post("/points/award", async (req: AuthedRequest, res) => {
   const parsed = awardSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
-  const { memberCode, amountSpent } = parsed.data;
+  const { memberCode, amountSpent, ticketReference } = parsed.data;
+  const store = await getOwnStore(req.userId as string);
+  if (!store.active) return res.status(403).json({ error: "Comercio inactivo" });
 
   const member = await prisma.user.findUnique({ where: { memberCode: memberCode.toUpperCase() } });
   if (!member) return res.status(404).json({ error: "Miembro no encontrado" });
 
-  const store = await getOwnStore(req.userId as string);
   const pointsEarned = Math.round(amountSpent * store.pointsPerUnit);
+  if (!Number.isSafeInteger(pointsEarned) || pointsEarned > MAX_POINTS) {
+    return res.status(409).json({ error: "El saldo excedería el límite permitido" });
+  }
   if (pointsEarned < 1) {
     return res.status(400).json({ error: "El monto de la compra no alcanza para generar puntos" });
   }
 
-  const { points: totalPoints, tier } = await awardPoints(member.id, pointsEarned, "Compra en tienda", {
-    storeId: store.id,
-    amountSpent,
-  });
-
-  // Only what the cashier needs to confirm the right person: no email or other personal data.
-  res.json({
-    member: { name: member.name, memberCode: member.memberCode, tier },
-    pointsEarned,
-    totalPoints,
-    tier,
-  });
+  try {
+    const { points: totalPoints, tier } = await awardPoints(member.id, pointsEarned, "Compra en tienda", {
+      storeId: store.id,
+      amountSpent,
+      ticketReference,
+    });
+    res.json({
+      member: { name: member.name, memberCode: member.memberCode, tier },
+      pointsEarned,
+      totalPoints,
+      tier,
+    });
+  } catch (err) {
+    if (err instanceof InactiveStoreError) return res.status(403).json({ error: "Comercio inactivo" });
+    if (err instanceof BalanceLimitError) {
+      return res.status(409).json({ error: "El saldo excedería el límite permitido" });
+    }
+    if (ticketReference && err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+      return res.status(409).json({ error: "Ticket ya registrado" });
+    }
+    throw err;
+  }
 });
 
 router.post("/upload", upload.single("file"), saveUpload);
