@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import SessionNotice from "../components/SessionNotice";
+import { loginErrorMessage } from "../lib/loginError";
 import { ADMIN_TOKEN_KEY, apiFetch, setToken } from "../lib/api";
 
 export default function AdminLoginPage() {
@@ -23,7 +25,7 @@ export default function AdminLoginPage() {
       setToken(ADMIN_TOKEN_KEY, data.token);
       router.push("/admin/plaza");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Error al iniciar sesión");
+      setError(loginErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -34,6 +36,8 @@ export default function AdminLoginPage() {
       <form onSubmit={handleSubmit} className="w-full max-w-sm rounded-2xl bg-white p-8 shadow-xl">
         <p className="text-xs font-bold tracking-wide text-mp-navy/50">LOYVANTA MALL</p>
         <h1 className="mt-1 text-xl font-bold text-mp-navy">Portal de Administrador de Plaza</h1>
+
+        <SessionNotice />
 
         <div className="mt-6 space-y-4">
           <div>
@@ -57,7 +61,7 @@ export default function AdminLoginPage() {
             />
           </div>
 
-          {error && <p className="text-xs font-semibold text-red-600">{error}</p>}
+          {error && <p role="alert" className="text-xs font-semibold text-red-600">{error}</p>}
 
           <button
             type="submit"

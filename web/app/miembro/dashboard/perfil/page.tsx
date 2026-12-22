@@ -1,32 +1,14 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
-import { apiFetch, clearToken, MEMBER_TOKEN_KEY } from "../../../lib/api";
 import { tierLabels } from "../../../lib/theme";
-
-interface WalletData {
-  memberCode: string;
-  name: string;
-  tier: string;
-  points: number;
-  validUntil: string;
-}
+import { clearMemberSession, LoadingState, useWallet } from "../memberData";
 
 export default function MemberProfilePage() {
-  const router = useRouter();
-  const [wallet, setWallet] = useState<WalletData | null>(null);
+  // La billetera la carga el portal y se comparte con la cabecera.
+  const resource = useWallet();
+  const wallet = resource.data;
 
-  useEffect(() => {
-    apiFetch<WalletData>("/wallet", MEMBER_TOKEN_KEY).then(setWallet);
-  }, []);
-
-  function logout() {
-    clearToken(MEMBER_TOKEN_KEY);
-    router.replace("/miembro");
-  }
-
-  if (!wallet) return <div className="p-10 text-mp-navy/60">Cargando...</div>;
+  if (!wallet) return <div className="p-10"><LoadingState resource={resource} label="tu perfil" /></div>;
 
   return (
     <div className="mx-auto max-w-xl px-8 py-10">
@@ -61,7 +43,7 @@ export default function MemberProfilePage() {
         </div>
 
         <button
-          onClick={logout}
+          onClick={clearMemberSession}
           className="mt-8 w-full rounded-lg border border-red-200 py-2.5 text-sm font-bold text-red-600 hover:bg-red-50"
         >
           Cerrar sesión
