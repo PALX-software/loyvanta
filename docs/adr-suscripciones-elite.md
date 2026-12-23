@@ -1,7 +1,7 @@
 # ADR: Suscripciones Elite con Mercado Pago y Stripe
 
 - Estado: aceptado (23 de diciembre de 2026)
-- Alcance: membresía Loyvanta Elite para miembros ($199 MXN al mes)
+- Alcance: membresía Loyvanta Elite para miembros ($199 MXN al mes, IVA incluido)
 
 ## Contexto
 
@@ -32,7 +32,23 @@ Tabla nueva `Subscription`: `userId`, `provider` (`STRIPE` | `MERCADOPAGO`),
   Prisma no modela índices parciales; el índice vive solo en la migración.
 - **Estado efectivo de Elite:** las columnas de `User` se conservan y siguen decidiendo el
   2x, así el abono de puntos no cambia. Las escribe la suscripción **actual** del miembro
-  (la abierta, o la última cerrada si no hay otra abierta).
+  (la abierta, o la última cerrada si no hay otra abierta), siempre a través de una sola
+  función, `writeUserElite` (`lib/subscriptions.ts`). Con la fila del miembro bloqueada,
+  esa función rechaza el cambio si:
+  - hay una suscripción abierta (`PENDING` o `ACTIVE`) de otro proveedor, o de otra fila
+    en el caso de Mercado Pago;
+  - es un cambio de Stripe sobre una suscripción que no es `User.stripeSubscriptionId`
+    (también cuando es `null`, por ejemplo después de cambiar a Mercado Pago). Solo puede
+    reclamar al miembro una suscripción que Stripe reporta viva, o la que cierra su propio
+    checkout pendiente de Stripe.
+
+  Así, un `checkout.session.completed` tardío o un `/confirm` con una sesión vieja no
+  quitan Elite a quien paga con Mercado Pago.
+- **Regla de Elite (`lib/elite.ts`):** `ACTIVE` y con fecha de fin pagada
+  (`subscriptionRenewsAt`). Con cancelación pendiente, hasta esa fecha. Sin cancelación,
+  hasta esa fecha más 3 días de gracia para el cobro de renovación. Si nunca se confirma la
+  renovación (webhooks perdidos, proveedor caído), el 2x termina ahí y no dura para siempre.
+  `points.ts`, la cartera, el asistente y `GET /member/elite` usan la misma regla.
 - **Datos existentes:** la migración copia cada `stripeSubscriptionId` de `User` a
   `Subscription` con su estado. El flujo de Stripe sigue igual y, después de cada cambio,
   refleja el estado en `Subscription` (`mirrorStripeUser`).
@@ -47,21 +63,40 @@ Tabla nueva `Subscription`: `userId`, `provider` (`STRIPE` | `MERCADOPAGO`),
    - si es un pago pendiente de menos de 1 hora, responde 409 `ELITE_CHECKOUT_PENDING` con
      el enlace para terminarlo. Excepción: un pendiente de Stripe con Stripe pedido
      reutiliza la sesión abierta, como ya hacía el flujo de Stripe;
-   - si el pendiente es más antiguo, primero se cierra en el proveedor: la preapproval se
+   - si el pendiente es más antiguo, o el miembro eligió «Elegir otra forma de pago»
+     (`replacePending: true`), primero se cierra en el proveedor: la preapproval se
      cancela, o la sesión de Stripe se expira. Si resulta que ya se pagó, se activa y se
      responde 409.
+   - `GET /member/elite` no devuelve `pendingCheckout` de más de 1 hora. Las sesiones de
+     Stripe se crean con `expires_at` de 1 hora, y cada intento lleva su propia clave de
+     idempotencia (incluye el id de la fila pendiente), así que Stripe no repite una sesión
+     ya expirada.
 3. Las suscripciones de Mercado Pago con pagos vencidos (`PAST_DUE`) se cancelan para
    que dejen de reintentar el cobro.
 4. Para Mercado Pago, se pregunta a Stripe (no a las filas locales) si queda algo
    cobrando. Si hay una suscripción viva, se sincroniza y se rechaza el checkout. Si una
-   está vencida (`past_due`), se cancela. Si no queda nada cobrando, se desvincula
-   `stripeSubscriptionId` para que eventos tardíos de Stripe no toquen al miembro.
+   está vencida (`past_due`), se cancela. También se expiran las sesiones de Checkout
+   abiertas del cliente, para que no se puedan pagar después del cambio. Si no queda nada
+   cobrando, se desvincula `stripeSubscriptionId` para que eventos tardíos de Stripe no
+   toquen al miembro.
 5. Se reserva el lugar con una fila `PENDING` (índice parcial). Después se crea la
    preapproval en Mercado Pago o la sesión de Stripe.
 
+Antes de devolver el enlace de pago, la API exige `https` y un host permitido:
+`www.mercadopago.com.mx`, `mercadopago.com.mx`, `*.mercadopago.com` o `checkout.stripe.com`.
+Si no, cierra el pendiente y responde 502 con un mensaje genérico. En sandbox hay que
+confirmar que el `init_point` de la preapproval use uno de esos hosts.
+
+`POST /member/elite/checkout` admite 5 intentos cada 10 minutos por miembro
+(`ELITE_CHECKOUT_MAX_PER_WINDOW`).
+
 Si Stripe completa un pago mientras el miembro tiene Mercado Pago abierto (carrera
-improbable), `syncCheckoutSubscription` lo trata como duplicado: reembolsa el cargo y
-cancela la suscripción de Stripe.
+improbable), `syncCheckoutSubscription` decide así:
+
+- si Mercado Pago solo está `PENDING`, se relee: si no se ha cobrado, se conserva Stripe y
+  el pendiente se cancela en Mercado Pago y se cierra;
+- si Mercado Pago está activo (o se acaba de cobrar), el de Stripe es el duplicado: se
+  reembolsa el cargo y se cancela la suscripción de Stripe.
 
 ### Mercado Pago
 
@@ -78,22 +113,39 @@ cancela la suscripción de Stripe.
   - al menos un cobro aprobado (`summarized.charged_quantity ≥ 1`, o un pago autorizado
     aprobado releído).
 - **Fin del periodo pagado:** `next_payment_date`, con tope de un mes y 3 días después
-  del último cobro aprobado. Nunca retrocede. Si el periodo vence sin un cobro nuevo, la
-  fila pasa a `PAST_DUE` (sin Elite). `GET /member/elite` relee Mercado Pago cuando el
-  pago está pendiente o la fecha ya pasó.
+  del último cobro aprobado. Nunca retrocede. La fila sigue `ACTIVE` hasta esa fecha más
+  3 días de gracia, para que una renovación cobrada a tiempo no deje un hueco sin Elite.
+  Si pasa la gracia sin un cobro nuevo, la fila pasa a `PAST_DUE` (sin Elite).
+  `GET /member/elite` relee Mercado Pago cuando el pago está pendiente o la fecha ya pasó,
+  como máximo una vez cada 30 segundos por miembro.
 - **Firma del webhook:** el encabezado `x-signature` (`ts`, `v1`) debe ser un
   HMAC-SHA256 con `MERCADOPAGO_WEBHOOK_SECRET` sobre
   `id:<data.id>;request-id:<x-request-id>;ts:<ts>;`. Si `data.id` es alfanumérico, va en
   minúsculas. La comparación es de tiempo constante. Se rechaza un `ts` desfasado más de
   5 minutos (en el pasado o en el futuro). Un `data.id` del cuerpo distinto al de la URL
   se rechaza con 400.
+  - **Pendiente de verificar en sandbox:** la ventana de 5 minutos se mantiene. Antes de
+    producción hay que confirmar con notificaciones reales de sandbox que el `ts` llega en
+    segundos (o milisegundos) y que los reintentos de Mercado Pago llegan con una firma
+    nueva. Si un reintento conservara el `ts` original, se rechazaría pasados 5 minutos y
+    habría que ampliar la ventana.
 - **Respuestas del webhook:** firma inválida → 401, sin cambios. Id desconocido, tipo no
   manejado o preapproval ajena → 200, ignorado. Mercado Pago o la base no disponibles →
   500, para que Mercado Pago reintente.
-- **Idempotencia y concurrencia:** cada sincronización bloquea la fila
-  (`SELECT … FOR UPDATE`), relee Mercado Pago dentro del bloqueo y escribe un estado
-  absoluto. Las entregas repetidas o simultáneas producen el mismo resultado. Un reenvío
-  dentro de los 5 minutos solo vuelve a sincronizar; después se rechaza por `ts`.
+- **Idempotencia y concurrencia:** ninguna llamada a Mercado Pago (ni a Stripe) ocurre con
+  una transacción abierta. Cada sincronización lee la fila, consulta Mercado Pago y después
+  bloquea la fila (`SELECT … FOR UPDATE`). Solo escribe el estado absoluto si la fila sigue
+  igual que cuando se consultó; si cambió, vuelve a consultar (hasta 3 veces). Después de
+  eso responde «busy» y el webhook contesta 500 para que Mercado Pago reintente. Las
+  entregas repetidas o simultáneas producen el mismo resultado. Un reenvío dentro de los
+  5 minutos solo vuelve a sincronizar; después se rechaza por `ts`.
+- **Cobro sin Elite:** si llega un pago aprobado de una fila que cerramos sin haber dado
+  Elite (por ejemplo, un enlace viejo pagado después de reemplazar el checkout), la
+  preapproval se cancela otra vez. El pago se reembolsa con
+  `POST /v1/payments/{id}/refunds` y la clave de idempotencia `elite-refund:<id>`. Un
+  cobro de una suscripción que sí dio Elite (por ejemplo, después de la cancelación del
+  miembro) nunca se reembolsa solo: queda en el log de errores, con ids, para revisión
+  manual.
 
 ### Cancelación al fin del periodo (`POST /member/elite/cancel`)
 
@@ -112,24 +164,44 @@ cancela la suscripción de Stripe.
 - Una cancelación o pausa hecha desde Mercado Pago, sin pasar por Loyvanta, recibe el
   mismo trato: Elite sigue hasta el fin del periodo pagado.
 
+### Pausa y reanudación desde el panel de Mercado Pago
+
+El miembro puede pausar o cancelar la suscripción desde su cuenta de Mercado Pago, sin pasar
+por Loyvanta. Loyvanta no ofrece pausa.
+
+- **Pausa (`paused`):** se trata igual que una cancelación hecha en Mercado Pago. La fila
+  queda `ACTIVE` con `cancelAtPeriodEnd = true` hasta `currentPeriodEnd`. Después pasa a
+  `CANCELED`. Mientras dure la pausa no hay cobros.
+- **Reanudación desde Mercado Pago (`paused` → `authorized`):** como la fila ya está
+  marcada para terminar (`cancelAtPeriodEnd`), una preapproval autorizada de esa fila se
+  considera cerrada. La API la cancela otra vez en Mercado Pago para que no cobre sin dar
+  Elite. El miembro ve Elite hasta el fin del periodo pagado y después puede suscribirse
+  de nuevo desde Loyvanta. Si Mercado Pago llegara a cobrar antes de que se cancele, ese
+  cobro queda en el log para revisión manual (no se reembolsa solo, porque la fila sí dio
+  Elite).
+- En la interfaz se explica que con Mercado Pago la cancelación es definitiva y que
+  después se puede suscribir de nuevo. No se promete pausar ni reanudar.
+
 ### API
 
-- `GET /member/elite`: estado, proveedor, `canResume`, `pendingCheckout`, proveedores
-  configurados y `defaultProvider: "mercadopago"`.
-- `POST /member/elite/checkout`, `POST /member/elite/cancel`, `POST /member/elite/resume`
-  y `GET /member/elite/confirm` (regreso de Stripe).
+- `GET /member/elite`: estado, proveedor, `canResume`, `pendingCheckout` (solo si tiene
+  menos de 1 hora y su enlace es de un host permitido), proveedores configurados y
+  `defaultProvider: "mercadopago"`.
+- `POST /member/elite/checkout` (`provider`, `replacePending` opcionales),
+  `POST /member/elite/cancel`, `POST /member/elite/resume` y `GET /member/elite/confirm`
+  (regreso de Stripe).
 - Todas las rutas son solo para el rol miembro y operan sobre su propia cuenta.
 - `/subscription/*` (solo Stripe) se mantiene por compatibilidad con clientes anteriores.
   `/subscription/checkout` pasa por la misma reserva de lugar.
 
 ## Consecuencias y riesgos
 
-- Mientras no llegue un webhook, una suscripción de Mercado Pago con pagos fallidos
-  conserva Elite hasta que alguien consulte `GET /member/elite`, igual que pasa hoy con
-  Stripe. Un trabajo programado de conciliación queda como mejora.
+- Sin webhooks, Elite termina como máximo 3 días después de la fecha de fin pagada, con
+  cualquier proveedor. Un trabajo programado de conciliación queda como mejora.
 - Mercado Pago no permite reanudar una cancelación.
-- Si Mercado Pago autoriza una preapproval que ya cerramos (carrera), se cancela de
-  nuevo y se registra en el log. Un posible reembolso se revisa a mano.
-- Antes de producción se debe confirmar con el área fiscal si $199 MXN incluye IVA. En
-  el código y la documentación no hay evidencia de que lo incluya, así que la interfaz
-  solo dice «$199 MXN al mes».
+- Si Mercado Pago autoriza una preapproval que ya cerramos (carrera), se cancela de nuevo.
+  Si la fila nunca dio Elite, el pago se reembolsa; si sí lo dio, se revisa a mano.
+- Los límites por miembro (sincronización y checkout) viven en memoria por instancia,
+  como los de inicio de sesión.
+- Precio: la interfaz dice «$199 MXN al mes, IVA incluido», por decisión del titular. El
+  monto que se cobra en Mercado Pago y en Stripe es 199 MXN.
