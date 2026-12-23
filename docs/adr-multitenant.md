@@ -154,21 +154,57 @@ el límite de conexiones.
   vez que se elige una contraseña nueva de 12 caracteres o más.
 - **TOTP (RFC 6238)** implementado con `node:crypto` (HMAC-SHA1, 6 dígitos, 30 s, ±1 paso de
   tolerancia), probado con los vectores del RFC. Un código no se puede reutilizar: se guarda el
-  último paso aceptado (`totpLastStep`) con una actualización condicional.
+  último paso aceptado (`totpLastStep`) con una actualización condicional. El secreto se guarda
+  cifrado con AES-256-GCM y su propia llave (`TOTP_ENCRYPTION_KEY`, obligatoria en producción,
+  secreto `loyvanta-totp-key` en Cloud Run): una copia de la base no basta para generar códigos.
 - **Sesión:** token con audiencia `loyvanta-superadmin`, 8 horas, verificado contra la tabla
   `SuperAdmin` en cada petición (debe existir, con TOTP activo y sin cambio de contraseña
-  pendiente). Los tokens de plaza no sirven en `/superadmin/*` y el de superadministrador no
+  pendiente).
+- **Revocación al cambiar la contraseña (todas las cuentas):** socios, administración,
+  locatarios y superadministración tienen `passwordChangedAt`. El token lleva esa marca en
+  milisegundos (`pwd`) y la API lo rechaza si no coincide con la de la base, así que cambiar la
+  contraseña o recibir una temporal nueva cierra todas las sesiones anteriores, incluso las
+  emitidas en el mismo segundo (`iat` solo tiene segundos). El cambio de contraseña devuelve un
+  token nuevo para la sesión que lo hizo. Los tokens sin `pwd` (anteriores a esta versión) se
+  rechazan: tras el despliegue todos vuelven a iniciar sesión. Los tokens de plaza no sirven en `/superadmin/*` y el de superadministrador no
   sirve en ninguna ruta de plaza (audiencias distintas).
 - **Qué puede hacer** (`/superadmin/*`, siempre con `plazaId` explícito en la ruta y validado):
   listar plazas con conteos, crear, editar, suspender y reactivar plazas; crear administradores
   de plaza y locatarios (tienda + cuenta) con contraseña temporal que se muestra una vez y debe
-  cambiarse en el primer acceso; activar y desactivar locatarios.
+  cambiarse en el primer acceso; generar una contraseña temporal nueva para una cuenta de
+  administración o de locatario (obliga a cambiarla y cierra sus sesiones); activar y
+  desactivar locatarios. Un locatario desactivado no tiene sesión (`STORE_INACTIVE`) hasta que
+  se reactive.
 - **Qué no puede hacer:** ver datos personales de socios (solo conteos), leer leads, mover
   puntos ni canjear.
 - **Bitácora:** `SuperAdminAuditLog` (superadministrador, acción, plaza, objetivo, fecha, HMAC
   de la IP con la misma derivación de llave que `Lead.ipHash`) se escribe en la misma
   transacción que la acción. El rol de la API solo puede insertar (`GRANTS` en
   `dedicated-setup.py`); la bitácora se consulta directamente en la base.
+- **Permisos del runtime sobre `SuperAdmin`:** solo `SELECT` y `UPDATE` (no `INSERT` ni
+  `DELETE`). Las cuentas se crean únicamente por CLI con la conexión de operador. No se usan
+  permisos por columna porque la verificación del Supabase dedicado no los admite.
+
+### Riesgos aceptados
+
+- **La superadministración puede llegar a ver datos de socios por un camino indirecto.** No
+  tiene lectura de socios, pero puede crear una cuenta de administración en cualquier plaza (o
+  generar una contraseña temporal nueva para una existente) y entrar con ella al panel de esa
+  plaza, que sí muestra socios. Se acepta como control de procedimiento: solo se crean o
+  restablecen cuentas de administración a petición escrita de la plaza, y ambas acciones quedan
+  en la bitácora (`ADMIN_CREATE`, `ADMIN_PASSWORD_RESET`) con quién, cuándo y para qué cuenta.
+  La revisión periódica de la bitácora debe cotejar cada una con su solicitud.
+- **`TOTP_REQUIRED` confirma la contraseña.** Con correo y contraseña correctos y sin código, el
+  inicio de sesión responde `TOTP_REQUIRED` (distinto del 401 genérico). Quien ya tiene la
+  contraseña sabe así que es correcta, pero sigue necesitando el segundo factor; esa respuesta
+  no cuenta como intento fallido y los códigos incorrectos sí, con el límite estricto (5 por
+  correo y 20 por IP cada 15 minutos). Se acepta para poder pedir el código en un segundo paso.
+- **Enumeración de correos globales.** Los correos de administración, locatarios y
+  superadministración son únicos en toda la plataforma (no por plaza), así que al dar de alta
+  una cuenta con un correo usado en otra plaza la respuesta es 409. Solo lo ven la
+  superadministración y la administración de una plaza al crear cuentas; el inicio de sesión
+  sigue respondiendo igual para correo inexistente y contraseña incorrecta. Se acepta porque
+  esas personas ya son de confianza y el correo identifica a la cuenta en todas las plazas.
 
 ### Primer superadministrador en producción
 

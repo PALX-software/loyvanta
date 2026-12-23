@@ -56,7 +56,7 @@ Desde esta migración cada plaza es un inquilino aislado: sus socios, saldos, lo
 
 **Primer superadministrador en producción** (no hay alta por HTTP):
 
-1. Con la migración aplicada, desde una máquina de operador y con la cadena de conexión de operador de producción en `DATABASE_URL` (nunca la del runtime ni en un archivo del repositorio): `cd server && npm run superadmin:create -- --email <correo> --name "<nombre>" --production`. Sin `--production`, el script se niega a usar una base que no sea local.
+1. Con la migración aplicada, desde una máquina de operador y con la cadena de conexión de operador de producción en `DATABASE_URL` (nunca la del runtime, que no tiene permiso para crear superadministradores, ni en un archivo del repositorio): `cd server && npm run superadmin:create -- --email <correo> --name "<nombre>" --production`. Sin `--production`, el script se niega a usar una base que no sea local.
 2. La contraseña temporal se imprime una sola vez y no queda guardada en claro. Entra a `/superadmin`, escanea el código QR con tu app de autenticación, confirma con un código y elige una contraseña de 12 caracteres o más.
 3. Desde el portal se dan de alta las plazas, sus cuentas de administración y sus locatarios. `npm run plaza:create` y `npm run plaza:suspend` quedan como respaldo de operador con las mismas reglas.
 

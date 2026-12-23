@@ -15,8 +15,9 @@ datos de Zeqhora ni de SchoolCoins.
     plazas de la app ni del inicio de sesión de socios, y sus locatarios no pueden entrar.
   - **Activa (`ACTIVE`)**: abierta a socios y locatarios.
   - **Suspendida (`SUSPENDED`)**: nadie de la plaza puede entrar; las sesiones abiertas se
-    cierran en la siguiente petición con el mensaje «Esta plaza está suspendida». No se borra
-    ningún dato.
+    cierran en la siguiente petición. Los socios ven el aviso de plaza suspendida; la
+    administración y los locatarios ven «Tu plaza está suspendida. Comunícate con el equipo de
+    Loyvanta.». No se borra ningún dato.
 
 ## Desde el portal `/superadmin` (forma habitual)
 
@@ -30,7 +31,15 @@ datos de Zeqhora ni de SchoolCoins.
      sin cifrar). Al entrar por primera vez, la persona debe cambiarla.
    - **Crear locatario**: datos del local y de su responsable. Igual que arriba, la contraseña
      temporal se muestra una sola vez y se cambia en el primer acceso.
-   - **Activar o desactivar** un locatario.
+   - **Generar nueva contraseña temporal** para una cuenta de administración o de locatario
+     (contraseña olvidada o cuenta que nunca entró). La anterior deja de servir, se cierran
+     todas sus sesiones abiertas y la persona debe cambiarla al entrar. Se muestra una sola
+     vez y queda en la bitácora. Hazlo solo a petición de la propia persona o de la
+     administración de su plaza, confirmada por un canal conocido.
+   - Si creas o restableces varias cuentas seguidas, cada contraseña temporal queda en una
+     lista hasta que la descartes: entrégala antes de pulsar «Ya la entregué».
+   - **Activar o desactivar** un locatario. Mientras está desactivado, su cuenta no puede
+     entrar ni registrar compras.
    - **Suspender** o **activar** la plaza, y corregir su nombre o ciudad.
 4. El perfil completo de la plaza (razón social, RFC, contacto, logotipo) lo mantiene su propia
    administración en `/admin/plaza`. El identificador y el estado solo los cambia la
@@ -41,8 +50,9 @@ de demo y no puede mover puntos ni canjear.
 
 ## Respaldo por línea de comandos (operador)
 
-Desde `server/`, con la cadena de conexión de operador en `DATABASE_URL`. Sin `--production`
-los scripts se niegan a usar una base que no sea local.
+Desde `server/`, con la cadena de conexión de operador en `DATABASE_URL` (la del runtime,
+`loyvanta_api`, no puede crear superadministradores). Sin `--production` los scripts se niegan a
+usar una base que no sea local.
 
 ```bash
 # Primer superadministrador (no hay alta por HTTP)
@@ -65,7 +75,7 @@ de operación del equipo.
 
 Cada acción del portal (`LOGIN`, `SETUP_COMPLETE`, `PLAZA_CREATE`, `PLAZA_UPDATE`,
 `PLAZA_SUSPEND`, `PLAZA_ACTIVATE`, `ADMIN_CREATE`, `STORE_CREATE`, `STORE_ACTIVATE`,
-`STORE_DEACTIVATE`) queda en `SuperAdminAuditLog` en la misma transacción. La API solo puede
+`STORE_DEACTIVATE`, `ADMIN_PASSWORD_RESET`, `RETAILER_PASSWORD_RESET`) queda en `SuperAdminAuditLog` en la misma transacción. La API solo puede
 insertar en esa tabla. Para revisarla, usa la conexión de operador en una transacción de solo
 lectura:
 
@@ -87,3 +97,9 @@ No hay recuperación por el portal ni, por ahora, un script de restablecimiento 
 tanto, otra persona con superadministración sigue operando, y un operador crea una cuenta nueva con
 `npm run superadmin:create -- … --production` para quien perdió el acceso. Registra el cambio en el
 registro de operación del equipo.
+
+## Locatarios creados por la administración de una plaza
+
+Cuando la administración de una plaza crea un locatario desde `/admin/locatarios/nuevo`, el
+servidor genera la contraseña temporal; se muestra una sola vez y el locatario debe cambiarla
+al entrar (8 caracteres o más).
