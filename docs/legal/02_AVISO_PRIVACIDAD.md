@@ -1,6 +1,6 @@
 # Aviso integral de privacidad de Loyvanta
 
-**Borrador 0.2, no publicado.** Contrastado estáticamente con el repositorio `2fdf0da`. Completar contratos, retención y configuración real antes de adoptarlo. El aviso del formulario de demo conserva su alcance separado; este texto cubre la aplicación.
+**Borrador 0.2, no publicado.** Contrastado estáticamente con el repositorio `c63e1e9`. Completar contratos, retención y configuración real antes de adoptarlo. El aviso del formulario de demo conserva su alcance separado; este texto cubre la aplicación.
 
 ## Responsable y alcance
 
@@ -19,7 +19,7 @@ JOSE LUIS PALILLERO HUERTA, persona física que opera Loyvanta, con domicilio en
 | Preguntas, respuestas y referencias de consultas dentro del servicio | Atender consultas y registrar su ejecución |
 | Mensajes enviados a soporte | Resolver solicitudes |
 
-La cuenta utiliza nombre, correo, credencial de acceso, código de miembro, nivel y movimientos. La ubicación se solicita para check-in; rechazar el permiso impide esa función. La ruta revisada no guarda las coordenadas del usuario como campos del movimiento, pero la visita y su fecha sí se registran. No se afirma ausencia de ubicación en registros de infraestructura sin verificarlos. No envíes datos sensibles ni información ajena a la consulta. [PENDIENTE: validar datos adicionales en producción y avisos en cada punto de captura].
+La cuenta utiliza plaza elegida, nombre, correo, credencial de acceso, código de miembro, nivel y movimientos. El mismo correo puede tener cuentas distintas por plaza; no se presume un saldo o membresía compartidos entre plazas. También existen cuentas de superadministración y registros de sus acciones vinculados a identificadores y fechas. La ubicación se solicita para check-in; rechazar el permiso impide esa función. La ruta revisada no guarda las coordenadas del usuario como campos del movimiento, pero la visita y su fecha sí se registran. No se afirma ausencia de ubicación en registros de infraestructura sin verificarlos. No envíes datos sensibles ni información ajena a la consulta. [PENDIENTE: validar datos adicionales en producción y avisos en cada punto de captura].
 
 La publicidad y las recomendaciones promocionales son opcionales bajo la propuesta de este documento. Su negativa no impide el servicio contratado. Podrás gestionar esa preferencia mediante [PENDIENTE: mecanismo].
 
@@ -41,7 +41,7 @@ Solicita acceso, rectificación, cancelación u oposición, limitación de uso o
 
 [PENDIENTE: plazos por cuenta, movimientos, pagos, soporte, registros y respaldos; finalidad y criterio de conservación]. No prometer eliminación inmediata de todas las copias sin comprobar el proceso.
 
-Los portales guardan la sesión en almacenamiento local del navegador. En dispositivos nativos se utiliza el almacenamiento seguro del sistema para el token, y almacenamiento local para el perfil. Al cerrar sesión se debe comprobar la eliminación correspondiente. El permiso de ubicación se solicita para check-in. [PENDIENTE: contrastar inventario de cookies, SDK, permisos y tráfico del despliegue y de los proveedores de pago]. No extender una afirmación de ausencia de rastreo del formulario de demo a todo el producto.
+Los portales de miembro, comercio y plaza guardan la sesión en almacenamiento local del navegador; la superadministración utiliza almacenamiento de sesión por pestaña. En dispositivos nativos se utiliza el almacenamiento seguro del sistema para el token, y almacenamiento local para el perfil y la plaza recordada. Al cerrar sesión se debe comprobar la eliminación correspondiente. El permiso de ubicación se solicita para check-in. [PENDIENTE: contrastar inventario de cookies, SDK, permisos y tráfico del despliegue y de los proveedores de pago]. No extender una afirmación de ausencia de rastreo del formulario de demo a todo el producto.
 
 [PENDIENTE: definir edad mínima y tratamiento de menores]. La versión para menores requiere una evaluación y textos específicos.
 

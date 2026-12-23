@@ -10,7 +10,7 @@ La cuenta básica no cobra una cuota de alta en el flujo revisado; confirmar com
 
 ## Cuenta y uso
 
-El usuario proporcionará datos correctos, mantendrá reservados sus medios de acceso y avisará de operaciones desconocidas. No se permite falsificar compras, duplicar canjes, suplantar a otras personas ni explotar errores para obtener beneficios. El usuario puede solicitar aclaración de sus movimientos en el canal de soporte.
+La cuenta se vincula a la plaza elegida; una cuenta o membresía no concede automáticamente puntos o beneficios en otra plaza. El usuario proporcionará datos correctos, mantendrá reservados sus medios de acceso y avisará de operaciones desconocidas. No se permite falsificar compras, duplicar canjes, suplantar a otras personas ni explotar errores para obtener beneficios. El usuario puede solicitar aclaración de sus movimientos en el canal de soporte.
 
 ## Puntos y recompensas
 

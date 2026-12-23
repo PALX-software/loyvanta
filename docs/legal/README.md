@@ -48,4 +48,4 @@ La lista cubre el modelo conocido; no significa que cualquier modalidad futura q
 
 ## Estado de esta entrega
 
-Documentación interna sobre base `2fdf0da`. No sustituye automáticamente el aviso publicado ni modifica precios, cobros o contratos vigentes. Revisar [plan de cierre](15_PLAN_DE_CIERRE.md) antes de publicar. Domicilio y correo recuperados del aviso existente; RFC y capacidad operativa del buzón siguen pendientes. La evaluación independiente requerida por `AGENTS.md` no se completó y permanece como condición para cerrar la revisión.
+Documentación interna sobre base `c63e1e9`. No sustituye automáticamente el aviso publicado ni modifica precios, cobros o contratos vigentes. Revisar [plan de cierre](15_PLAN_DE_CIERRE.md) antes de publicar. Domicilio y correo recuperados del aviso existente; RFC y capacidad operativa del buzón siguen pendientes. La evaluación independiente requerida por `AGENTS.md` no se completó y permanece como condición para cerrar la revisión.
