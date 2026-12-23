@@ -5,6 +5,7 @@ Uso (desde la raíz del repo):
     python3 infra/supabase/dedicated-setup.py --verify                   # solo la verificación
     python3 infra/supabase/dedicated-setup.py --incremental NOMBRE       # una migración nueva sobre un proyecto ya inicializado
     python3 infra/supabase/dedicated-setup.py --until NOMBRE             # (pruebas) proyecto nuevo solo hasta esa migración
+    python3 infra/supabase/dedicated-setup.py --migrations-read          # permiso de lectura de _prisma_migrations (proyecto ya inicializado)
 
 El modo --incremental genera el archivo de infra/supabase/migrations-manual/ para el
 proyecto ya inicializado: aplica la migración de Prisma en el esquema loyvanta, la
@@ -16,7 +17,8 @@ Lo ejecuta un operador autorizado (rol postgres) una sola vez, en un proyecto
 vacío y exclusivo de Loyvanta. Nunca en el proyecto compartido de Zeqhora.
 Crea el esquema privado `loyvanta`, aplica las migraciones de Prisma
 registrándolas en `_prisma_migrations`, crea el rol de grupo NOLOGIN
-`loyvanta_runtime` con permisos mínimos y RLS, y la cuenta `loyvanta_api`
+`loyvanta_runtime` con permisos mínimos y RLS (en `_prisma_migrations`, solo lectura de
+migration_name, finished_at y rolled_back_at para /ready), y la cuenta `loyvanta_api`
 SIN contraseña (la asigna el titular con infra/supabase/scram-password.py).
 Verifica todo antes de confirmar; si algo no cuadra, revierte la transacción.
 """
@@ -83,6 +85,60 @@ BEGIN
 END
 """
 
+# /ready de la API compara las migraciones de la imagen con _prisma_migrations (ver
+# server/src/lib/migrationStatus.ts) para que una revisión nueva no reciba tráfico si la base
+# no tiene su esquema. El runtime solo puede LEER estas tres columnas (no checksum ni logs, que
+# pueden traer el texto de un error), mediante una política FOR SELECT; nunca escribe. Un
+# proyecto inicializado antes de este permiso no lo tiene: la verificación acepta ese estado
+# (sin ningún acceso) o exactamente este, y se agrega con --migrations-read.
+MIGRATIONS_READ_COLUMNS = ("finished_at", "migration_name", "rolled_back_at")
+MIGRATIONS_READ_POLICY = "loyvanta_runtime_read_migrations"
+MIGRATIONS_READ_FILE = "20261225000000_runtime_lee_migraciones.sql"
+
+
+def migrations_read_sql():
+    """Concede la lectura de _prisma_migrations al runtime; idempotente."""
+    cols = ", ".join(MIGRATIONS_READ_COLUMNS)
+    return f"""-- Lectura de _prisma_migrations para /ready (ver MIGRATIONS_READ_COLUMNS en dedicated-setup.py).
+GRANT SELECT ({cols}) ON loyvanta."_prisma_migrations" TO loyvanta_runtime;
+DO $readpolicy$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'loyvanta' AND tablename = '_prisma_migrations'
+                 AND policyname = '{MIGRATIONS_READ_POLICY}') THEN
+    CREATE POLICY {MIGRATIONS_READ_POLICY} ON loyvanta."_prisma_migrations" FOR SELECT TO loyvanta_runtime USING (true);
+  END IF;
+END $readpolicy$;"""
+
+
+def migrations_read_checks(required):
+    """Comprueba el acceso del runtime a _prisma_migrations (rt es el oid de loyvanta_runtime).
+
+    required=False acepta dos estados: ninguno (proyectos anteriores) o exactamente la lectura
+    de MIGRATIONS_READ_COLUMNS con su política. required=True solo acepta el segundo.
+    """
+    mig = "'loyvanta.\"_prisma_migrations\"'::regclass"
+    cols = ",".join(f"'{c}'" for c in MIGRATIONS_READ_COLUMNS)
+    readable = f"""(SELECT coalesce(array_agg(a.attname::text ORDER BY a.attname::text), '{{}}') FROM pg_attribute a
+       WHERE a.attrelid = {mig} AND a.attnum > 0 AND NOT a.attisdropped
+         AND has_column_privilege(rt, a.attrelid, a.attnum, 'SELECT'))"""
+    policies = "(SELECT count(*) FROM pg_policies WHERE schemaname = 'loyvanta' AND tablename = '_prisma_migrations')"
+    none_state = "" if required else f"""
+  ELSIF {readable} = '{{}}'::text[] THEN
+    IF {policies} <> 0 THEN
+      RAISE EXCEPTION 'Hay políticas en _prisma_migrations sin el permiso de lectura del runtime'; END IF;"""
+    return f"""  -- _prisma_migrations: el runtime nunca escribe ni tiene permisos de tabla completa; solo
+  -- puede leer migration_name, finished_at y rolled_back_at (para /ready) con una política FOR SELECT.
+  IF has_any_column_privilege(rt, {mig}, 'INSERT,UPDATE,REFERENCES')
+     OR has_table_privilege(rt, {mig}, 'SELECT') OR has_table_privilege(rt, {mig}, 'DELETE')
+     OR has_table_privilege(rt, {mig}, 'TRUNCATE') OR has_table_privilege(rt, {mig}, 'TRIGGER') THEN
+    RAISE EXCEPTION 'El runtime no debe escribir en _prisma_migrations ni leer la tabla completa'; END IF;
+  IF {readable} = ARRAY[{cols}]::text[] THEN
+    IF {policies} <> 1 OR NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'loyvanta'
+         AND tablename = '_prisma_migrations' AND policyname = '{MIGRATIONS_READ_POLICY}' AND permissive = 'PERMISSIVE'
+         AND cmd = 'SELECT' AND roles = ARRAY['loyvanta_runtime']::name[] AND qual = 'true' AND with_check IS NULL) THEN
+      RAISE EXCEPTION 'La política de lectura de _prisma_migrations no es la esperada'; END IF;{none_state}
+  ELSE
+    RAISE EXCEPTION 'El runtime solo puede leer migration_name, finished_at y rolled_back_at de _prisma_migrations'; END IF;"""
+
 
 def guard_sql():
     """Crea (o reemplaza) la guarda de SuperAdmin; idempotente."""
@@ -138,7 +194,7 @@ def migrations(until=None):
         yield name, raw
 
 
-def verify_block(tables=None):
+def verify_block(tables=None, migrations_read_required=False):
     """Comprueba el estado esperado con las tablas dadas (por omisión, todas las de GRANTS)."""
     want = {t: GRANTS[t] for t in (tables if tables is not None else GRANTS)}
     checks = []
@@ -150,6 +206,7 @@ def verify_block(tables=None):
     guard = guard_checks("SuperAdmin" in want)
     if guard:
         checks.append(guard)
+    checks.append(migrations_read_checks(migrations_read_required))
     tables = ",".join(f"'{t}'" for t in sorted(list(want) + ["_prisma_migrations"]))
     return f"""-- Verificación: aborta y revierte todo si algo no quedó como se espera.
 DO $$
@@ -177,17 +234,19 @@ BEGIN
                     aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) a
              WHERE n.nspname = 'loyvanta' AND a.grantee NOT IN (c.relowner, rt)) THEN
     RAISE EXCEPTION 'Hay permisos de tabla para roles no autorizados en loyvanta'; END IF;
+  -- Permisos por columna: solo la lectura de _prisma_migrations por el runtime (ver MIGRATIONS_READ_COLUMNS).
   IF EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace JOIN pg_attribute att ON att.attrelid = c.oid
-             WHERE n.nspname = 'loyvanta' AND att.attacl IS NOT NULL) THEN
-    RAISE EXCEPTION 'No se esperan permisos por columna en loyvanta'; END IF;
-  IF has_any_column_privilege(rt, 'loyvanta."_prisma_migrations"', 'SELECT,INSERT,UPDATE,REFERENCES') THEN
-    RAISE EXCEPTION 'El runtime no debe acceder a _prisma_migrations'; END IF;
-  -- Políticas: exactamente una por tabla de la app, permisiva, FOR ALL, solo para el runtime, sin condiciones.
-  IF (SELECT count(*) FROM pg_policies WHERE schemaname = 'loyvanta') <> {len(want)}
-     OR EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'loyvanta' AND (
+             WHERE n.nspname = 'loyvanta' AND att.attacl IS NOT NULL
+               AND (c.relname <> '_prisma_migrations' OR att.attname::text NOT IN ({",".join(f"'{c}'" for c in MIGRATIONS_READ_COLUMNS)})
+                    OR EXISTS (SELECT 1 FROM aclexplode(att.attacl) a
+                               WHERE a.grantee <> rt OR a.privilege_type <> 'SELECT' OR a.is_grantable))) THEN
+    RAISE EXCEPTION 'No se esperan permisos por columna en loyvanta (salvo la lectura de _prisma_migrations)'; END IF;
+  -- Políticas: exactamente una por tabla de la app, permisiva, FOR ALL, solo para el runtime, sin condiciones
+  -- (las de _prisma_migrations se comprueban arriba).
+  IF (SELECT count(*) FROM pg_policies WHERE schemaname = 'loyvanta' AND tablename <> '_prisma_migrations') <> {len(want)}
+     OR EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'loyvanta' AND tablename <> '_prisma_migrations' AND (
           policyname <> 'loyvanta_runtime_access' OR permissive <> 'PERMISSIVE' OR cmd <> 'ALL'
-          OR roles <> ARRAY['loyvanta_runtime']::name[] OR qual <> 'true' OR with_check <> 'true'
-          OR tablename = '_prisma_migrations')) THEN
+          OR roles <> ARRAY['loyvanta_runtime']::name[] OR qual <> 'true' OR with_check <> 'true')) THEN
     RAISE EXCEPTION 'Las políticas RLS no son las esperadas'; END IF;
   -- Esquema: el runtime usa loyvanta sin crear objetos; PUBLIC, anon y authenticated no tienen nada en él.
   IF has_schema_privilege(rt, 'loyvanta', 'CREATE') OR NOT has_schema_privilege(rt, 'loyvanta', 'USAGE')
@@ -286,6 +345,7 @@ CREATE TABLE "_prisma_migrations" (
         p.append(f'ALTER TABLE loyvanta."{table}" ENABLE ROW LEVEL SECURITY;')
     for table in tables:
         p.append(f'CREATE POLICY loyvanta_runtime_access ON loyvanta."{table}" FOR ALL TO loyvanta_runtime USING (true) WITH CHECK (true);')
+    p.append(migrations_read_sql())
     if "SuperAdmin" in tables:
         p.append(guard_sql())
     p.append("""DO $$ BEGIN
@@ -297,8 +357,42 @@ CREATE TABLE "_prisma_migrations" (
     ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON FUNCTIONS FROM anon, authenticated;
   END IF;
 END $$;""")
-    p.append(verify_block(tables))
+    p.append(verify_block(tables, migrations_read_required=True))
     p.append("COMMIT;")
+    return "\n\n".join(p) + "\n"
+
+
+def migrations_read_file_sql():
+    """Archivo de migrations-manual/ que agrega la lectura de _prisma_migrations a un proyecto ya
+    inicializado. No depende de qué migraciones de Prisma tenga aplicadas."""
+    cols = ", ".join(MIGRATIONS_READ_COLUMNS)
+    p = [f"""-- Lectura de _prisma_migrations para /ready en el proyecto Supabase dedicado de Loyvanta.
+-- Generado con: python3 infra/supabase/dedicated-setup.py --migrations-read
+-- Lo ejecuta un operador autorizado (rol postgres), nunca la cuenta del runtime.
+-- Concede a loyvanta_runtime solo SELECT ({cols})
+-- sobre loyvanta._prisma_migrations, con una política FOR SELECT: /ready deja de responder ok
+-- si la base no tiene las migraciones de la imagen. Sin escritura ni lectura de checksum o
+-- logs. Idempotente. Si algo no cuadra, revierte la transacción.""",
+         "BEGIN;", "SET LOCAL lock_timeout = '5s';",
+         """DO $guard$ BEGIN
+  IF to_regclass('loyvanta."_prisma_migrations"') IS NULL OR to_regrole('loyvanta_runtime') IS NULL THEN
+    RAISE EXCEPTION 'El proyecto no está inicializado con dedicated-setup.py; abortar';
+  END IF;
+  IF has_column_privilege('loyvanta_runtime', 'loyvanta."_prisma_migrations"', 'migration_name', 'SELECT')
+     AND EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'loyvanta' AND tablename = '_prisma_migrations'
+                 AND policyname = '""" + MIGRATIONS_READ_POLICY + """') THEN
+    RAISE NOTICE 'La lectura de _prisma_migrations ya estaba aplicada; solo se verifica';
+  END IF;
+END $guard$;""",
+         migrations_read_sql(),
+         f"""-- Verificación del acceso a _prisma_migrations (después, --verify revisa todo el proyecto).
+DO $$
+DECLARE
+  rt oid := to_regrole('loyvanta_runtime');
+BEGIN
+{migrations_read_checks(True)}
+END $$;""",
+         "COMMIT;"]
     return "\n\n".join(p) + "\n"
 
 
@@ -399,7 +493,9 @@ if __name__ == "__main__":
         sys.stdout.write(incremental_sql(args[1]))
     elif len(args) == 2 and args[0] == "--until":
         sys.stdout.write(setup_sql(args[1]))
+    elif args == ["--migrations-read"]:
+        sys.stdout.write(migrations_read_file_sql())
     elif args:
-        raise SystemExit("Uso: dedicated-setup.py [--verify | --incremental MIGRACIÓN | --until MIGRACIÓN]")
+        raise SystemExit("Uso: dedicated-setup.py [--verify | --incremental MIGRACIÓN | --until MIGRACIÓN | --migrations-read]")
     else:
         sys.stdout.write(setup_sql())

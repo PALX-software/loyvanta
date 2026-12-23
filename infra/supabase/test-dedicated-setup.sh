@@ -36,7 +36,10 @@ FROM pg_constraint WHERE connamespace = 'loyvanta'::regnamespace ORDER BY 1;
 SELECT 'idx ' || indexdef FROM pg_indexes WHERE schemaname = 'loyvanta' ORDER BY 1;
 SELECT 'rel ' || c.relname || ' ' || c.relkind::text || ' rls=' || c.relrowsecurity::text || ' acl=' || coalesce(c.relacl::text, '')
 FROM pg_class c WHERE c.relnamespace = 'loyvanta'::regnamespace ORDER BY 1;
-SELECT 'pol ' || tablename || ' ' || policyname || ' ' || permissive || ' ' || cmd || ' ' || roles::text || ' ' || qual || ' ' || with_check
+SELECT 'colacl ' || c.relname || '.' || a.attname || ' ' || a.attacl::text
+FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid
+WHERE c.relnamespace = 'loyvanta'::regnamespace AND a.attacl IS NOT NULL ORDER BY 1;
+SELECT 'pol ' || tablename || ' ' || policyname || ' ' || permissive || ' ' || cmd || ' ' || roles::text || ' ' || coalesce(qual, '-') || ' ' || coalesce(with_check, '-')
 FROM pg_policies WHERE schemaname = 'loyvanta' ORDER BY 1;
 SELECT 'mig ' || migration_name || ' ' || checksum FROM loyvanta."_prisma_migrations" ORDER BY 1;
 SELECT 'trg ' || tgrelid::regclass || ' ' || tgname || ' ' || pg_get_triggerdef(oid)
@@ -54,7 +57,10 @@ echo "ok: inicialización completa y --verify"
 
 mapfile -t MIGRATIONS < <(ls -1 server/prisma/migrations | grep -E '^[0-9]{14}_[a-z0-9_]+$' | sort)
 shopt -s nullglob
+# Archivo de permisos que no corresponde a una migración de Prisma (se prueba más abajo).
+READ_FILE=infra/supabase/migrations-manual/20261225000000_runtime_lee_migraciones.sql
 for file in infra/supabase/migrations-manual/*.sql; do
+  [[ "$file" == "$READ_FILE" ]] && continue
   ts=$(basename "$file" | cut -c1-14)
   target=""; previous=""
   for i in "${!MIGRATIONS[@]}"; do
@@ -234,3 +240,80 @@ expect_verify_fails 'DROP TRIGGER loyvanta_superadmin_guard ON loyvanta."SuperAd
 expect_verify_fails 'GRANT USAGE ON SCHEMA loyvanta_guard TO loyvanta_runtime'
 expect_verify_fails 'GRANT EXECUTE ON FUNCTION loyvanta_guard.superadmin_update_guard() TO loyvanta_runtime'
 echo "ok: --verify rechaza una guarda de SuperAdmin alterada"
+
+# Lectura de _prisma_migrations para /ready: un proyecto inicializado antes de este permiso
+# (sin ningún acceso del runtime a la tabla) pasa --verify; el archivo manual agrega solo la
+# lectura de tres columnas, es idempotente y deja el mismo esquema que una inicialización nueva.
+python3 "$GEN" --migrations-read | diff -u "$READ_FILE" - \
+  || { echo "$READ_FILE no coincide con dedicated-setup.py --migrations-read" >&2; exit 1; }
+reset_cluster
+python3 "$GEN" | psql_q -d loyvanta_setup_test
+dump_schema > "$WORK/fresh.sql"
+grep -q "pol _prisma_migrations loyvanta_runtime_read_migrations PERMISSIVE SELECT {loyvanta_runtime} true -" "$WORK/fresh.sql" \
+  || { echo "Una inicialización nueva no crea la política de lectura de _prisma_migrations" >&2; exit 1; }
+psql_q -d loyvanta_setup_test >/dev/null <<'SQL'
+DROP POLICY loyvanta_runtime_read_migrations ON loyvanta."_prisma_migrations";
+REVOKE SELECT (finished_at, migration_name, rolled_back_at) ON loyvanta."_prisma_migrations" FROM loyvanta_runtime;
+SQL
+python3 "$GEN" --verify | psql_q -d loyvanta_setup_test >/dev/null \
+  || { echo "--verify rechaza un proyecto anterior al permiso de lectura" >&2; exit 1; }
+psql_q -d loyvanta_setup_test -f "$READ_FILE" >/dev/null
+second=$(psql_q -d loyvanta_setup_test -f "$READ_FILE" 2>&1) || { echo "$READ_FILE falla al repetirse" >&2; exit 1; }
+grep -q "ya estaba aplicada" <<<"$second" || { echo "$READ_FILE no avisa que ya estaba aplicado" >&2; exit 1; }
+python3 "$GEN" --verify | psql_q -d loyvanta_setup_test >/dev/null
+dump_schema > "$WORK/read.sql"
+diff -u "$WORK/fresh.sql" "$WORK/read.sql" \
+  || { echo "$READ_FILE deja un esquema distinto al de una inicialización desde cero" >&2; exit 1; }
+echo "ok: $READ_FILE"
+
+# El runtime ejecuta la consulta de /ready (server/src/lib/migrationStatus.ts) y no lee
+# checksum ni logs, ni escribe en _prisma_migrations.
+[[ $(psql -X -q -At -v ON_ERROR_STOP=1 -d loyvanta_setup_test <<'SQL'
+SET ROLE loyvanta_runtime;
+SET search_path TO loyvanta;
+SELECT count(*) FROM "_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL;
+SQL
+) == "${#MIGRATIONS[@]}" ]] \
+  || { echo "El runtime no puede leer las migraciones aplicadas" >&2; exit 1; }
+psql_q -d loyvanta_setup_test <<'SQL'
+SET ROLE loyvanta_runtime;
+DO $check$
+DECLARE
+  stmt text;
+BEGIN
+  FOREACH stmt IN ARRAY ARRAY[
+    'SELECT checksum FROM loyvanta."_prisma_migrations"', 'SELECT logs FROM loyvanta."_prisma_migrations"',
+    'SELECT * FROM loyvanta."_prisma_migrations"',
+    'UPDATE loyvanta."_prisma_migrations" SET rolled_back_at = now()',
+    'DELETE FROM loyvanta."_prisma_migrations"',
+    'INSERT INTO loyvanta."_prisma_migrations" (id, checksum, migration_name) VALUES (''x'', ''x'', ''x'')'] LOOP
+    BEGIN
+      EXECUTE stmt;
+      RAISE EXCEPTION 'El runtime pudo hacer: %', stmt;
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+  END LOOP;
+END $check$;
+RESET ROLE;
+SQL
+echo "ok: el runtime solo lee migration_name, finished_at y rolled_back_at de _prisma_migrations"
+
+# --verify rechaza cualquier acceso de más a _prisma_migrations.
+expect_verify_fails_migrations() {
+  reset_cluster
+  python3 "$GEN" | psql_q -d loyvanta_setup_test >/dev/null
+  psql_q -d loyvanta_setup_test -c "$1" >/dev/null
+  if python3 "$GEN" --verify | psql_q -d loyvanta_setup_test >/dev/null 2>&1; then
+    echo "--verify aceptó un acceso de más a _prisma_migrations: $1" >&2; exit 1
+  fi
+}
+expect_verify_fails_migrations 'GRANT SELECT ON loyvanta."_prisma_migrations" TO loyvanta_runtime'
+expect_verify_fails_migrations 'GRANT SELECT (logs) ON loyvanta."_prisma_migrations" TO loyvanta_runtime'
+expect_verify_fails_migrations 'GRANT UPDATE (rolled_back_at) ON loyvanta."_prisma_migrations" TO loyvanta_runtime'
+expect_verify_fails_migrations 'GRANT INSERT ON loyvanta."_prisma_migrations" TO loyvanta_runtime'
+expect_verify_fails_migrations 'REVOKE SELECT (finished_at) ON loyvanta."_prisma_migrations" FROM loyvanta_runtime'
+expect_verify_fails_migrations 'DROP POLICY loyvanta_runtime_read_migrations ON loyvanta."_prisma_migrations"'
+expect_verify_fails_migrations 'CREATE POLICY otra ON loyvanta."_prisma_migrations" FOR ALL TO loyvanta_runtime USING (true)'
+expect_verify_fails_migrations 'GRANT SELECT (migration_name) ON loyvanta."_prisma_migrations" TO loyvanta_api'
+expect_verify_fails_migrations 'GRANT SELECT (migration_name) ON loyvanta."_prisma_migrations" TO loyvanta_runtime WITH GRANT OPTION'
+echo "ok: --verify rechaza accesos de más a _prisma_migrations"

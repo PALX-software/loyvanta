@@ -27,6 +27,7 @@ import memberEliteRouter from "./routes/memberElite";
 import { handleMercadoPagoWebhook } from "./routes/mercadopagoWebhook";
 import { allowedOrigins } from "./lib/productionConfig";
 import { prisma } from "./lib/prisma";
+import { checkReadiness, Readiness } from "./lib/migrationStatus";
 import { AuthedRequest } from "./middleware/auth";
 import { TenantScopeError } from "./lib/tenant";
 
@@ -68,30 +69,34 @@ app.get("/health", (_req, res) => {
   try { imageUploads = imageStore().uploadsEnabled; } catch { /* misconfigured storage: report uploads as unavailable */ }
   res.json({ ok: true, imageUploads });
 });
-// /ready es público: se guarda el resultado unos segundos para que una ráfaga de peticiones
-// no gaste las pocas conexiones de la base (loyvanta_api admite 5). Las peticiones que
-// llegan mientras se comprueba comparten la misma consulta.
+// /ready es público: comprueba la conexión a la base y que la base tenga aplicadas todas las
+// migraciones de esta imagen (src/lib/migrationStatus.ts); el despliegue automático no le pasa
+// tráfico a una revisión nueva hasta que responde {"ok":true}. Solo devuelve un booleano y un
+// código, sin nombres de migraciones. Se guarda el resultado unos segundos para que una ráfaga
+// de peticiones no gaste las pocas conexiones de la base (loyvanta_api admite 5). Las
+// peticiones que llegan mientras se comprueba comparten la misma consulta.
 export const READY_CACHE_MS = 5000;
-let readyCache: { ok: boolean; at: number } | undefined;
-let readyCheck: Promise<boolean> | undefined;
+let readyCache: { result: Readiness; at: number } | undefined;
+let readyCheck: Promise<Readiness> | undefined;
 export function resetReadyCache() {
   readyCache = undefined;
   readyCheck = undefined;
 }
-async function databaseReady(): Promise<boolean> {
-  if (readyCache && Date.now() - readyCache.at < READY_CACHE_MS) return readyCache.ok;
-  readyCheck ??= prisma.user.findFirst({ select: { id: true } })
-    .then(() => true, () => false)
-    .then((ok) => {
-      readyCache = { ok, at: Date.now() };
+async function readiness(): Promise<Readiness> {
+  if (readyCache && Date.now() - readyCache.at < READY_CACHE_MS) return readyCache.result;
+  readyCheck ??= checkReadiness()
+    .catch((): Readiness => ({ ok: false, code: "DATABASE_UNAVAILABLE" }))
+    .then((result) => {
+      readyCache = { result, at: Date.now() };
       readyCheck = undefined;
-      return ok;
+      return result;
     });
   return readyCheck;
 }
 app.get("/ready", async (_req, res) => {
-  if (await databaseReady()) res.json({ ok: true });
-  else res.status(503).json({ ok: false });
+  const result = await readiness();
+  if (result.ok) res.json({ ok: true });
+  else res.status(503).json({ ok: false, code: result.code });
 });
 
 app.use("/public", publicLeadsRouter);

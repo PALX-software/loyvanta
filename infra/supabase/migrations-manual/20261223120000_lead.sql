@@ -287,6 +287,26 @@ BEGIN
     RAISE EXCEPTION 'Permiso % inesperado en Lead', 'REFERENCES'; END IF;
   IF has_table_privilege('loyvanta_runtime', 'loyvanta."Lead"', 'TRIGGER') IS DISTINCT FROM false THEN
     RAISE EXCEPTION 'Permiso % inesperado en Lead', 'TRIGGER'; END IF;
+  -- _prisma_migrations: el runtime nunca escribe ni tiene permisos de tabla completa; solo
+  -- puede leer migration_name, finished_at y rolled_back_at (para /ready) con una política FOR SELECT.
+  IF has_any_column_privilege(rt, 'loyvanta."_prisma_migrations"'::regclass, 'INSERT,UPDATE,REFERENCES')
+     OR has_table_privilege(rt, 'loyvanta."_prisma_migrations"'::regclass, 'SELECT') OR has_table_privilege(rt, 'loyvanta."_prisma_migrations"'::regclass, 'DELETE')
+     OR has_table_privilege(rt, 'loyvanta."_prisma_migrations"'::regclass, 'TRUNCATE') OR has_table_privilege(rt, 'loyvanta."_prisma_migrations"'::regclass, 'TRIGGER') THEN
+    RAISE EXCEPTION 'El runtime no debe escribir en _prisma_migrations ni leer la tabla completa'; END IF;
+  IF (SELECT coalesce(array_agg(a.attname::text ORDER BY a.attname::text), '{}') FROM pg_attribute a
+       WHERE a.attrelid = 'loyvanta."_prisma_migrations"'::regclass AND a.attnum > 0 AND NOT a.attisdropped
+         AND has_column_privilege(rt, a.attrelid, a.attnum, 'SELECT')) = ARRAY['finished_at','migration_name','rolled_back_at']::text[] THEN
+    IF (SELECT count(*) FROM pg_policies WHERE schemaname = 'loyvanta' AND tablename = '_prisma_migrations') <> 1 OR NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'loyvanta'
+         AND tablename = '_prisma_migrations' AND policyname = 'loyvanta_runtime_read_migrations' AND permissive = 'PERMISSIVE'
+         AND cmd = 'SELECT' AND roles = ARRAY['loyvanta_runtime']::name[] AND qual = 'true' AND with_check IS NULL) THEN
+      RAISE EXCEPTION 'La política de lectura de _prisma_migrations no es la esperada'; END IF;
+  ELSIF (SELECT coalesce(array_agg(a.attname::text ORDER BY a.attname::text), '{}') FROM pg_attribute a
+       WHERE a.attrelid = 'loyvanta."_prisma_migrations"'::regclass AND a.attnum > 0 AND NOT a.attisdropped
+         AND has_column_privilege(rt, a.attrelid, a.attnum, 'SELECT')) = '{}'::text[] THEN
+    IF (SELECT count(*) FROM pg_policies WHERE schemaname = 'loyvanta' AND tablename = '_prisma_migrations') <> 0 THEN
+      RAISE EXCEPTION 'Hay políticas en _prisma_migrations sin el permiso de lectura del runtime'; END IF;
+  ELSE
+    RAISE EXCEPTION 'El runtime solo puede leer migration_name, finished_at y rolled_back_at de _prisma_migrations'; END IF;
   -- Solo las tablas esperadas (más sus índices): sin vistas, secuencias ni funciones.
   IF (SELECT array_agg(c.relname::text ORDER BY c.relname::text) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
       WHERE n.nspname = 'loyvanta' AND c.relkind = 'r') IS DISTINCT FROM ARRAY['Admin','AssistantRun','Coupon','FraudAlert','FraudAlertEvent','Lead','Plaza','PointsTransaction','Promotion','PromotionRedemption','Retailer','Store','User','UserCoupon','_prisma_migrations']::text[] THEN
@@ -304,17 +324,19 @@ BEGIN
                     aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) a
              WHERE n.nspname = 'loyvanta' AND a.grantee NOT IN (c.relowner, rt)) THEN
     RAISE EXCEPTION 'Hay permisos de tabla para roles no autorizados en loyvanta'; END IF;
+  -- Permisos por columna: solo la lectura de _prisma_migrations por el runtime (ver MIGRATIONS_READ_COLUMNS).
   IF EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace JOIN pg_attribute att ON att.attrelid = c.oid
-             WHERE n.nspname = 'loyvanta' AND att.attacl IS NOT NULL) THEN
-    RAISE EXCEPTION 'No se esperan permisos por columna en loyvanta'; END IF;
-  IF has_any_column_privilege(rt, 'loyvanta."_prisma_migrations"', 'SELECT,INSERT,UPDATE,REFERENCES') THEN
-    RAISE EXCEPTION 'El runtime no debe acceder a _prisma_migrations'; END IF;
-  -- Políticas: exactamente una por tabla de la app, permisiva, FOR ALL, solo para el runtime, sin condiciones.
-  IF (SELECT count(*) FROM pg_policies WHERE schemaname = 'loyvanta') <> 14
-     OR EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'loyvanta' AND (
+             WHERE n.nspname = 'loyvanta' AND att.attacl IS NOT NULL
+               AND (c.relname <> '_prisma_migrations' OR att.attname::text NOT IN ('finished_at','migration_name','rolled_back_at')
+                    OR EXISTS (SELECT 1 FROM aclexplode(att.attacl) a
+                               WHERE a.grantee <> rt OR a.privilege_type <> 'SELECT' OR a.is_grantable))) THEN
+    RAISE EXCEPTION 'No se esperan permisos por columna en loyvanta (salvo la lectura de _prisma_migrations)'; END IF;
+  -- Políticas: exactamente una por tabla de la app, permisiva, FOR ALL, solo para el runtime, sin condiciones
+  -- (las de _prisma_migrations se comprueban arriba).
+  IF (SELECT count(*) FROM pg_policies WHERE schemaname = 'loyvanta' AND tablename <> '_prisma_migrations') <> 14
+     OR EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'loyvanta' AND tablename <> '_prisma_migrations' AND (
           policyname <> 'loyvanta_runtime_access' OR permissive <> 'PERMISSIVE' OR cmd <> 'ALL'
-          OR roles <> ARRAY['loyvanta_runtime']::name[] OR qual <> 'true' OR with_check <> 'true'
-          OR tablename = '_prisma_migrations')) THEN
+          OR roles <> ARRAY['loyvanta_runtime']::name[] OR qual <> 'true' OR with_check <> 'true')) THEN
     RAISE EXCEPTION 'Las políticas RLS no son las esperadas'; END IF;
   -- Esquema: el runtime usa loyvanta sin crear objetos; PUBLIC, anon y authenticated no tienen nada en él.
   IF has_schema_privilege(rt, 'loyvanta', 'CREATE') OR NOT has_schema_privilege(rt, 'loyvanta', 'USAGE')
