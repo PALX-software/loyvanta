@@ -46,7 +46,7 @@ export default function RegisterScreen({ navigation }: Props) {
             <Text style={styles.logo}>
               Loy<Text style={{ color: colors.secondary }}>vanta</Text>
             </Text>
-            <Text style={styles.tagline}>Únete y empieza a acumular beneficios</Text>
+            <Text style={styles.tagline}>Únete y empieza a acumular puntos</Text>
           </View>
 
           <View style={styles.form}>

@@ -27,8 +27,6 @@ export interface WalletData {
   nextTier: Tier | null;
   pointsToNext: number;
   validUntil: string;
-  expiringPoints: number | null;
-  expiringInDays: number | null;
   isElite: boolean;
   activeCoupons: WalletCoupon[];
 }
