@@ -3,9 +3,10 @@ import { prisma } from "./prisma";
 import { ELITE_RENEWAL_GRACE_MS } from "./elite";
 import {
   cancelPreapproval,
-  findApprovedPaymentIds,
   getPreapproval,
   hasEliteTerms,
+  isPermanentRefundError,
+  listPreapprovalPayments,
   MpPreapproval,
   refundPayment,
 } from "./mercadopago";
@@ -207,6 +208,30 @@ export function mercadoPagoNextState(
   }
 }
 
+// A charged preapproval of a subscription that never granted Elite, already canceled in
+// Mercado Pago, is only flagged for a person if a charge is still unrefunded: an approved
+// payment remains, or Mercado Pago lists no payment at all (nothing shows it was refunded).
+// After our own automatic refund and cancellation it is not flagged again. Ids only.
+async function logCanceledChargeReview(subscription: string, preapproval: string | null) {
+  let pending: string[] | null = null;
+  if (preapproval) {
+    try {
+      const { approved, refunded } = await listPreapprovalPayments(preapproval);
+      // Every listed charge refunded: nothing left to review.
+      if (!approved.length && refunded.length) return;
+      pending = approved;
+    } catch {
+      // Mercado Pago could not be read: flag it, to be safe.
+      pending = null;
+    }
+  }
+  console.error("[elite] Preapproval cancelada con cobros y sin Elite; verificar a mano que el cobro esté reembolsado", {
+    subscription,
+    preapproval,
+    ...(pending?.length ? { payments: pending } : {}),
+  });
+}
+
 export type MpSyncResult = { row: Subscription; ignored?: string; refunded?: boolean };
 export type MpSyncOptions = { approvedPayment?: boolean; paymentId?: string };
 
@@ -262,13 +287,7 @@ export async function syncMercadoPagoSubscription(id: string, opts: MpSyncOption
       snapshot = result.stale;
       continue;
     }
-    if (result.review) {
-      // Ids only in the logs.
-      console.error("[elite] Preapproval cancelada con cobros y sin Elite; verificar a mano que el cobro esté reembolsado", {
-        subscription: result.row?.id ?? id,
-        preapproval: result.row?.providerSubscriptionId ?? null,
-      });
-    }
+    if (result.review) await logCanceledChargeReview(result.row?.id ?? id, result.row?.providerSubscriptionId ?? null);
     if (!result.cancelAtProvider && !result.refund) return { row: result.row as Subscription, ignored: result.ignored };
 
     const row = result.row ?? (await prisma.subscription.findUniqueOrThrow({ where: { id } }));
@@ -281,29 +300,50 @@ export async function syncMercadoPagoSubscription(id: string, opts: MpSyncOption
       // first, so the payment is never refunded twice. Only an approved payment's own id
       // is used; any other notification (e.g. of a rejected retry) looks the payment up.
       let paymentId: string | null = null;
+      let alreadyRefunded = false;
       if (opts.approvedPayment && opts.paymentId) {
         paymentId = opts.paymentId;
       } else if (row.providerSubscriptionId) {
-        const approved = await findApprovedPaymentIds(row.providerSubscriptionId);
+        const { approved, refunded: refundedIds } = await listPreapprovalPayments(row.providerSubscriptionId);
         paymentId = approved[0] ?? null;
+        // No approved charge left but a refunded one: an earlier delivery already refunded
+        // it (e.g. the refund went through and the cancellation failed); only cancel now.
+        alreadyRefunded = !paymentId && refundedIds.length > 0;
         if (approved.length > 1) {
-          console.error("[elite] Varios cobros aprobados sin Elite; se reembolsa el último y los anteriores se revisan a mano", {
+          console.error("[elite] Varios cobros aprobados sin Elite; se reembolsa el último y los anteriores se reembolsarán en la siguiente notificación o a mano", {
             subscription: row.id,
             preapproval: row.providerSubscriptionId,
             payments: approved.slice(1),
           });
         }
       }
-      if (!paymentId) {
+      if (alreadyRefunded) {
+        refunded = true;
+      } else if (!paymentId) {
         console.error("[elite] Cobro aprobado sin Elite y sin pago identificable; revisar y reembolsar a mano", {
           subscription: row.id,
           preapproval: row.providerSubscriptionId ?? null,
         });
         refunded = false;
       } else {
-        const refund = await refundPayment(paymentId);
+        let refund: Awaited<ReturnType<typeof refundPayment>> = null;
+        let rejected = false;
+        try {
+          refund = await refundPayment(paymentId);
+        } catch (err) {
+          // Network errors, timeouts and 5xx are retried (the preapproval stays authorized
+          // and Mercado Pago repeats the notification). A refund refused for good must not
+          // keep the preapproval alive, or the next monthly charge would go through.
+          if (!isPermanentRefundError(err)) throw err;
+          console.error("[elite] Mercado Pago rechazó el reembolso; se cancela la suscripción y el cobro se revisa y reembolsa a mano", {
+            subscription: row.id,
+            payment: paymentId,
+            status: (err as { status?: number }).status ?? null,
+          });
+          rejected = true;
+        }
         if (refund) console.warn("[elite] Cobro de Mercado Pago sin Elite reembolsado", { subscription: row.id, payment: paymentId });
-        else console.error("[elite] Mercado Pago no encontró el pago a reembolsar; revisar a mano", { subscription: row.id, payment: paymentId });
+        else if (!rejected) console.error("[elite] Mercado Pago no encontró el pago a reembolsar; revisar a mano", { subscription: row.id, payment: paymentId });
         refunded = Boolean(refund);
       }
     }

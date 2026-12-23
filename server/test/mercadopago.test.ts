@@ -22,8 +22,11 @@ const mp = {
   // When set, the init_point Mercado Pago returns for new preapprovals.
   initPoint: null as string | null,
   refunds: [] as { paymentId: string; key: string }[],
-  // Refund requests that answer 500 before the fake starts accepting them.
+  // Refund requests that answer failRefundStatus (500 by default) before the fake starts accepting them.
   failRefunds: 0,
+  failRefundStatus: 500,
+  // Cancellations (PUT status cancelled) that answer 500 before the fake starts accepting them.
+  failCancels: 0,
 };
 
 async function fakeFetch(input: string | URL | Request, init: RequestInit = {}) {
@@ -41,9 +44,13 @@ async function fakeFetch(input: string | URL | Request, init: RequestInit = {}) 
   if (refund && method === "POST") {
     if (mp.failRefunds > 0) {
       mp.failRefunds -= 1;
-      return json(500, { message: "error" });
+      return json(mp.failRefundStatus, { message: "error" });
     }
     mp.refunds.push({ paymentId: refund[1], key: headers["x-idempotency-key"] });
+    // Like Mercado Pago, the refunded charge is no longer reported as approved.
+    for (const ap of Object.values(mp.payments)) {
+      if (String(ap.payment?.id) === refund[1]) ap.payment.status = "refunded";
+    }
     return json(201, { id: 1000 + mp.refunds.length, payment_id: Number(refund[1]), status: "approved" });
   }
   const [, resource, id] = url.pathname.split("/");
@@ -65,6 +72,10 @@ async function fakeFetch(input: string | URL | Request, init: RequestInit = {}) 
   if (resource === "preapproval" && id) {
     const found = mp.preapprovals[id];
     if (!found) return json(404, { message: "not found" });
+    if (method === "PUT" && body?.status === "cancelled" && mp.failCancels > 0) {
+      mp.failCancels -= 1;
+      return json(500, { message: "error" });
+    }
     if (method === "PUT") Object.assign(found, body);
     return json(200, found);
   }
@@ -190,6 +201,8 @@ beforeEach(async () => {
   mp.initPoint = null;
   mp.refunds = [];
   mp.failRefunds = 0;
+  mp.failRefundStatus = 500;
+  mp.failCancels = 0;
   process.env.MERCADOPAGO_ACCESS_TOKEN = MP_TOKEN;
   process.env.MERCADOPAGO_WEBHOOK_SECRET = MP_SECRET;
   process.env.STRIPE_WEBHOOK_SECRET = STRIPE_WEBHOOK_SECRET;
@@ -1153,6 +1166,7 @@ describe("late charges known only from the preapproval's notification", () => {
     expect((await notify(pid)).status).toBe(200);
     expect(mp.refunds).toEqual([{ paymentId: "880022", key: "elite-refund:880022" }]);
     const review = error.mock.calls.find((c) => String(c[0]).includes("Varios cobros aprobados"));
+    expect(String(review?.[0])).toContain("los anteriores se reembolsarán en la siguiente notificación o a mano");
     expect(review?.[1]).toEqual({ subscription: row.id, preapproval: pid, payments: ["880021"] });
     expect(JSON.stringify(error.mock.calls)).not.toContain("@");
   });
@@ -1167,6 +1181,81 @@ describe("late charges known only from the preapproval's notification", () => {
     const review = error.mock.calls.find((c) => String(c[0]).includes("verificar a mano"));
     expect(review?.[1]).toEqual({ subscription: row.id, preapproval: pid });
     expect(JSON.stringify(error.mock.calls)).not.toContain("@");
+  });
+
+  it("after the automatic refund and cancellation, the canceled preapproval's notification asks for no manual review", async () => {
+    const { pid } = await replacedCheckout();
+    authorize(pid);
+    mp.payments["9630"] = { id: 9630, preapproval_id: pid, status: "processed", date_created: "2026-12-01T10:00:00.000-06:00", payment: { id: 880031, status: "approved" } };
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    onTestFinished(() => error.mockRestore());
+    expect((await notify(pid)).status).toBe(200);
+    expect(mp.refunds).toEqual([{ paymentId: "880031", key: "elite-refund:880031" }]);
+    expect(mp.preapprovals[pid].status).toBe("cancelled");
+    // Mercado Pago notifies the cancellation we just made.
+    expect((await notify(pid)).status).toBe(200);
+    expect(error.mock.calls.map((c) => String(c[0])).filter((m) => m.includes("a mano"))).toEqual([]);
+    expect(mp.refunds.length).toBe(1);
+  });
+
+  it("a canceled preapproval with a charge still approved is flagged with its payment ids", async () => {
+    const { row, pid } = await replacedCheckout();
+    Object.assign(mp.preapprovals[pid], { status: "cancelled", summarized: { charged_quantity: 1, last_charged_date: new Date().toISOString() } });
+    mp.payments["9640"] = { id: 9640, preapproval_id: pid, status: "processed", date_created: "2026-12-01T10:00:00.000-06:00", payment: { id: 880041, status: "approved" } };
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    onTestFinished(() => error.mockRestore());
+    expect((await notify(pid)).status).toBe(200);
+    const review = error.mock.calls.find((c) => String(c[0]).includes("verificar a mano"));
+    expect(review?.[1]).toEqual({ subscription: row.id, preapproval: pid, payments: ["880041"] });
+  });
+
+  it("refund done but cancellation failed: the retry only cancels, without asking to refund by hand", async () => {
+    const { pid } = await replacedCheckout();
+    authorize(pid);
+    mp.payments["9650"] = { id: 9650, preapproval_id: pid, status: "processed", date_created: "2026-12-01T10:00:00.000-06:00", payment: { id: 880051, status: "approved" } };
+    mp.failCancels = 1;
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    onTestFinished(() => error.mockRestore());
+    expect((await notify(pid)).status).toBe(500);
+    expect(mp.refunds).toEqual([{ paymentId: "880051", key: "elite-refund:880051" }]);
+    expect(mp.preapprovals[pid].status).toBe("authorized");
+    // Mercado Pago retries the notification, and then notifies the cancellation.
+    expect((await notify(pid)).status).toBe(200);
+    expect(mp.preapprovals[pid].status).toBe("cancelled");
+    expect((await notify(pid)).status).toBe(200);
+    expect(error.mock.calls.map((c) => String(c[0])).filter((m) => m.includes("a mano"))).toEqual([]);
+    expect(mp.refunds.length).toBe(1);
+  });
+
+  it("a refund Mercado Pago refuses for good (4xx) is logged for review and the preapproval is still canceled", async () => {
+    const { row, pid } = await replacedCheckout();
+    authorize(pid);
+    mp.payments["9660"] = { id: 9660, preapproval_id: pid, status: "processed", date_created: "2026-12-01T10:00:00.000-06:00", payment: { id: 880061, status: "approved" } };
+    mp.failRefunds = 1;
+    mp.failRefundStatus = 400;
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    onTestFinished(() => error.mockRestore());
+    expect((await notify(pid)).status).toBe(200);
+    expect(mp.refunds).toEqual([]);
+    expect(mp.preapprovals[pid].status).toBe("cancelled");
+    const review = error.mock.calls.find((c) => String(c[0]).includes("rechazó el reembolso"));
+    expect(review?.[1]).toEqual({ subscription: row.id, payment: "880061", status: 400 });
+    expect(JSON.stringify(error.mock.calls)).not.toContain("@");
+  });
+
+  it("a refund that fails with 429 or 5xx is still retried: the preapproval stays authorized", async () => {
+    const { pid } = await replacedCheckout();
+    authorize(pid);
+    mp.payments["9670"] = { id: 9670, preapproval_id: pid, status: "processed", date_created: "2026-12-01T10:00:00.000-06:00", payment: { id: 880071, status: "approved" } };
+    mp.failRefunds = 1;
+    mp.failRefundStatus = 429;
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    onTestFinished(() => error.mockRestore());
+    expect((await notify(pid)).status).toBe(500);
+    expect(mp.preapprovals[pid].status).toBe("authorized");
+    expect((await notify(pid)).status).toBe(200);
+    expect(mp.refunds).toEqual([{ paymentId: "880071", key: "elite-refund:880071" }]);
+    expect(mp.preapprovals[pid].status).toBe("cancelled");
   });
 
   it("does not refund a preapproval that was never charged, nor one that granted Elite", async () => {
