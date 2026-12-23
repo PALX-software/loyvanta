@@ -25,7 +25,8 @@ test("Elite muestra el precio con IVA incluido y los beneficios reales", () => {
   assert.match(web, /MXN al mes, IVA incluido/);
   assert.match(web, /El doble de puntos en cada compra registrada en locales participantes/);
   assert.match(web, /Lo conservas hasta el fin del periodo pagado aunque canceles/);
-  assert.match(web, /Gana el doble de puntos en tus compras, sin esperar a subir de nivel/);
+  assert.match(web, /Gana el doble de puntos en cada compra registrada en locales participantes\./);
+  assert.match(web, /★ SUSCRIPCIÓN MENSUAL/);
   assert.match(mobile, /Gana el doble de puntos en tus compras por \$\{subscription\.priceMxn\.toLocaleString\("es-MX"\)\} MXN al mes, IVA incluido/);
   assert.match(ELITE_SOURCES["web inicio del miembro"], /\$199 MXN al mes, IVA incluido/);
   for (const text of [web, mobile]) {
@@ -60,7 +61,7 @@ test("el aviso de privacidad describe la huella de IP sin llamarla irreversible 
 // Textos que ven socios, locatarios, administradores y el asistente: ninguno promete
 // beneficios que el producto no tiene. Los niveles se asignan solos por puntos y no dan
 // beneficios propios; Elite solo duplica los puntos de las compras registradas.
-const USER_FACING_ROOTS = ["../app", "../public", "../../mobile/src", "../../marketing", "../../server/knowledge"];
+const USER_FACING_ROOTS = ["../app", "../public", "../../mobile/src", "../../marketing", "../../server/knowledge", "../../server/src/assistant"];
 // Archivos sueltos con textos que se muestran: configuración de la app y datos de demostración.
 const USER_FACING_FILES = ["../../mobile/app.json", "../../server/prisma/seed.ts"];
 const USER_FACING_EXT = /\.(tsx?|mjs|md|html|json|txt|xml|svg|webmanifest)$/;
@@ -68,9 +69,14 @@ const NONEXISTENT_BENEFITS = [
   /lounge|valet|personal shopper|preventa|private shopping/i,
   /\bVIP\b/i,
   /sala\s+vip|eventos exclusivos/i,
-  /exclusiv/i,
+  /exclusiv[oa]s?\b/i,
   /prioritari/i,
   /1[.,]5\s?x/i,
+  // Elite es una suscripción mensual de puntos dobles, no una membresía premium o de lujo.
+  /\bpremium\b/i,
+  /\blujo\b/i,
+  // Frases ya retiradas: Elite no sustituye a los niveles.
+  /sin esperar a subir de nivel/i,
 ];
 // Excepciones mínimas, línea por línea:
 // - la base del asistente aclara lo que Elite NO incluye, para poder negarlo;
@@ -98,7 +104,7 @@ function userFacingFiles() {
 
 test("ningún texto para usuarios promete lounges, valet, Personal Shopper, VIP, exclusividad, prioridad, preventas ni 1.5x por nivel", () => {
   const files = userFacingFiles();
-  for (const expected of ["04-upsell-elite.html", "niveles-y-puntos.md", "app.json", "seed.ts", "DirectoryScreen.tsx", "Pricing.tsx"]) {
+  for (const expected of ["04-upsell-elite.html", "niveles-y-puntos.md", "app.json", "seed.ts", "DirectoryScreen.tsx", "Pricing.tsx", "assistant/tools.ts"]) {
     assert.ok(files.some((f) => f.endsWith(expected)), expected);
   }
   const found = [];
@@ -113,8 +119,14 @@ test("ningún texto para usuarios promete lounges, valet, Personal Shopper, VIP,
 
 test("el escáner detecta cada patrón prohibido", () => {
   for (const sample of ["Acceso a lounges", "Valet parking", "Personal Shopper", "preventa", "Private Shopping", "Parking VIP",
-    "Sala VIP", "eventos exclusivos", "cupones exclusivos", "atención prioritaria", "1.5x de puntos", "gana 1,5 x"]) {
+    "Sala VIP", "eventos exclusivos", "cupones exclusivos", "atención prioritaria", "1.5x de puntos", "gana 1,5 x",
+    "Beneficio exclusivo", "promoción exclusiva", "MEMBRESÍA PREMIUM", "onboarding premium", "experiencia de lujo",
+    "Gana el doble, sin esperar a subir de nivel"]) {
     assert.ok(NONEXISTENT_BENEFITS.some((re) => re.test(sample)), sample);
+  }
+  // Los identificadores de código no son textos: premiumBadge no cuenta (y ya se llama multiplierBadge).
+  for (const sample of ["styles.premiumBadge", "lujoso", "exclusividades"]) {
+    assert.ok(!NONEXISTENT_BENEFITS.some((re) => re.test(sample)), sample);
   }
 });
 
@@ -136,10 +148,17 @@ test("textos de bienvenida, Elite, directorio y paneles acordados", () => {
   assert.match(read("../../marketing/emails/01-bienvenida.html"), /Te damos la bienvenida a Loyvanta en tu plaza favorita/);
   const upsell = read("../../marketing/emails/04-upsell-elite.html");
   assert.equal(upsell.match(/¿Quieres que tus compras sumen el doble\?/g)?.length, 3);
-  assert.match(read("../../mobile/src/screens/DirectoryScreen.tsx"), /★ GANA \{item\.pointsPerUnit\}x/);
+  assert.match(read("../../mobile/src/screens/DirectoryScreen.tsx"), /\{item\.pointsPerUnit > 1 && \([\s\S]{0,120}★ GANA \{item\.pointsPerUnit\}x/);
+  for (const page of ["../app/miembro/dashboard/page.tsx", "../app/miembro/dashboard/directorio/page.tsx"]) {
+    const text = read(page);
+    assert.match(text, /\{s\.pointsPerUnit > 1 && \([\s\S]{0,200}★ GANA \{s\.pointsPerUnit\}x/, page);
+    assert.doesNotMatch(text, /GANAS|GANA \{s\.pointsPerUnit\}x ★/, page);
+  }
   assert.match(read("../app/miembro/dashboard/MiembroShell.tsx"), />MI CUENTA</);
   const admin = read("../app/admin/dashboard/page.tsx");
-  assert.match(admin, /"ALTO ENGAGEMENT"/);
+  assert.match(admin, /"ALTA PARTICIPACIÓN"/);
+  assert.doesNotMatch(admin, /ENGAGEMENT|REPORTE LISTO|Fin de Semana/);
+  assert.match(admin, /label="ACCESO RÁPIDO"\s+title="Reportes financieros"\s+description="Consulta el resumen financiero del programa\."/);
   for (const text of [admin, read("../app/admin/dashboard/AdminShell.tsx"), read("../app/miembro/dashboard/MiembroShell.tsx")]) {
     assert.doesNotMatch(text, /GESTIÓN PREMIUM|PREMIUM ELITE|ecosistema premium/);
   }
@@ -165,8 +184,51 @@ test("correos de niveles y de Elite: solo funciones reales, precio con IVA y raz
 test("el alta de locatarios y los paneles no prometen beneficios premium por multiplicador o nivel", () => {
   assert.doesNotMatch(read("../app/admin/dashboard/locatarios/page.tsx"), /beneficios premium/);
   const alta = read("../app/admin/dashboard/locatarios/nuevo/page.tsx");
-  assert.doesNotMatch(alta, /BENEFICIOS PLATINUM|VIP Special|Private Shopping/);
+  assert.doesNotMatch(alta, /BENEFICIOS PLATINUM|VIP Special|Private Shopping|PLATINUM PARTNER|Loyvanta Malls|onboarding/);
+  assert.match(alta, /ALTA DE LOCATARIO/);
+  assert.match(alta, /integrar una nueva marca al programa de la plaza/);
+  assert.match(alta, /para completar el alta\./);
+  // Tuteo en todo el alta.
+  assert.doesNotMatch(alta, /\b(Complete|Asegúrese|Defina|Ingrese|Seleccione)\b/);
   assert.doesNotMatch(read("../app/miembro/dashboard/page.tsx"), /acceso prioritario/);
   assert.doesNotMatch(read("../app/miembro/dashboard/directorio/page.tsx"), /beneficios exclusivos/);
   assert.match(read("../../server/knowledge/niveles-y-puntos.md"), /no dan beneficios propios/);
+});
+
+test("la membresía no vence: se muestra «Socio desde», nunca una fecha de vencimiento", () => {
+  const MEMBERSHIP_EXPIRY = /válid[oa] (hasta|por un año)|VIGENTE HASTA/i;
+  const found = [];
+  for (const file of userFacingFiles()) {
+    read(file).split("\n").forEach((line, i) => {
+      if (MEMBERSHIP_EXPIRY.test(line)) found.push(`${file}:${i + 1}`);
+    });
+  }
+  assert.deepEqual(found, []);
+  for (const sample of ["Válido hasta marzo", "válida por un año", "VIGENTE HASTA"]) assert.match(sample, MEMBERSHIP_EXPIRY);
+  for (const page of ["billetera", "campanas", "perfil"]) {
+    const text = read(`../app/miembro/dashboard/${page}/page.tsx`);
+    assert.match(text, /memberSinceLabel\(wallet\.memberSince\)/, page);
+    assert.doesNotMatch(text, /wallet\.validUntil|>Vigencia</, page);
+  }
+  const card = read("../../mobile/src/components/MembershipCard.tsx");
+  assert.match(card, /Socio desde \{since\}/);
+  assert.doesNotMatch(card, /validUntil/);
+  assert.match(read("../../server/knowledge/faq-socios.md"), /La membresía es gratuita y no vence\./);
+});
+
+test("sin reseñas inventadas ni marcas reales en los datos de demostración", () => {
+  const dashboard = read("../app/comercio/dashboard/page.tsx");
+  assert.doesNotMatch(dashboard, /Rating de Marca|reseñas|analytics\.rating|reviewCount/);
+  const seed = read("../../server/prisma/seed.ts");
+  assert.match(seed, /rating: null,\s+reviewCount: null,/);
+  assert.doesNotMatch(seed, /rating: \d|reviewCount: \d/);
+  assert.doesNotMatch(seed, /Saint Laurent|Zara|ZARA|Skyline|Gift Card|ecosistema/);
+  assert.match(seed, /"10% en tu siguiente compra"/);
+  assert.match(seed, /perks: "Envío a domicilio,Reserva en línea"/);
+  const email = read("../../marketing/emails/02-activacion.html");
+  assert.doesNotMatch(email, /Saint Laurent|Zara/);
+  for (const spec of ["02-miembro", "04-canjes"]) {
+    const text = read(`../e2e/${spec}.spec.ts`);
+    assert.doesNotMatch(text, /10 % en tu siguiente compra/, spec);
+  }
 });

@@ -103,7 +103,7 @@ export default function LocatariosPage() {
         <div>
           <h1 className="text-3xl font-bold text-mp-navy">Directorio de Comercios</h1>
           <p className="mt-2 max-w-xl text-sm text-mp-navy/60">
-            Administra la red de locatarios integrados al ecosistema Loyvanta Malls.
+            Administra la red de locatarios integrados al programa de la plaza.
           </p>
         </div>
         <Link

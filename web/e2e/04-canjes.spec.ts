@@ -40,9 +40,9 @@ test.describe("Canjes del miembro", () => {
     await second.goto("/miembro/dashboard/billetera");
 
     const open = async (p: Page) => {
-      await p.getByTestId("wallet-coupon").filter({ hasText: "10 % en tu siguiente compra" })
+      await p.getByTestId("wallet-coupon").filter({ hasText: "10% en tu siguiente compra" })
         .getByRole("button", { name: "Usar cupón" }).click();
-      const dialog = p.getByRole("dialog", { name: "10 % en tu siguiente compra" });
+      const dialog = p.getByRole("dialog", { name: "10% en tu siguiente compra" });
       await expect(dialog).toBeVisible();
       return dialog;
     };
@@ -52,7 +52,7 @@ test.describe("Canjes del miembro", () => {
     await first.getByRole("button", { name: "Confirmar uso" }).click();
     await expect(first.getByRole("status")).toContainText("Cupón utilizado el");
     await first.getByRole("button", { name: "Listo" }).click();
-    await expect(page.getByTestId("wallet-coupon").filter({ hasText: "10 % en tu siguiente compra" })).toHaveCount(0);
+    await expect(page.getByTestId("wallet-coupon").filter({ hasText: "10% en tu siguiente compra" })).toHaveCount(0);
 
     await other.getByRole("button", { name: "Confirmar uso" }).click();
     await expect(other.getByRole("alert")).toContainText("Este cupón ya no está disponible");

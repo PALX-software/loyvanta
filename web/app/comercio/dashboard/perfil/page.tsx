@@ -132,7 +132,7 @@ export default function BrandProfilePage() {
           <input
             value={tagline}
             onChange={(e) => setTagline(e.target.value)}
-            placeholder="Ej. Elevando cada detalle cotidiano a una experiencia de lujo."
+            placeholder="Ej. Bienestar cotidiano, a tu ritmo y cerca de ti."
             className="mt-1.5 w-full rounded-lg border border-black/10 px-3.5 py-2.5 text-sm outline-none focus:border-black"
           />
         </label>
@@ -142,7 +142,7 @@ export default function BrandProfilePage() {
           <input
             value={perks}
             onChange={(e) => setPerks(e.target.value)}
-            placeholder="Envío a domicilio, Apartado de prendas"
+            placeholder="Envío a domicilio, Reserva en línea"
             className="mt-1.5 w-full rounded-lg border border-black/10 px-3.5 py-2.5 text-sm outline-none focus:border-black"
           />
         </label>
