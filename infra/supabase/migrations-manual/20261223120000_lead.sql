@@ -1,7 +1,8 @@
 -- Migración incremental 20261223120000_leads para el proyecto Supabase dedicado de Loyvanta.
 -- Generado con: python3 infra/supabase/dedicated-setup.py --incremental 20261223120000_leads
 -- Lo ejecuta un operador autorizado (rol postgres), nunca la cuenta del runtime.
--- Idempotente: si la migración ya está registrada y sus tablas existen, no cambia nada.
+-- Idempotente: si la migración ya está registrada (terminada, sin revertir y con el mismo
+-- checksum) y sus tablas existen, no cambia nada.
 -- Si algo no cuadra (estado intermedio o permisos inesperados), revierte la transacción.
 
 BEGIN;
@@ -22,11 +23,17 @@ END $guard$;
 
 DO $apply$
 DECLARE
-  registered boolean := EXISTS (SELECT 1 FROM loyvanta."_prisma_migrations" WHERE migration_name = '20261223120000_leads');
+  -- Registros vigentes (los revertidos con `migrate resolve --rolled-back` no cuentan).
+  active integer := (SELECT count(*) FROM loyvanta."_prisma_migrations"
+                     WHERE migration_name = '20261223120000_leads' AND rolled_back_at IS NULL);
+  -- Aplicada de verdad: terminó, no se revirtió y es este mismo archivo (mismo checksum).
+  applied boolean := EXISTS (SELECT 1 FROM loyvanta."_prisma_migrations"
+                             WHERE migration_name = '20261223120000_leads' AND rolled_back_at IS NULL
+                               AND finished_at IS NOT NULL AND checksum = '38c16ece16266ee140b8f4ce9cedb3918950d219647e1eb2f26af7313beff4a0');
 BEGIN
-  IF registered AND to_regclass('loyvanta."Lead"') IS NOT NULL THEN
+  IF active = 1 AND applied AND to_regclass('loyvanta."Lead"') IS NOT NULL THEN
     RAISE NOTICE 'La migración 20261223120000_leads ya estaba aplicada; solo se revisan permisos';
-  ELSIF NOT registered AND to_regclass('loyvanta."Lead"') IS NULL THEN
+  ELSIF active = 0 AND to_regclass('loyvanta."Lead"') IS NULL THEN
     EXECUTE $migration$
 -- CreateTable
 CREATE TABLE "Lead" (
@@ -56,7 +63,7 @@ $migration$;
     INSERT INTO loyvanta."_prisma_migrations" (id, checksum, finished_at, migration_name, started_at, applied_steps_count)
     VALUES (gen_random_uuid()::text, '38c16ece16266ee140b8f4ce9cedb3918950d219647e1eb2f26af7313beff4a0', now(), '20261223120000_leads', now(), 1);
   ELSE
-    RAISE EXCEPTION 'Estado intermedio de 20261223120000_leads (registro o tablas a medias); abortar';
+    RAISE EXCEPTION 'Estado intermedio de 20261223120000_leads (registro sin terminar, con otro checksum, repetido o tablas a medias); abortar';
   END IF;
 END $apply$;
 
