@@ -17,12 +17,15 @@ interface Props {
 export default function PlazaPicker({ value, onChange }: Props) {
   const [plazas, setPlazas] = useState<PublicPlaza[] | null>(null);
   const [failed, setFailed] = useState(false);
+  // The plaza remembered on this phone is no longer listed (suspended or removed).
+  const [unavailable, setUnavailable] = useState(false);
 
   const load = useCallback(async () => {
     setFailed(false);
     try {
       const [{ data }, saved] = await Promise.all([api.get<PublicPlaza[]>("/public/plazas"), getSavedPlaza()]);
       setPlazas(data);
+      setUnavailable(!!saved && !data.some((p) => p.slug === saved));
       const preferred = data.find((p) => p.slug === saved) ?? (data.length === 1 ? data[0] : undefined);
       if (preferred && !value) onChange(preferred.slug);
     } catch {
@@ -45,8 +48,10 @@ export default function PlazaPicker({ value, onChange }: Props) {
         </Pressable>
       ) : !plazas ? (
         <ActivityIndicator color={colors.primary} style={{ alignSelf: "flex-start" }} />
+      ) : plazas.length === 0 ? (
+        <Text style={styles.hint} accessibilityLiveRegion="polite">Todavía no hay plazas disponibles.</Text>
       ) : (
-        <View style={styles.list} accessibilityRole="radiogroup">
+        <View style={styles.list} accessibilityRole="radiogroup" accessibilityLabel="Plaza">
           {plazas.map((p) => {
             const selected = p.slug === value;
             return (
@@ -65,6 +70,11 @@ export default function PlazaPicker({ value, onChange }: Props) {
           })}
         </View>
       )}
+      {unavailable ? (
+        <Text style={styles.error} accessibilityLiveRegion="polite">
+          La plaza que elegiste ya no está disponible. Elige otra o comunícate con la administración de tu plaza.
+        </Text>
+      ) : null}
       <Text style={styles.hint}>Tu cuenta y tus puntos son de la plaza donde te registras.</Text>
     </View>
   );
