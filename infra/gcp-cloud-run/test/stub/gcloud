@@ -138,6 +138,11 @@ print(json.dumps({"bindings": [{"role": r, "members": m} for r, m in roles.items
     n=$(( $(cat "$state/run/counter" 2>/dev/null || echo 0) + 1 ))
     echo "$n" >"$state/run/counter"
     rev="$(printf 'loyvanta-api-%05d' "$n")"
+    suffix="$(flag_value --revision-suffix)"
+    if [[ -n "$suffix" ]]; then
+      rev="loyvanta-api-$suffix"
+      [[ ! -e "$state/run/image.$rev" ]] || { echo "ERROR: la revisión $rev ya existe" >&2; exit 1; }
+    fi
     echo "$rev" >"$state/run/latest"
     image="$(flag_value --image)"
     printf '%s' "$image" >"$state/run/image.$rev"
@@ -182,7 +187,9 @@ print(json.dumps({
         rm -f "$state/run/candidate" "$state/run/split"
         if has_flag --to-latest; then cp "$state/run/latest" "$state/run/serving"; fi
         to="$(flag_value --to-revisions)"
-        if [[ -n "$to" ]]; then
+        if [[ -n "$to" && -e "$state/run/ignore-to-revisions" ]]; then
+          rm "$state/run/ignore-to-revisions"   # simula que Cloud Run no aplicó el cambio (una vez)
+        elif [[ -n "$to" ]]; then
           [[ "$to" == *=100 ]] || exit 3
           [[ -e "$state/run/image.${to%=100}" ]] || { echo "ERROR: revisión inexistente" >&2; exit 1; }
           echo "${to%=100}" >"$state/run/serving"
@@ -211,12 +218,20 @@ print(json.dumps({
   "iam workload-identity-pools")
     mkdir -p "$state/wif"
     if [[ "${positional[2]}" == providers ]]; then
-      sub="${positional[3]}" name="${positional[4]}" file="$state/wif/provider.${positional[4]}"
+      sub="${positional[3]}" file="$state/wif/provider.${positional[4]:-}"
       case "$sub" in
-        describe) [[ -e "$file" ]] || { echo "NOT_FOUND" >&2; exit 1; }; echo ACTIVE ;;
+        describe) [[ -e "$file" ]] || { echo "NOT_FOUND" >&2; exit 1; }
+          if [[ -e "$file.deleted" ]]; then echo DELETED; else echo ACTIVE; fi ;;
+        list)
+          for f in "$state/wif"/provider.*; do
+            [[ -e "$f" && "$f" != *.deleted ]] || continue
+            [[ -e "$f.deleted" ]] && ! has_flag --show-deleted && continue
+            echo "${f##*/provider.}"
+          done ;;
+        undelete) [[ -e "$file.deleted" ]] || exit 1; rm "$file.deleted" ;;
         create-oidc) [[ ! -e "$file" ]] || exit 1
           { echo "issuer=$(flag_value --issuer-uri)"; echo "mapping=$(flag_value --attribute-mapping)"; echo "condition=$(flag_value --attribute-condition)"; } >"$file" ;;
-        update-oidc) [[ -e "$file" ]] || exit 1
+        update-oidc) [[ -e "$file" && ! -e "$file.deleted" ]] || exit 1
           { echo "issuer=$(flag_value --issuer-uri)"; echo "mapping=$(flag_value --attribute-mapping)"; echo "condition=$(flag_value --attribute-condition)"; } >"$file" ;;
         *) exit 3 ;;
       esac

@@ -133,7 +133,22 @@ out="$(run_setup loyvanta-prueba us-east4 2>&1)" || { fail "corrida normal"; pri
 all_output+="$out"
 deploy_call="$(grep '^run deploy' "$GCLOUD_STUB_DIR/calls.log" || true)"
 check "corrida normal despliega con la versión confirmada" contains "DATABASE_URL=loyvanta-database-url:1," "$deploy_call"
-check "corrida normal no usa candidata" not_in "--no-traffic" "$deploy_call"
+check "corrida normal también despliega una candidata sin tráfico" contains "--no-traffic --tag candidata" "$deploy_call"
+check "corrida normal: comprueba /ready de la candidata" grep -qx "https://candidata---loyvanta-api-abc123-uk.a.run.app/ready" "$GCLOUD_STUB_DIR/curl.log"
+check "corrida normal: pasa el tráfico y quita la etiqueta" grep -q "^run services update-traffic loyvanta-api .*--remove-tags candidata --to-latest" "$GCLOUD_STUB_DIR/calls.log"
+
+# Corrida normal con migraciones pendientes: no mueve el tráfico y quita la etiqueta.
+echo MIGRATIONS_PENDING >"$GCLOUD_STUB_DIR/ready"
+serving_before="$(cat "$GCLOUD_STUB_DIR/state/run/serving")"
+reset_logs
+if out="$(run_setup loyvanta-prueba us-east4 2>&1)"; then fail "corrida normal con migraciones pendientes termina con error"; else pass "corrida normal con migraciones pendientes termina con error"; fi
+all_output+="$out"
+check "corrida normal con migraciones pendientes: no mueve el tráfico" bash -c '! grep -q -- "--to-latest" "$1"' _ "$GCLOUD_STUB_DIR/calls.log"
+check "corrida normal con migraciones pendientes: el tráfico sigue en la revisión anterior" test "$(cat "$GCLOUD_STUB_DIR/state/run/serving")" == "$serving_before"
+check "corrida normal con migraciones pendientes: quita la etiqueta candidata" test ! -e "$GCLOUD_STUB_DIR/state/run/tags/candidata"
+check "corrida normal con migraciones pendientes: lo explica" contains "faltan migraciones que espera este código" "$out"
+check "corrida normal con migraciones pendientes: indica volver a correr el script" contains "vuelve a correr el script" "$out"
+rm "$GCLOUD_STUB_DIR/ready"
 check "corrida normal no regenera secretos" test ! -e "$store/loyvanta-database-url.2"
 check "corrida normal no imprime verificador" not_in "ALTER ROLE" "$out"
 
@@ -176,7 +191,8 @@ if out="$(run_setup loyvanta-prueba us-east4 --confirm-db-applied 2>&1)"; then f
 all_output+="$out"
 check "despliega la candidata sin tráfico" grep -q "^run deploy.*DATABASE_URL=loyvanta-database-url:2,.*--no-traffic --tag candidata" "$GCLOUD_STUB_DIR/calls.log"
 check "comprueba /ready de la candidata" grep -qx "https://candidata---loyvanta-api-abc123-uk.a.run.app/ready" "$GCLOUD_STUB_DIR/curl.log"
-check "no mueve el tráfico si /ready falla" bash -c '! grep -q "update-traffic" "$1"' _ "$GCLOUD_STUB_DIR/calls.log"
+check "no mueve el tráfico si /ready falla" bash -c '! grep -q -- "--to-latest" "$1"' _ "$GCLOUD_STUB_DIR/calls.log"
+check "quita la etiqueta de la candidata fallida" test ! -e "$GCLOUD_STUB_DIR/state/run/tags/candidata"
 check "la versión 2 sigue pendiente y la 1 confirmada" test "$(annotation loyvanta-db-confirmed)" == 1 -a "$(annotation loyvanta-db-pending)" == 2
 check "explica qué pasó" contains "El tráfico sigue en la revisión anterior" "$out"
 
@@ -185,7 +201,7 @@ echo MIGRATIONS_PENDING >"$GCLOUD_STUB_DIR/ready"
 reset_logs
 if out="$(run_setup loyvanta-prueba us-east4 --confirm-db-applied 2>&1)"; then fail "candidata con migraciones pendientes termina con error"; else pass "candidata con migraciones pendientes termina con error"; fi
 all_output+="$out"
-check "con migraciones pendientes no mueve el tráfico" bash -c '! grep -q "update-traffic" "$1"' _ "$GCLOUD_STUB_DIR/calls.log"
+check "con migraciones pendientes no mueve el tráfico" bash -c '! grep -q -- "--to-latest" "$1"' _ "$GCLOUD_STUB_DIR/calls.log"
 check "con migraciones pendientes la versión 2 sigue pendiente" test "$(annotation loyvanta-db-confirmed)" == 1
 check "explica que la conexión funciona y faltan migraciones" contains "sí se conectó a la base, pero faltan migraciones" "$out"
 
