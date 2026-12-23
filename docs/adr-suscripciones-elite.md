@@ -112,7 +112,8 @@ improbable), `syncCheckoutSubscription` decide así:
   Elite se exige:
   - `external_reference` igual a nuestra fila;
   - los términos exactos de Elite (1 mes, $230.84, MXN); una preapproval con
-    otro monto, incluido el precio anterior sin IVA (199), no da Elite;
+    otro monto, incluido el precio anterior sin IVA (199), no da Elite (ver «Suscripciones
+    a otro monto»);
   - `status = authorized`;
   - al menos un cobro aprobado (`summarized.charged_quantity ≥ 1`, o un pago autorizado
     aprobado releído).
@@ -152,6 +153,37 @@ improbable), `syncCheckoutSubscription` decide así:
   cobro de una suscripción que sí dio Elite (por ejemplo, después de la cancelación del
   miembro) nunca se reembolsa solo: queda en el log de errores, con ids, para revisión
   manual.
+
+### Suscripciones a otro monto (Mercado Pago y Stripe)
+
+Una suscripción nuestra que no cobra exactamente Elite (1 mes, $230.84 MXN, un solo
+concepto), por ejemplo una de sandbox creada al precio anterior de $199, nunca da Elite ni
+se deja cobrando. Decisión, igual en los dos proveedores:
+
+- **Nunca dio Elite** (checkout pendiente, o cerrado sin periodo pagado): se cancela de
+  inmediato en el proveedor y sus cobros se reembolsan.
+  - Mercado Pago: la preapproval (con nuestro `external_reference`) se cancela si está
+    `authorized`, `pending` o `paused`; la fila pasa a `CANCELED`. El cobro aprobado se
+    reembolsa con la lógica de «Cobro sin Elite» (clave `elite-refund:<id>`, rechazo
+    definitivo → log y cancelación, error transitorio → 500 sin cancelar para que Mercado
+    Pago reintente). Si ya estaba cancelada con cobros, queda en el log de revisión.
+  - Stripe: se reembolsa el pago de la última factura pagada (clave
+    `elite-price-refund:<factura>`; un cargo ya reembolsado cuenta como hecho), se cancela
+    la suscripción y se anula su factura abierta. Un error de Stripe responde 500 antes de
+    cancelar y Stripe reenvía el evento. Se aplica en `checkout.session.completed`,
+    `/confirm`, `customer.subscription.updated/deleted`, `GET /member/elite` y al iniciar un
+    checkout.
+- **Ya dio Elite** (fila `ACTIVE` con periodo pagado en Mercado Pago, o la suscripción actual
+  del miembro con Elite activo en Stripe): se conserva el periodo ya pagado, nunca se
+  reembolsa y deja de cobrar. En Mercado Pago la preapproval se cancela ya (Mercado Pago no
+  tiene cancelación al fin del periodo) y la fila queda `ACTIVE` con `cancelAtPeriodEnd`.
+  En Stripe se marca `cancel_at_period_end` (el equivalente directo); no se puede reanudar
+  (409 `ELITE_OLD_PRICE`) y un checkout nuevo espera al fin del periodo.
+- Una suscripción con los términos correctos nunca se cancela ni pierde Elite por esta regla.
+- Checkout de Stripe: una sesión abierta del miembro solo se reutiliza si sus `line_items`
+  (expandidos) cobran exactamente Elite; cualquier otra se expira antes de crear una nueva
+  (si no se puede expirar, 503). La clave de idempotencia de la creación incluye
+  `ELITE_TOTAL_CENTS`, así que un cambio de precio nunca repite una sesión al monto anterior.
 
 ### Cancelación al fin del periodo (`POST /member/elite/cancel`)
 
