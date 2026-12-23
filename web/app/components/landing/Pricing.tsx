@@ -30,7 +30,7 @@ const PLANS: Plan[] = [
     annualTotal: 2760,
     features: [
       "Registro de compras con el código de socio",
-      "Puntos por cada peso de compra, configurables por local",
+      "Puntos por cada peso de compra, según la regla que fija tu plaza",
       "Visitas y clientes únicos de tu local",
     ],
   },
@@ -146,12 +146,12 @@ export default function Pricing() {
                   >
                     {mxn(perMonth)}
                   </span>
-                  <span className={`text-body-sm ${muted}`}>{annual ? "MXN + IVA al mes, equivalente" : "MXN + IVA al mes"}</span>
+                  <span className={`text-body-sm ${muted}`}>{annual ? "MXN + IVA al mes (pago anual)" : "MXN + IVA al mes"}</span>
                 </p>
                 <p className={`text-body-sm tabular-nums ${muted}`}>{withIva(perMonth)} con IVA</p>
                 <p className={`text-body-sm tabular-nums ${muted}`}>
                   {annual
-                    ? `Un solo pago de ${mxn(plan.annualTotal)} MXN + IVA al año · ahorras ${mxn(savings)}`
+                    ? `Un solo pago de ${mxn(plan.annualTotal)} MXN + IVA al año (${withIva(plan.annualTotal)} con IVA) · ahorras ${mxn(savings)}`
                     : "Pago mes a mes"}
                 </p>
               </div>
@@ -163,11 +163,13 @@ export default function Pricing() {
                   </li>
                 ))}
               </ul>
+              {/* Mismo borde de 1 px en las tres tarjetas (transparente en la oscura) para que
+                  los botones tengan la misma altura y queden alineados. */}
               <ContactLink
                 intent={{ plan: plan.id }}
                 className={`inline-flex w-full items-center justify-center self-end rounded-lv-md px-5 py-3 text-label-lg transition-colors duration-150 ease-state-change ${
                   dark
-                    ? `bg-lv-surface-container-lowest text-lv-primary hover:bg-lv-surface-container-low ${focusRingOnDark}`
+                    ? `border border-transparent bg-lv-surface-container-lowest text-lv-primary hover:bg-lv-surface-container-low ${focusRingOnDark}`
                     : `border border-lv-outline-variant bg-lv-surface-container-lowest text-lv-on-surface hover:bg-lv-surface-container-low ${focusRing}`
                 }`}
               >
