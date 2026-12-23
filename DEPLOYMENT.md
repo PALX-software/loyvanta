@@ -117,6 +117,9 @@ Configurar el proyecto Pages conectado al repositorio **PALX-software/loyvanta**
 | Node | 22 (`NODE_VERSION=22`) |
 | `LOYVANTA_STATIC_EXPORT` | `1` |
 | `NEXT_PUBLIC_API_URL` | Origen HTTPS del API real, sin barra final |
+| `LOYVANTA_PUBLIC_RELEASE` | `1` solo en el entorno **Production**, y solo después de completar el correo de privacidad y el domicilio en `web/app/aviso-de-privacidad/pending.ts`. Aún **no** está definida. |
+
+Con `LOYVANTA_PUBLIC_RELEASE=1`, `scripts/verify-static-export.mjs` falla si la exportación contiene «[correo de privacidad pendiente]» o «[domicilio pendiente]»; así no se publica en producción un Aviso de privacidad incompleto. Las vistas previas no la definen.
 
 La compilación falla si el origen HTTPS no está configurado. El build convencional de Next.js sigue disponible sin `LOYVANTA_STATIC_EXPORT`. No añadir secretos al entorno público del frontend. Los portales estáticos no contienen información privada de los usuarios; los datos se solicitan al API, que debe seguir verificando autorización por rol y plaza. Restringir el acceso al ambiente de prueba antes de usar usuarios reales.
 
@@ -171,6 +174,7 @@ El Dockerfile está fuera del directorio raíz (`../../server/Dockerfile`). Si W
 | API | `PORT` | Puerto del servicio. |
 | Web | `NEXT_PUBLIC_API_URL` | Origen HTTPS público del API, sin barra final para Pages. |
 | Web | `LOYVANTA_STATIC_EXPORT=1` | Activa la exportación estática para Cloudflare Pages. |
+| Web | `LOYVANTA_PUBLIC_RELEASE=1` | Solo producción, cuando el Aviso de privacidad esté completo: bloquea la publicación si quedan datos pendientes. |
 | Móvil | `EXPO_PUBLIC_API_URL` | URL HTTPS pública del API. |
 
 Stripe y el asistente permanecen deshabilitados mientras no existan claves configuradas de forma segura. Los proveedores de imágenes local y Supabase están implementados. Antes de usar el proveedor Supabase, completa la configuración y las pruebas reales de [Storage privado](infra/supabase/storage-setup.md). El frontend mantiene las URLs `/uploads/<nombre>` y nunca recibe credenciales de Storage.

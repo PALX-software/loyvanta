@@ -1,5 +1,6 @@
 import { readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import { assertPublicReleaseReady } from "./public-release.mjs";
 
 const app = "app";
 const out = "out";
@@ -39,3 +40,6 @@ for (const route of routes) {
 }
 verify(join(out, "404.html"));
 console.log(`Verified ${routes.length} exported pages and the 404 page.`);
+
+// Producción: sin datos pendientes en el Aviso de privacidad (ver scripts/public-release.mjs).
+assertPublicReleaseReady(out);
