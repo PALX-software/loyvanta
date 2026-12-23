@@ -214,13 +214,26 @@ check "con IAM fallando, el verificador ya se imprimió" contains "ALTER ROLE lo
 check "con IAM fallando, la versión quedó pendiente" test "$(annotation loyvanta-db-pending)" == 1
 iam_password="$(sed -n 's/^postgresql:\/\/[^:]*:\([0-9a-f]*\)@.*/\1/p' "$store/loyvanta-database-url.1")"
 
+# --- 8b. --rotate all no regenera la llave TOTP (cambiarla invalida los segundos factores) --
+use_stub_dir rotall
+reset_logs
+run_setup loyvanta-prueba us-east4 >/dev/null 2>&1 || true
+reset_logs
+out="$(run_setup loyvanta-prueba us-east4 --rotate all 2>&1 || true)"
+all_output+="$out"
+check "--rotate all regenera JWT_SECRET" test -f "$store/loyvanta-jwt-secret.2"
+check "--rotate all no crea loyvanta-totp-key versión 2" test -f "$store/loyvanta-totp-key.1" -a ! -e "$store/loyvanta-totp-key.2"
+check "--rotate all no regenera la llave TOTP en los argumentos de gcloud" bash -c '[[ $(grep -c "secrets versions add loyvanta-totp-key" "$1") == 0 ]]' _ "$GCLOUD_STUB_DIR/calls.log"
+rotall_totp="$(cat "$store/loyvanta-totp-key.1")"
+rotall_jwt="$(cat "$store/loyvanta-jwt-secret.2")"
+
 # --- 9. Ningún secreto aparece en la salida, en argumentos ni en archivos ------------------
 use_stub_dir main
 rotated_password="$(sed -n 's/^postgresql:\/\/[^:]*:\([0-9a-f]*\)@.*/\1/p' "$store/loyvanta-database-url.2")"
-for value in "$password" "$rotated_password" "$iam_password" "$db_url" "$new_url" "$jwt" "$lead" "$totp_key"; do
+for value in "$password" "$rotated_password" "$iam_password" "$db_url" "$new_url" "$jwt" "$lead" "$totp_key" "$rotall_totp" "$rotall_jwt"; do
   [[ -n "$value" ]] || { fail "valor de prueba vacío"; continue; }
   not_in "$value" "$all_output" || fail "un secreto aparece en la salida"
-  ! grep -rqF -- "$value" "$tmp/main/calls.log" "$tmp/iamfail/calls.log" || fail "un secreto aparece en los argumentos de gcloud"
+  ! grep -rqF -- "$value" "$tmp/main/calls.log" "$tmp/iamfail/calls.log" "$tmp/rotall/calls.log" || fail "un secreto aparece en los argumentos de gcloud"
   leaked="$(grep -rlF -- "$value" "$tmp/home" "$tmp/work" "$repo_root/infra" 2>/dev/null || true)"
   [[ -z "$leaked" ]] || fail "un secreto se escribió a disco: $leaked"
 done
