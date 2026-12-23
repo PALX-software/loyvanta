@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
+import { validationErrorBody } from "../lib/validationError";
 import { prisma } from "../lib/prisma";
 import { AuthedRequest, requireRole } from "../middleware/auth";
 
@@ -17,7 +18,7 @@ const listSchema = z.object({
 
 router.get("/", async (req, res) => {
   const parsed = listSchema.safeParse(req.query);
-  if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
+  if (!parsed.success) return res.status(400).json(validationErrorBody(parsed.error));
   const { status, page, pageSize } = parsed.data;
   const where = status === "all" ? {} : { reviewedAt: status === "open" ? null : { not: null } };
 
@@ -67,7 +68,7 @@ const reviewSchema = z.object({ reviewed: z.boolean() });
 
 router.patch("/:id", async (req: AuthedRequest, res) => {
   const parsed = reviewSchema.safeParse(req.body);
-  if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
+  if (!parsed.success) return res.status(400).json(validationErrorBody(parsed.error));
 
   // Marking an already reviewed alert keeps its original review time and reviewer, and
   // reopening an open one does nothing. Every real change leaves a FraudAlertEvent, so a

@@ -34,8 +34,8 @@ export default function AdminLoginPage() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-mp-navy px-6">
       <form onSubmit={handleSubmit} className="w-full max-w-sm rounded-2xl bg-white p-8 shadow-xl">
-        <p className="text-xs font-bold tracking-wide text-mp-navy/50">LOYVANTA MALL</p>
-        <h1 className="mt-1 text-xl font-bold text-mp-navy">Portal de Administrador de Plaza</h1>
+        <p className="text-xs font-bold tracking-wide text-mp-navy/50">LOYVANTA PLAZA</p>
+        <h1 className="mt-1 text-xl font-bold text-mp-navy">Portal de administración de la plaza</h1>
 
         <SessionNotice />
 

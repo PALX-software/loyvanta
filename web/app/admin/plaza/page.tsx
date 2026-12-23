@@ -43,9 +43,9 @@ const empty: PlazaData = {
 };
 
 const sections = [
-  { id: "informacion", icon: "ⓘ", label: "Información General" },
-  { id: "especificaciones", icon: "📐", label: "Especificaciones Técnicas" },
-  { id: "marca", icon: "🔊", label: "Configuración de Marca" },
+  { id: "informacion", icon: "ⓘ", label: "Información general" },
+  { id: "especificaciones", icon: "📐", label: "Especificaciones técnicas" },
+  { id: "marca", icon: "🔊", label: "Configuración de marca" },
   { id: "resumen", icon: "📋", label: "Resumen" },
 ];
 
@@ -177,7 +177,7 @@ function PlazaRegistration() {
       {/* Sidebar */}
       <aside className="flex w-64 shrink-0 flex-col border-r border-black/5 bg-white px-6 py-8">
         <div>
-          <p className="text-lg font-black tracking-tight text-mp-navy">LOYVANTA MALL</p>
+          <p className="text-lg font-black tracking-tight text-mp-navy">LOYVANTA</p>
           <p className="text-[10px] font-semibold tracking-wide text-mp-navy/40">REGISTRO DE PLAZA</p>
         </div>
 
@@ -210,7 +210,7 @@ function PlazaRegistration() {
 
       {/* Main */}
       <main className="flex-1 px-12 py-10">
-        <h1 className="text-2xl font-bold text-mp-navy">Registrar Nueva Plaza Comercial</h1>
+        <h1 className="text-2xl font-bold text-mp-navy">Registrar nueva plaza comercial</h1>
         <p className="mt-2 max-w-xl text-sm text-mp-navy/60">
           Ingrese los detalles maestros del centro comercial para darlo de alta en Loyvanta.
         </p>
@@ -218,15 +218,15 @@ function PlazaRegistration() {
         {/* 01 */}
         <section id="informacion" className="mt-12 grid gap-8 md:grid-cols-[280px_1fr]">
           <div>
-            <p className="text-sm font-semibold text-mp-navy">01. Información General</p>
+            <p className="text-sm font-semibold text-mp-navy">01. Información general</p>
             <p className="mt-1 text-sm text-mp-navy/50">Datos legales y ubicación geográfica de la propiedad.</p>
           </div>
           <div className="grid gap-6 rounded-2xl bg-white p-8 shadow-sm sm:grid-cols-2">
-            <TextField label="Nombre de la Plaza" placeholder="ej. Loyvanta Santa Fe" {...field("name")} />
-            <TextField label="Razón Social" placeholder="Inmobiliaria Loyvanta S.A." {...field("legalName")} />
+            <TextField label="Nombre de la plaza" placeholder="ej. Loyvanta Santa Fe" {...field("name")} />
+            <TextField label="Razón social" placeholder="Inmobiliaria Loyvanta S.A." {...field("legalName")} />
             <TextField label="NIT / ID Fiscal" placeholder="000-000000-0" {...field("taxId")} />
             <div />
-            <TextField label="Dirección Completa" placeholder="Av. de la Reforma 450" {...field("address")} />
+            <TextField label="Dirección completa" placeholder="Av. de la Reforma 450" {...field("address")} />
             <TextField label="Ciudad" placeholder="Ciudad de México" {...field("city")} />
           </div>
         </section>
@@ -234,40 +234,40 @@ function PlazaRegistration() {
         {/* 02 */}
         <section id="especificaciones" className="mt-12 grid gap-8 md:grid-cols-[280px_1fr]">
           <div>
-            <p className="text-sm font-semibold text-mp-navy">02. Capacidades y Especificaciones</p>
+            <p className="text-sm font-semibold text-mp-navy">02. Capacidades y especificaciones</p>
             <p className="mt-1 text-sm text-mp-navy/50">Métricas operativas y dimensiones físicas del complejo comercial.</p>
           </div>
           <div className="grid gap-6 rounded-2xl bg-white p-8 shadow-sm sm:grid-cols-2">
-            <TextField label="Total de Locales" placeholder="150" {...field("totalStores")} />
-            <TextField label="Número de Niveles" placeholder="4" {...field("levels")} />
+            <TextField label="Total de locales" placeholder="150" {...field("totalStores")} />
+            <TextField label="Número de niveles" placeholder="4" {...field("levels")} />
             <TextField label="Estacionamiento (Cajones)" placeholder="2400" {...field("parkingSpots")} />
-            <TextField label="Área Comercial Total (m2)" placeholder="45000" {...field("areaM2")} />
+            <TextField label="Área comercial total (m²)" placeholder="45000" {...field("areaM2")} />
           </div>
         </section>
 
         {/* 03 */}
         <section className="mt-12 grid gap-8 md:grid-cols-[280px_1fr]">
           <div>
-            <p className="text-sm font-semibold text-mp-navy">03. Contacto de Operaciones</p>
+            <p className="text-sm font-semibold text-mp-navy">03. Contacto de operaciones</p>
             <p className="mt-1 text-sm text-mp-navy/50">Personal clave responsable de la gestión diaria de la plaza.</p>
           </div>
           <div className="grid gap-6 rounded-2xl bg-white p-8 shadow-sm sm:grid-cols-2">
-            <TextField label="Nombre del Gerente General" placeholder="Nombre completo" {...field("managerName")} />
+            <TextField label="Nombre del gerente general" placeholder="Nombre completo" {...field("managerName")} />
             <div />
-            <TextField label="Correo Institucional" placeholder="gerencia@ejemplo.com" {...field("managerEmail")} />
-            <TextField label="Teléfono de Oficinas" placeholder="+52 55 0000 0000" {...field("managerPhone")} />
+            <TextField label="Correo institucional" placeholder="gerencia@ejemplo.com" {...field("managerEmail")} />
+            <TextField label="Teléfono de oficinas" placeholder="+52 55 0000 0000" {...field("managerPhone")} />
           </div>
         </section>
 
         {/* 04 */}
         <section id="marca" className="mt-12 grid gap-8 md:grid-cols-[280px_1fr]">
           <div>
-            <p className="text-sm font-semibold text-mp-navy">04. Carga de Activos de Marca</p>
+            <p className="text-sm font-semibold text-mp-navy">04. Carga de activos de marca</p>
             <p className="mt-1 text-sm text-mp-navy/50">Material visual para la personalización de la plataforma y marketing.</p>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <UploadBox
-              label="Logotipo de la Plaza"
+              label="Logotipo de la plaza"
               hint="PNG o SVG. Fondo transparente recomendado."
               icon="⇧"
               preview={fileUrl(data.logoUrl)}
@@ -275,7 +275,7 @@ function PlazaRegistration() {
               onFile={(f) => uploadFile("logoUrl", f)}
             />
             <UploadBox
-              label="Fotografía de Fachada"
+              label="Fotografía de fachada"
               hint="JPG o PNG. Alta resolución."
               icon="📷"
               preview={fileUrl(data.facadeUrl)}

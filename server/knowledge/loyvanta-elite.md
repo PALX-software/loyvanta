@@ -7,7 +7,7 @@ roles: user, admin, retailer
 Loyvanta Elite es una suscripción mensual de pago, independiente de los niveles por puntos. No es otro nivel que alcanzar: da el doble de puntos en compras desde el primer día.
 
 # Precio
-Cuesta $199 MXN al mes, IVA incluido. Se paga con Mercado Pago (tarjeta o saldo) o con tarjeta de crédito o débito, y se renueva cada mes de forma automática.
+Cuesta $230.84 MXN al mes, IVA incluido ($199 + IVA). Se paga con Mercado Pago (tarjeta o saldo) o con tarjeta de crédito o débito, y se renueva cada mes de forma automática.
 
 # Beneficios
 - El doble de puntos en cada compra registrada en locales participantes, sin importar el nivel.

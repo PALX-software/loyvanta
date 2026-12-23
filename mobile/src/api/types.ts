@@ -44,7 +44,10 @@ export interface SubscriptionData {
   canResume: boolean;
   provider: PaymentProvider | null;
   pendingCheckout: { provider: PaymentProvider; url: string } | null;
+  /** Total mensual que se cobra, con IVA incluido. */
   priceMxn: number;
+  /** Precio antes de IVA (solo para el desglose). */
+  priceBaseMxn?: number;
   providers: Record<PaymentProvider, boolean>;
   defaultProvider: PaymentProvider;
 }

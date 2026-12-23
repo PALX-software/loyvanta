@@ -86,7 +86,7 @@ export default function NuevoLocatarioPage() {
         <h1 className="mt-2 text-2xl font-bold text-mp-navy">Comercio registrado con éxito</h1>
         <div className="mt-6 rounded-2xl bg-white p-6 text-left shadow-sm">
           <p className="text-sm text-mp-navy/60">
-            Comparte estas credenciales temporales con el locatario para que acceda al Panel de Comercio.
+            Comparte estas credenciales temporales con el locatario para que acceda al Panel de comercio.
           </p>
           <div className="mt-4 rounded-lg bg-mp-surface p-4 text-sm">
             <p><span className="font-semibold text-mp-navy">Correo:</span> {credentials.email}</p>
@@ -108,7 +108,7 @@ export default function NuevoLocatarioPage() {
       <p className="flex items-center gap-1.5 text-xs font-bold tracking-wide text-mp-gold">
         <span>★</span> ALTA DE LOCATARIO
       </p>
-      <h1 className="mt-2 text-3xl font-bold text-mp-navy">Registrar Nuevo Locatario</h1>
+      <h1 className="mt-2 text-3xl font-bold text-mp-navy">Registrar nuevo locatario</h1>
       <p className="mt-3 max-w-xl text-sm text-mp-navy/60">
         Completa los datos para integrar una nueva marca al programa de la plaza. Asegúrate de que toda la
         información legal y administrativa sea precisa para completar el alta.
@@ -117,20 +117,20 @@ export default function NuevoLocatarioPage() {
       {/* 1 */}
       <section className="mt-10 grid gap-8 md:grid-cols-[260px_1fr]">
         <div>
-          <h2 className="font-bold text-mp-navy">Información del Comercio</h2>
+          <h2 className="font-bold text-mp-navy">Información del comercio</h2>
           <p className="mt-1 text-sm text-mp-navy/50">Datos fiscales y de identidad de marca para el registro oficial.</p>
         </div>
         <div className="grid gap-6 rounded-2xl bg-white p-8 shadow-sm sm:grid-cols-2">
-          <Field label="Razón Social del Negocio" placeholder="Ej. Comercializadora Ejemplo S.A. de C.V." value={legalName} onChange={setLegalName} className="sm:col-span-2" />
-          <Field label="RFC / ID Legal" placeholder="LRG900101-ABC" value={taxId} onChange={setTaxId} />
-          <Field label="Nombre Comercial (Brand Name)" placeholder="Ej. Loyvanta Couture" value={brandName} onChange={setBrandName} required />
+          <Field label="Razón social del negocio" placeholder="Ej. Comercializadora Ejemplo S.A. de C.V." value={legalName} onChange={setLegalName} className="sm:col-span-2" />
+          <Field label="RFC / Identificación fiscal" placeholder="LRG900101-ABC" value={taxId} onChange={setTaxId} />
+          <Field label="Nombre comercial" placeholder="Ej. Casa Alameda" value={brandName} onChange={setBrandName} required />
         </div>
       </section>
 
       {/* 2 */}
       <section className="mt-10 grid gap-8 md:grid-cols-[260px_1fr]">
         <div>
-          <h2 className="font-bold text-mp-navy">Clasificación y Ubicación</h2>
+          <h2 className="font-bold text-mp-navy">Clasificación y ubicación</h2>
           <p className="mt-1 text-sm text-mp-navy/50">Define la categoría comercial y el espacio físico asignado dentro de la plaza.</p>
         </div>
         <div className="grid gap-6 rounded-2xl bg-white p-8 shadow-sm sm:grid-cols-3">
@@ -146,7 +146,7 @@ export default function NuevoLocatarioPage() {
               ))}
             </select>
           </label>
-          <Field label="Nivel / Piso" placeholder="Piso 2" value={floor} onChange={setFloor} />
+          <Field label="Nivel / piso" placeholder="Piso 2" value={floor} onChange={setFloor} />
           <Field label="Local" placeholder="L-204" value={unit} onChange={setUnit} />
         </div>
       </section>
@@ -154,24 +154,24 @@ export default function NuevoLocatarioPage() {
       {/* 3 */}
       <section className="mt-10 grid gap-8 md:grid-cols-[260px_1fr]">
         <div>
-          <h2 className="font-bold text-mp-navy">Contacto Administrativo</h2>
+          <h2 className="font-bold text-mp-navy">Contacto administrativo</h2>
           <p className="mt-1 text-sm text-mp-navy/50">Persona encargada de la comunicación operativa y financiera.</p>
         </div>
         <div className="grid gap-6 rounded-2xl bg-white p-8 shadow-sm sm:grid-cols-2">
-          <Field label="Nombre del Representante" placeholder="Nombre Completo" value={repName} onChange={setRepName} required className="sm:col-span-2" />
-          <Field label="Correo Profesional" type="email" placeholder="representante@marca.com" value={repEmail} onChange={setRepEmail} required />
-          <Field label="Teléfono de Contacto" placeholder="+52 55 0000 0000" value={repPhone} onChange={setRepPhone} />
+          <Field label="Nombre del representante" placeholder="Nombre completo" value={repName} onChange={setRepName} required className="sm:col-span-2" />
+          <Field label="Correo profesional" type="email" placeholder="representante@marca.com" value={repEmail} onChange={setRepEmail} required />
+          <Field label="Teléfono de contacto" placeholder="+52 55 0000 0000" value={repPhone} onChange={setRepPhone} />
         </div>
       </section>
 
       {/* 4 */}
       <section className="mt-10 grid gap-8 md:grid-cols-[260px_1fr]">
         <div>
-          <h2 className="font-bold text-mp-navy">Configuración de Recompensas</h2>
+          <h2 className="font-bold text-mp-navy">Configuración de recompensas</h2>
           <p className="mt-1 text-sm text-mp-navy/50">Define los incentivos iniciales para los socios del programa de la plaza.</p>
         </div>
         <div className="rounded-2xl bg-white p-8 shadow-sm">
-          <p className="text-xs font-bold uppercase tracking-wide text-mp-navy/50">Multiplicador de Puntos Inicial</p>
+          <p className="text-xs font-bold uppercase tracking-wide text-mp-navy/50">Multiplicador de puntos inicial</p>
           <div className="mt-3 flex flex-wrap gap-2">
             {multipliers.map((m) => (
               <button
@@ -192,19 +192,19 @@ export default function NuevoLocatarioPage() {
       {/* 5 */}
       <section className="mt-10 grid gap-8 md:grid-cols-[260px_1fr]">
         <div>
-          <h2 className="font-bold text-mp-navy">Carga de Activos</h2>
-          <p className="mt-1 text-sm text-mp-navy/50">Logotipo y fotografía de portada para el perfil digital en la App de Loyvanta.</p>
+          <h2 className="font-bold text-mp-navy">Imágenes del comercio</h2>
+          <p className="mt-1 text-sm text-mp-navy/50">Logotipo y fotografía de portada para el perfil digital en la app de Loyvanta.</p>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <UploadBox
-            label="Logo de Marca"
+            label="Logo de marca"
             hint="SVG o PNG transparente (500x500px)"
             preview={fileUrl(logoUrl)}
             inputRef={logoInputRef}
             onFile={(f) => uploadFile(setLogoUrl, f)}
           />
           <UploadBox
-            label="Foto de Portada"
+            label="Foto de portada"
             hint="JPG Alta Resolución (1920x1080px)"
             preview={fileUrl(coverUrl)}
             inputRef={coverInputRef}

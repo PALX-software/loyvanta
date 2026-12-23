@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
+import { validationErrorBody } from "../lib/validationError";
 import { AuthedRequest, requireRole } from "../middleware/auth";
 import { distanceMeters } from "../lib/geo";
 import { awardPointsInTx, BalanceLimitError } from "../lib/points";
@@ -19,7 +20,7 @@ const checkinSchema = z.object({
 // Awards points for a real, in-person visit confirmed via device geolocation.
 router.post("/checkin", requireRole("user"), async (req: AuthedRequest, res) => {
   const parsed = checkinSchema.safeParse(req.body);
-  if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
+  if (!parsed.success) return res.status(400).json(validationErrorBody(parsed.error));
   const { latitude, longitude } = parsed.data;
 
   const stores = await prisma.store.findMany({
@@ -66,7 +67,7 @@ router.post("/checkin", requireRole("user"), async (req: AuthedRequest, res) => 
     });
   } catch (err) {
     if (err instanceof BalanceLimitError) {
-      return res.status(409).json({ error: "El saldo excedería el límite permitido" });
+      return res.status(409).json({ error: "El saldo excedería el límite permitido", code: "BALANCE_LIMIT" });
     }
     throw err;
   }

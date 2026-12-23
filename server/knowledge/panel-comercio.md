@@ -7,7 +7,7 @@ roles: retailer, admin
 Es el portal web del locatario en /comercio. Permite:
 - Ver analíticas de la tienda: visitas, clientes únicos, clientes recurrentes y tasa de recurrencia, puntos otorgados y canjeados, y visitas por día de la semana.
 - Crear, pausar y reactivar promociones.
-- Editar el perfil de la tienda: logo, portada, frase (tagline), ubicación y beneficios. El porcentaje de perfil completo sube al llenar logo, portada, tagline y ubicación.
+- Editar el perfil de la tienda: logo, portada, lema, ubicación y servicios destacados (por ejemplo, envío a domicilio). El porcentaje de perfil completo sube al llenar logo, portada, lema y ubicación.
 
 # Definiciones de métricas
 - Visita: cada vez que un socio gana puntos en la tienda (compra o check-in).

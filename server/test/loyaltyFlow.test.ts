@@ -80,7 +80,7 @@ it("credits a receipt only once per store across concurrent submissions and memb
 
   const results = await Promise.all([submit(retailer, " A-101 "), submit(retailer, "a-101")]);
   expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
-  await submit(retailer, "A-101", (await wallet(other.token)).memberCode).expect(409, { error: "Ticket ya registrado" });
+  await submit(retailer, "A-101", (await wallet(other.token)).memberCode).expect(409, { error: "Ticket ya registrado", code: "TICKET_DUPLICATE" });
   expect((await wallet(ana.token)).points).toBe(20);
   expect((await wallet(other.token)).points).toBe(0);
   expect(await prisma.pointsTransaction.count()).toBe(1);
@@ -100,9 +100,9 @@ it("rejects invalid purchases and rolls back a receipt when the balance cannot b
   await submit(20.123).expect(400);
   await submit(1, "  ").expect(400);
   await submit(1, "x".repeat(65)).expect(400);
-  await submit(10).expect(409, { error: "El saldo excedería el límite permitido" });
+  await submit(10).expect(409, { error: "El saldo excedería el límite permitido", code: "BALANCE_LIMIT" });
   await prisma.store.update({ where: { id: store.id }, data: { active: false } });
-  await submit(1).expect(403, { error: "Comercio inactivo" });
+  await submit(1).expect(403, { error: "Comercio inactivo", code: "STORE_INACTIVE" });
   expect(await prisma.pointsTransaction.count()).toBe(0);
   await prisma.store.update({ where: { id: store.id }, data: { active: true } });
   await submit(1).expect(200);

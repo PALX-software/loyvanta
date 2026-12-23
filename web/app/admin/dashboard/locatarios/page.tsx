@@ -102,7 +102,7 @@ export default function LocatariosPage() {
     <div className="mx-auto max-w-6xl px-8 py-10">
       <div className="flex items-start justify-between gap-6">
         <div>
-          <h1 className="text-3xl font-bold text-mp-navy">Directorio de Comercios</h1>
+          <h1 className="text-3xl font-bold text-mp-navy">Directorio de comercios</h1>
           <p className="mt-2 max-w-xl text-sm text-mp-navy/60">
             Administra la red de locatarios integrados al programa de la plaza.
           </p>

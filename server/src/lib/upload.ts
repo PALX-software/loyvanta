@@ -17,7 +17,7 @@ export function requireImageUploads(_req: Request, res: Response, next: NextFunc
 }
 
 export async function saveUpload(req: Request, res: Response) {
-  if (!req.file) return res.status(400).json({ error: "No file uploaded" });
+  if (!req.file) return res.status(400).json({ error: "No se recibió ninguna imagen." });
   const url = await imageStore().save(req.file.buffer, req.file.mimetype);
   res.status(200).json({ url });
 }

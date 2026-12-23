@@ -9,9 +9,9 @@ export const accounts = {
 } as const;
 
 export const loginHeadings = {
-  miembro: "Mi Membresía",
-  comercio: "Panel de Comercio",
-  admin: "Portal de Administrador de Plaza",
+  miembro: "Mi membresía",
+  comercio: "Panel de comercio",
+  admin: "Portal de administración de la plaza",
 } as const;
 
 export type Role = keyof typeof accounts;

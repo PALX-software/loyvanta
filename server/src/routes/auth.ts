@@ -1,6 +1,7 @@
 import bcrypt from "bcryptjs";
 import { Router } from "express";
 import { z } from "zod";
+import { validationErrorBody } from "../lib/validationError";
 import { prisma } from "../lib/prisma";
 import { signAuthToken } from "../middleware/auth";
 import { loginRateLimit, registerRateLimit } from "../lib/authRateLimit";
@@ -22,13 +23,13 @@ function generateMemberCode() {
 router.post("/register", registerRateLimit, async (req, res) => {
   const parsed = registerSchema.safeParse(req.body);
   if (!parsed.success) {
-    return res.status(400).json({ error: parsed.error.flatten() });
+    return res.status(400).json(validationErrorBody(parsed.error));
   }
   const { name, email, password } = parsed.data;
 
   const existing = await prisma.user.findUnique({ where: { email } });
   if (existing) {
-    return res.status(409).json({ error: "Email already registered" });
+    return res.status(409).json({ error: "Ese correo ya está registrado." });
   }
 
   const passwordHash = await bcrypt.hash(password, 10);
@@ -57,15 +58,15 @@ const loginSchema = z.object({
 router.post("/login", loginRateLimit("member"), async (req, res) => {
   const parsed = loginSchema.safeParse(req.body);
   if (!parsed.success) {
-    return res.status(400).json({ error: parsed.error.flatten() });
+    return res.status(400).json(validationErrorBody(parsed.error));
   }
   const { email, password } = parsed.data;
 
   const user = await prisma.user.findUnique({ where: { email } });
-  if (!user) return res.status(401).json({ error: "Invalid credentials" });
+  if (!user) return res.status(401).json({ error: "Correo o contraseña incorrectos." });
 
   const valid = await bcrypt.compare(password, user.passwordHash);
-  if (!valid) return res.status(401).json({ error: "Invalid credentials" });
+  if (!valid) return res.status(401).json({ error: "Correo o contraseña incorrectos." });
 
   const token = signAuthToken(user.id, "user");
   res.json({ token, user: { id: user.id, name: user.name, email: user.email } });

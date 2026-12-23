@@ -17,7 +17,7 @@ test.describe("Inicio y cierre de sesión", () => {
 
   test("comercio inicia y cierra sesión", async ({ page }) => {
     await login(page, "comercio");
-    await expect(page.getByRole("heading", { name: "Resumen de Métricas" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Resumen de métricas" })).toBeVisible();
 
     await page.getByTitle("Cerrar sesión").click();
     await expect(page).toHaveURL(/\/comercio$/);
@@ -29,10 +29,10 @@ test.describe("Inicio y cierre de sesión", () => {
 
   test("admin inicia y cierra sesión", async ({ page }) => {
     await login(page, "admin");
-    await expect(page.getByRole("heading", { name: "Registrar Nueva Plaza Comercial" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Registrar nueva plaza comercial" })).toBeVisible();
 
     await page.goto("/admin/dashboard");
-    await expect(page.getByRole("heading", { name: "Vista General" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Vista general" })).toBeVisible();
     await page.getByTitle("Cerrar sesión").click();
     await expect(page).toHaveURL(/\/admin$/);
     await expect(page.getByRole("heading", { name: loginHeadings.admin })).toBeVisible();

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useRoleSession } from "../../lib/session";
-import { tierLabels } from "../../lib/theme";
+import { tierName } from "../../lib/theme";
 import { clearMemberSession, useMemberResource, WalletContext, type WalletData } from "./memberData";
 
 const navItems = [
@@ -69,7 +69,7 @@ function MemberDashboard({ children }: { children: React.ReactNode }) {
               </span>
               <div>
                 <p className="text-xs font-bold text-mp-navy">{profile.name}</p>
-                <p className="text-[10px] font-semibold text-mp-gold-dark">{tierLabels[profile.tier]?.replace("Nivel ", "") ?? profile.tier}</p>
+                <p className="text-[10px] font-semibold text-mp-gold-dark">{tierName(profile.tier)}</p>
               </div>
             </div>
           )}
@@ -79,9 +79,9 @@ function MemberDashboard({ children }: { children: React.ReactNode }) {
       <div className="min-w-0 flex-1">
         <header className="flex items-center justify-between gap-4 border-b border-black/5 bg-white px-4 py-4 md:px-8">
           <p className="text-xs font-bold tracking-wide text-mp-navy/50">
-            Portal de miembro <span className="mx-2 hidden text-black/20 sm:inline">|</span>{" "}
+            Portal de socio <span className="mx-2 hidden text-black/20 sm:inline">|</span>{" "}
             <span className="hidden font-semibold text-mp-navy sm:inline">
-              Bienvenido, {profile ? `Miembro ${tierLabels[profile.tier]?.replace("Nivel ", "") ?? profile.tier}` : "..."}
+              Bienvenido, {profile ? `Socio ${tierName(profile.tier)}` : "..."}
             </span>
           </p>
           <div className="flex items-center gap-3 md:gap-5">

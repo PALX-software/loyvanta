@@ -3,6 +3,7 @@ import { prisma } from "./prisma";
 import { closeMercadoPagoPending, OPEN_STATUSES, updateStripeUser } from "./subscriptions";
 import {
   cancelStripeSubscription,
+  hasEliteStripePrice,
   isLiveStripeStatus,
   isStripeResourceMissing,
   isTerminalStripeStatus,
@@ -58,7 +59,7 @@ export function stripeUserState(current: Stripe.Subscription | null) {
 // Re-reads one Stripe subscription and applies it to the member through updateStripeUser
 // (only if it is still the member's current subscription). Stripe errors are thrown.
 export async function syncStripeUser(stripe: Stripe, userId: string, subscriptionId: string) {
-  const current = await currentSubscription(stripe, subscriptionId);
+  const current = await enforceEliteStripePrice(stripe, userId, await currentSubscription(stripe, subscriptionId));
   return updateStripeUser({ where: { id: userId }, data: stripeUserState(current) }, subscriptionId);
 }
 
@@ -145,6 +146,56 @@ async function retireDuplicate(stripe: Stripe, duplicateId: string, keptId: stri
   });
 }
 
+// Cancels now a subscription at another amount that never granted Elite: its latest paid
+// invoice is refunded first (same idempotency key on retries; an already refunded charge
+// counts as done), then it is canceled and its open invoice voided. Ids only in the logs.
+async function retireWrongPrice(stripe: Stripe, subscriptionId: string) {
+  const sub = await stripe.subscriptions.retrieve(subscriptionId, { expand: ["latest_invoice.payments"] });
+  if (isTerminalStripeStatus(sub.status)) return;
+  const invoice = invoiceOf(sub);
+  const payment = paidPaymentOf(invoice);
+  if (payment) {
+    try {
+      await stripe.refunds.create(
+        { ...payment, reason: "requested_by_customer", metadata: { wrongPriceSubscription: sub.id } },
+        { idempotencyKey: `elite-price-refund:${invoice?.id}` }
+      );
+    } catch (err) {
+      if (!isAlreadyRefunded(err)) throw err;
+    }
+  }
+  await cancelStripeSubscription(stripe, sub.id);
+  await voidOpenInvoice(stripe, invoice, sub.id);
+  console.warn("[elite] Suscripción de Stripe con otro monto cancelada y reembolsada", {
+    subscription: sub.id,
+    status: sub.status,
+    refundedInvoice: payment ? invoice?.id ?? null : null,
+  });
+}
+
+// A Stripe subscription that does not bill exactly Elite (hasEliteStripePrice) never grants
+// Elite and must not keep billing, as with Mercado Pago (docs/adr-suscripciones-elite.md):
+// - if it is the member's current subscription and already granted Elite (an old price),
+//   it stops renewing (cancel_at_period_end) and the paid period is kept, never refunded;
+// - otherwise it is canceled now and its paid invoice refunded.
+// Returns the subscription as Stripe reports it afterwards. Stripe errors are thrown.
+export async function enforceEliteStripePrice(
+  stripe: Stripe,
+  userId: string,
+  sub: Stripe.Subscription | null
+): Promise<Stripe.Subscription | null> {
+  if (!sub || isTerminalStripeStatus(sub.status) || hasEliteStripePrice(sub)) return sub;
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { stripeSubscriptionId: true, subscriptionStatus: true } });
+  const granted = user?.stripeSubscriptionId === sub.id && user.subscriptionStatus === "ACTIVE" && isLiveStripeStatus(sub.status);
+  if (granted) {
+    if (sub.cancel_at_period_end) return sub;
+    console.warn("[elite] Suscripción de Stripe con otro monto; deja de renovarse al terminar el periodo pagado", { subscription: sub.id });
+    return stripe.subscriptions.update(sub.id, { cancel_at_period_end: true });
+  }
+  await retireWrongPrice(stripe, sub.id);
+  return currentSubscription(stripe, sub.id);
+}
+
 // Saves the subscription of a completed Checkout for the member without ever leaving two
 // subscriptions billing: Stripe's current status decides Elite, and if the member already
 // has another live subscription the earliest one is kept and the others are canceled
@@ -157,7 +208,8 @@ export async function syncCheckoutSubscription(
   const user = await prisma.user.findUnique({ where: { id: userId } });
   if (!user) return null;
 
-  const sub = await currentSubscription(stripe, subscriptionId);
+  // A subscription at another amount is canceled (and refunded) instead of granting Elite.
+  const sub = await enforceEliteStripePrice(stripe, userId, await currentSubscription(stripe, subscriptionId));
   const local = toLocalSubscriptionStatus(sub?.status ?? "canceled");
 
   if (!sub || local !== "ACTIVE") {
@@ -196,11 +248,14 @@ export async function syncCheckoutSubscription(
   const customerId = idOf(sub.customer as string | { id: string });
   const others = customerId ? (await listCustomerSubscriptions(stripe, customerId)).data : [];
   const subs = [sub, ...others.filter((s) => s.id !== sub.id)];
-  // Prefer a subscription that keeps renewing over one whose cancellation is pending;
-  // among equals, the earliest.
+  // Prefer a subscription at the Elite price, then one that keeps renewing over one whose
+  // cancellation is pending; among equals, the earliest.
   const kept = subs
     .filter((s) => isLiveStripeStatus(s.status))
-    .sort((a, b) => Number(Boolean(a.cancel_at_period_end)) - Number(Boolean(b.cancel_at_period_end)) || byCreation(a, b))[0];
+    .sort((a, b) =>
+      Number(!hasEliteStripePrice(a)) - Number(!hasEliteStripePrice(b))
+      || Number(Boolean(a.cancel_at_period_end)) - Number(Boolean(b.cancel_at_period_end))
+      || byCreation(a, b))[0];
 
   for (const other of subs) {
     if (other.id === kept.id || isTerminalStripeStatus(other.status)) continue;

@@ -4,6 +4,8 @@ import {
   ELITE_CURRENCY,
   ELITE_PRICE_MXN_CENTS,
   getStripe,
+  hasEliteCheckoutAmount,
+  hasEliteStripePrice,
   isStripeResourceMissing,
   isLiveStripeStatus,
   isTerminalStripeStatus,
@@ -11,7 +13,7 @@ import {
   stripeUnavailableBody,
   toLocalSubscriptionStatus,
 } from "./stripe";
-import { listCustomerSubscriptions, retireBillableSubscription } from "./eliteBilling";
+import { enforceEliteStripePrice, listCustomerSubscriptions, retireBillableSubscription } from "./eliteBilling";
 import { setStripeCustomer, updateStripeUser } from "./subscriptions";
 
 // Window in which repeated checkouts of one member reuse the same Stripe idempotency key.
@@ -19,6 +21,7 @@ const CHECKOUT_IDEMPOTENCY_WINDOW_MS = 10 * 60 * 1000;
 const STRIPE_UNAVAILABLE = "No pudimos verificar tu suscripción con Stripe. Intenta de nuevo en unos minutos.";
 export const ALREADY_ELITE = "Ya tienes Loyvanta Elite activo.";
 const PENDING_CANCEL = "Tu Elite sigue activo hasta el fin del periodo pagado. Usa Reanudar para conservarlo.";
+const OLD_PRICE_PERIOD = "Tu Elite sigue activo hasta el fin del periodo pagado con el precio anterior. Después podrás suscribirte de nuevo.";
 export const PAYMENT_SETTLING = "Tu último pago ya se registró y tu suscripción se está actualizando. Intenta de nuevo en unos minutos.";
 
 export type CheckoutResult = { status: number; body: Record<string, unknown>; sessionId?: string };
@@ -47,7 +50,9 @@ export async function runStripeCheckout(userId: string, attemptId?: string): Pro
   // and paid-through date) and refuse a second one. A pending cancellation points the
   // member to Reanudar instead.
   const refuseLive = async (userId: string, sub: Stripe.Subscription) => {
-    const cancelPending = Boolean(sub.cancel_at_period_end);
+    // At another amount it only stays live for the period it already paid (no renewal).
+    const oldPrice = !hasEliteStripePrice(sub);
+    const cancelPending = oldPrice || Boolean(sub.cancel_at_period_end);
     const periodEnd = stripePeriodEnd(sub);
     await updateStripeUser({
       where: { id: userId },
@@ -58,6 +63,7 @@ export async function runStripeCheckout(userId: string, attemptId?: string): Pro
         ...(periodEnd ? { subscriptionRenewsAt: periodEnd } : {}),
       },
     }, sub.id);
+    if (oldPrice) return reply(409, { error: OLD_PRICE_PERIOD, code: "ELITE_OLD_PRICE" });
     return cancelPending
       ? reply(409, { error: PENDING_CANCEL, code: "ELITE_CANCEL_PENDING" })
       : reply(409, { error: ALREADY_ELITE });
@@ -70,14 +76,20 @@ export async function runStripeCheckout(userId: string, attemptId?: string): Pro
     let stored: Stripe.Subscription | null = null;
     try {
       stored = await stripe.subscriptions.retrieve(user.stripeSubscriptionId);
-      stripeStatus = stored.status;
     } catch (err) {
       if (!isStripeResourceMissing(err)) {
         // Fail closed: without Stripe's answer we cannot rule out a live subscription.
         return reply(503, stripeUnavailableBody(STRIPE_UNAVAILABLE));
       }
-      stripeStatus = "canceled";
     }
+    try {
+      // Another amount never grants Elite: canceled and refunded, or (if it already granted
+      // Elite) it stops renewing and the member keeps the paid period.
+      stored = await enforceEliteStripePrice(stripe, user.id, stored);
+    } catch {
+      return reply(503, stripeUnavailableBody(STRIPE_UNAVAILABLE));
+    }
+    stripeStatus = stored?.status ?? "canceled";
 
     const local = toLocalSubscriptionStatus(stripeStatus);
     if (local === "ACTIVE" && stored) {
@@ -142,6 +154,9 @@ export async function runStripeCheckout(userId: string, attemptId?: string): Pro
       customerId = await createCustomer(customerId);
       customerSubs = (await listCustomerSubscriptions(stripe, customerId)).data;
     }
+    // Subscriptions at another amount are canceled and refunded before anything else.
+    customerSubs = await Promise.all(customerSubs.map(async (s) =>
+      (isTerminalStripeStatus(s.status) || hasEliteStripePrice(s) ? s : (await enforceEliteStripePrice(stripe, user.id, s)) ?? { ...s, status: "canceled" as const })));
   } catch {
     return reply(503, stripeUnavailableBody());
   }
@@ -168,14 +183,24 @@ export async function runStripeCheckout(userId: string, attemptId?: string): Pro
 
   // Never hand out two payable Checkouts: reuse the member's open Elite session if
   // there is one, and give concurrent creates the same idempotency key so Stripe
-  // returns a single session for them.
+  // returns a single session for them. Only a session that charges exactly the Elite
+  // amount is reused; any other open session of the member (e.g. an old price) is expired.
   let openSessions: Stripe.ApiList<Stripe.Checkout.Session>;
   try {
-    openSessions = await stripe.checkout.sessions.list({ customer: customerId, status: "open", limit: 10 });
+    openSessions = await stripe.checkout.sessions.list({ customer: customerId, status: "open", limit: 10, expand: ["data.line_items"] });
   } catch {
     return reply(503, stripeUnavailableBody());
   }
-  const reusable = openSessions.data.find((s) => s.mode === "subscription" && s.metadata?.userId === user.id && s.url);
+  const ours = openSessions.data.filter((s) => s.mode === "subscription" && s.metadata?.userId === user.id);
+  const reusable = ours.find((s) => s.url && hasEliteCheckoutAmount(s));
+  for (const stale of ours.filter((s) => s !== reusable && !hasEliteCheckoutAmount(s))) {
+    try {
+      await stripe.checkout.sessions.expire(stale.id);
+    } catch {
+      // Fail closed: a session at another amount must not stay payable.
+      return reply(503, stripeUnavailableBody());
+    }
+  }
   if (reusable) {
     return reply(200, { url: reusable.url }, reusable.id);
   }
@@ -207,8 +232,11 @@ export async function runStripeCheckout(userId: string, attemptId?: string): Pro
   }, {
     // The previous subscription id is part of the key so a renewal right after a
     // completed or canceled Checkout does not replay that old session.
+    // The amount is part of the key too, so a price change never replays a session at
+    // the old amount.
     idempotencyKey: [
       "elite-checkout",
+      ELITE_PRICE_MXN_CENTS,
       user.id,
       customerId,
       user.stripeSubscriptionId ?? "none",

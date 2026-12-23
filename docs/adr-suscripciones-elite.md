@@ -1,7 +1,7 @@
 # ADR: Suscripciones Elite con Mercado Pago y Stripe
 
 - Estado: aceptado (23 de diciembre de 2026)
-- Alcance: membresía Loyvanta Elite para miembros ($199 MXN al mes, IVA incluido)
+- Alcance: membresía Loyvanta Elite para miembros ($230.84 MXN al mes, IVA incluido: $199 + 16 % de IVA)
 
 ## Contexto
 
@@ -105,13 +105,15 @@ improbable), `syncCheckoutSubscription` decide así:
 
 - API de Suscripciones (`/preapproval`) con `fetch` y sin SDK. La preapproval se crea con
   `reason`, `external_reference` = id de nuestra fila, `payer_email`, `back_url`,
-  `status: pending` y `auto_recurring` (1 mes, 199, `MXN`). El encabezado
+  `status: pending` y `auto_recurring` (1 mes, 230.84, `MXN`). El encabezado
   `X-Idempotency-Key` usa nuestro id. La respuesta trae `init_point`, el enlace de pago.
 - **Nunca se confía en el webhook:** solo se usa el id para releer la preapproval, o el
   `authorized_payment` y después su preapproval, desde la API de Mercado Pago. Para dar
   Elite se exige:
   - `external_reference` igual a nuestra fila;
-  - los términos exactos de Elite (1 mes, $199, MXN);
+  - los términos exactos de Elite (1 mes, $230.84, MXN); una preapproval con
+    otro monto, incluido el precio anterior sin IVA (199), no da Elite (ver «Suscripciones
+    a otro monto»);
   - `status = authorized`;
   - al menos un cobro aprobado (`summarized.charged_quantity ≥ 1`, o un pago autorizado
     aprobado releído).
@@ -151,6 +153,37 @@ improbable), `syncCheckoutSubscription` decide así:
   cobro de una suscripción que sí dio Elite (por ejemplo, después de la cancelación del
   miembro) nunca se reembolsa solo: queda en el log de errores, con ids, para revisión
   manual.
+
+### Suscripciones a otro monto (Mercado Pago y Stripe)
+
+Una suscripción nuestra que no cobra exactamente Elite (1 mes, $230.84 MXN, un solo
+concepto), por ejemplo una de sandbox creada al precio anterior de $199, nunca da Elite ni
+se deja cobrando. Decisión, igual en los dos proveedores:
+
+- **Nunca dio Elite** (checkout pendiente, o cerrado sin periodo pagado): se cancela de
+  inmediato en el proveedor y sus cobros se reembolsan.
+  - Mercado Pago: la preapproval (con nuestro `external_reference`) se cancela si está
+    `authorized`, `pending` o `paused`; la fila pasa a `CANCELED`. El cobro aprobado se
+    reembolsa con la lógica de «Cobro sin Elite» (clave `elite-refund:<id>`, rechazo
+    definitivo → log y cancelación, error transitorio → 500 sin cancelar para que Mercado
+    Pago reintente). Si ya estaba cancelada con cobros, queda en el log de revisión.
+  - Stripe: se reembolsa el pago de la última factura pagada (clave
+    `elite-price-refund:<factura>`; un cargo ya reembolsado cuenta como hecho), se cancela
+    la suscripción y se anula su factura abierta. Un error de Stripe responde 500 antes de
+    cancelar y Stripe reenvía el evento. Se aplica en `checkout.session.completed`,
+    `/confirm`, `customer.subscription.updated/deleted`, `GET /member/elite` y al iniciar un
+    checkout.
+- **Ya dio Elite** (fila `ACTIVE` con periodo pagado en Mercado Pago, o la suscripción actual
+  del miembro con Elite activo en Stripe): se conserva el periodo ya pagado, nunca se
+  reembolsa y deja de cobrar. En Mercado Pago la preapproval se cancela ya (Mercado Pago no
+  tiene cancelación al fin del periodo) y la fila queda `ACTIVE` con `cancelAtPeriodEnd`.
+  En Stripe se marca `cancel_at_period_end` (el equivalente directo); no se puede reanudar
+  (409 `ELITE_OLD_PRICE`) y un checkout nuevo espera al fin del periodo.
+- Una suscripción con los términos correctos nunca se cancela ni pierde Elite por esta regla.
+- Checkout de Stripe: una sesión abierta del miembro solo se reutiliza si sus `line_items`
+  (expandidos) cobran exactamente Elite; cualquier otra se expira antes de crear una nueva
+  (si no se puede expirar, 503). La clave de idempotencia de la creación incluye
+  `ELITE_TOTAL_CENTS`, así que un cambio de precio nunca repite una sesión al monto anterior.
 
 ### Cancelación al fin del periodo (`POST /member/elite/cancel`)
 
@@ -240,5 +273,14 @@ por Loyvanta. Loyvanta no ofrece pausa.
   tiene, usa su último día (31 de enero → 28 o 29 de febrero).
 - Los límites por miembro (sincronización y checkout) viven en memoria por instancia,
   como los de inicio de sesión.
-- Precio: la interfaz dice «$199 MXN al mes, IVA incluido», por decisión del titular. El
-  monto que se cobra en Mercado Pago y en Stripe es 199 MXN.
+- Precio: por decisión del titular, Elite cuesta $199 MXN más IVA (16 %) al mes, es decir,
+  $230.84 MXN en total. Como se vende a consumidores, la interfaz muestra el total con IVA
+  como precio principal (LFPC, art. 7 Bis): «$230.84 MXN al mes, IVA incluido», con el
+  desglose «($199 + IVA)». Nunca se muestra «$199» solo como precio del miembro.
+- El precio vive en un solo lugar, `server/src/lib/elitePrice.ts`, y se calcula en centavos
+  enteros (19,900 × 116 / 100 = 23,084). Mercado Pago cobra `transaction_amount` 230.84 y
+  Stripe `unit_amount` 23084 (precio en línea con `price_data`, sin Price del panel).
+  `GET /member/elite` y `GET /subscription` devuelven `priceMxn` (total con IVA),
+  `priceBaseMxn` (199) e `ivaRate` (0.16); el portal y la app muestran lo que devuelve la API.
+  El aviso del inicio del miembro y el correo de Elite llevan el texto fijo, y
+  `web/scripts/marketing-copy.test.mjs` comprueba que coincide con el servidor.

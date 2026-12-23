@@ -95,6 +95,32 @@ jobs:
           done
           exit 1
 
+  gcp-cloud-run:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: local-ci-fixture
+          POSTGRES_DB: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install shellcheck
+        run: command -v shellcheck || (sudo apt-get update && sudo apt-get install -y shellcheck)
+      - name: Test Cloud Run setup script (gcloud stub, no secrets in output)
+        run: bash infra/gcp-cloud-run/test/test-setup.sh
+      - name: Test SCRAM verifier against PostgreSQL
+        env:
+          PG_TEST_ADMIN_URL: postgresql://postgres:local-ci-fixture@127.0.0.1:5432/postgres?sslmode=disable
+        run: bash infra/gcp-cloud-run/test/test-scram-postgres.sh
+
   cloudflare-api:
     runs-on: ubuntu-latest
     defaults:

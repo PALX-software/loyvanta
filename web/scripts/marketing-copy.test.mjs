@@ -27,8 +27,8 @@ test("Elite muestra el precio con IVA incluido y los beneficios reales", () => {
   assert.match(web, /Lo conservas hasta el fin del periodo pagado aunque canceles/);
   assert.match(web, /Gana el doble de puntos en cada compra registrada en locales participantes\./);
   assert.match(web, /★ SUSCRIPCIÓN MENSUAL/);
-  assert.match(mobile, /Gana el doble de puntos en tus compras por \$\{subscription\.priceMxn\.toLocaleString\("es-MX"\)\} MXN al mes, IVA incluido/);
-  assert.match(ELITE_SOURCES["web inicio del miembro"], /\$199 MXN al mes, IVA incluido/);
+  assert.match(mobile, /Gana el doble de puntos en tus compras por \$\{subscription\.priceMxn\.toLocaleString\("es-MX", \{ minimumFractionDigits: 2, maximumFractionDigits: 2 \}\)\} MXN al mes, IVA incluido/);
+  assert.match(ELITE_SOURCES["web inicio del miembro"], /\$230\.84 MXN al mes, IVA incluido \(\$199 \+ IVA\)/);
   for (const text of [web, mobile]) {
     assert.match(text, /Mercado Pago \(tarjeta o saldo\)/);
     assert.match(text, /Tarjeta de crédito o débito/);
@@ -39,6 +39,47 @@ test("Elite muestra el precio con IVA incluido y los beneficios reales", () => {
     assert.match(text, /Con Mercado Pago la cancelación es definitiva: no podrás reanudarla, pero podrás suscribirte de nuevo cuando termine el periodo\./);
     assert.match(text, /Al cancelar conservas Elite hasta el fin del periodo pagado\. Con Mercado Pago la cancelación es definitiva; después podrás suscribirte de nuevo\./);
   }
+});
+
+// Precio de Elite: $199 + IVA (16 %) = $230.84, calculado como en server/src/lib/elitePrice.ts.
+const ELITE_PRICE_SOURCE = read("../../server/src/lib/elitePrice.ts");
+const centsConst = (name) => Number(ELITE_PRICE_SOURCE.match(new RegExp(`export const ${name} = ([\\d_]+);`))[1].replaceAll("_", ""));
+const ELITE_MEMBER_FILES = {
+  ...ELITE_SOURCES,
+  "correo de Elite": read("../../marketing/emails/04-upsell-elite.html"),
+  "README de correos": read("../../marketing/emails/README.md"),
+};
+
+test("el precio de Elite del servidor es $199 + 16 % de IVA = $230.84", () => {
+  assert.equal(centsConst("ELITE_BASE_CENTS"), 19900);
+  assert.equal(centsConst("ELITE_IVA_PERCENT"), 16);
+  assert.equal((19900 * 116) / 100, 23084);
+  assert.match(ELITE_PRICE_SOURCE, /export const ELITE_TOTAL_CENTS = \(ELITE_BASE_CENTS \* \(100 \+ ELITE_IVA_PERCENT\)\) \/ 100;/);
+});
+
+test("Elite (LFPC art. 7 Bis): el miembro ve el total con IVA, nunca «$199» solo", () => {
+  for (const [name, text] of Object.entries(ELITE_MEMBER_FILES)) {
+    for (const match of text.matchAll(/\$\s?199\b/g)) {
+      const after = text.slice(match.index + match[0].length, match.index + match[0].length + 12);
+      assert.match(after, /^( MXN)? \+ IVA/, `${name}: «$199» sin «+ IVA» junto: «${text.slice(match.index, match.index + 40)}»`);
+    }
+    assert.doesNotMatch(text, /199[^.\n]{0,30}IVA incluido/, `${name}: «$199 … IVA incluido»`);
+  }
+  // Textos fijos: el total exacto con IVA como precio principal.
+  for (const name of ["web inicio del miembro", "asistente", "correo de Elite", "README de correos"]) {
+    assert.match(ELITE_MEMBER_FILES[name], /\$230\.84 (<span[^>]*>)?MXN al mes, IVA incluido/, name);
+  }
+  // El portal y la app muestran el total que devuelve la API, con dos decimales y el desglose.
+  assert.match(ELITE_SOURCES["web Elite"], /\$\{formatMxn\(sub\.priceMxn\)\}/);
+  assert.match(ELITE_SOURCES["web Elite"], /minimumFractionDigits: 2, maximumFractionDigits: 2/);
+  assert.match(ELITE_SOURCES["web Elite"], /\(\$\{sub\.priceBaseMxn\.toLocaleString\("es-MX"\)\} \+ IVA\)/);
+  assert.match(ELITE_SOURCES["app móvil"], / \(\$\$\{subscription\.priceBaseMxn\.toLocaleString\("es-MX"\)\} \+ IVA\)/);
+  assert.match(ELITE_MEMBER_FILES["correo de Elite"], /\(\$199 \+ IVA\)/);
+});
+
+test("los planes para plazas no mencionan Elite: el cambio de precio no los toca", () => {
+  const pricing = read("../app/components/landing/Pricing.tsx");
+  assert.doesNotMatch(pricing, /Elite/i);
 });
 
 test("precios anuales con el total con IVA y regla de puntos fijada por la plaza", () => {
@@ -75,6 +116,7 @@ const NONEXISTENT_BENEFITS = [
   // Elite es una suscripción mensual de puntos dobles, no una membresía premium o de lujo.
   /\bpr[eé]mium\b/i,
   /\bluj(o|os[oa]s?)\b/i,
+  /\bluxury\b/i,
   // El panel muestra lo registrado en la plaza, no un «ecosistema» ni análisis en tiempo real.
   /\becosistema\b/i,
   /inteligencia en tiempo real/i,
@@ -129,6 +171,9 @@ const BRAND_SCAN_ROOTS = [...USER_FACING_ROOTS, "../../server/evals"];
 const BRAND_SCAN_FILES = [...USER_FACING_FILES, "../../server/test/evals.test.ts"];
 // Excepciones mínimas, línea por línea («archivo:línea»); hoy no hace falta ninguna.
 const BRAND_ALLOWED_LINES = new Set([]);
+// Nombres técnicos de metadatos web que contienen «apple» y no son una marca en pantalla.
+const BRAND_TECH_TOKENS = /\bapple-(touch-icon|touch-startup-image|mobile-web-app)[\w-]*/gi;
+const brandMatch = (line) => REAL_BRAND.exec(line.replace(BRAND_TECH_TOKENS, ""));
 
 function brandScanFiles() {
   const files = [...BRAND_SCAN_FILES];
@@ -155,7 +200,7 @@ test("ningún texto, dato de demostración ni evaluación usa marcas reales", ()
   for (const file of files) {
     read(file).split("\n").forEach((line, i) => {
       if (BRAND_ALLOWED_LINES.has(`${file}:${line.trim()}`)) return;
-      const m = REAL_BRAND.exec(line);
+      const m = brandMatch(line);
       if (m) found.push(`${file}:${i + 1}: ${m[2]}`);
     });
   }
@@ -171,6 +216,12 @@ test("el escáner de marcas reales detecta cada marca y no confunde palabras com
   for (const sample of ["Nativa Moda", "Café Brújula", "pineapple", "appleWebApp", "Zarazas", "Nikel"]) {
     assert.ok(!REAL_BRAND.test(sample), sample);
   }
+  // Metadatos de iconos y de la app web: no son la marca, pero «Apple» sola sí cuenta.
+  for (const sample of ['<link rel="apple-touch-icon" href="/icon.png">', '<meta name="apple-mobile-web-app-title" content="Loyvanta">',
+    '<link rel="apple-touch-icon-precomposed">', '<meta name="apple-mobile-web-app-capable" content="yes">']) {
+    assert.equal(brandMatch(sample), null, sample);
+  }
+  assert.ok(brandMatch('<link rel="apple-touch-icon"> Paga con Apple Pay'), "Apple Pay junto a un metadato");
 });
 
 test("el escáner detecta cada patrón prohibido", () => {
@@ -178,11 +229,12 @@ test("el escáner detecta cada patrón prohibido", () => {
     "Sala VIP", "eventos exclusivos", "cupones exclusivos", "atención prioritaria", "1.5x de puntos", "gana 1,5 x",
     "Beneficio exclusivo", "promoción exclusiva", "MEMBRESÍA PREMIUM", "onboarding premium", "experiencia de lujo",
     "Gana el doble, sin esperar a subir de nivel", "exclusividad", "Exclusividad de marca", "PRÉMIUM", "membresía prémium",
-    "lujoso", "tiendas lujosas", "artículos lujosos", "ecosistema Loyvanta", "la inteligencia en tiempo real de tu plaza"]) {
+    "lujoso", "tiendas lujosas", "artículos lujosos", "ecosistema Loyvanta", "la inteligencia en tiempo real de tu plaza",
+    "Luxury Footwear Co.", "LUXURY"]) {
     assert.ok(NONEXISTENT_BENEFITS.some((re) => re.test(sample)), sample);
   }
   // Los identificadores de código no son textos: premiumBadge no cuenta (y ya se llama multiplierBadge).
-  for (const sample of ["styles.premiumBadge", "premiumTier", "lujosamente", "exclusivamente"]) {
+  for (const sample of ["styles.premiumBadge", "premiumTier", "lujosamente", "exclusivamente", "luxuryFootwear"]) {
     assert.ok(!NONEXISTENT_BENEFITS.some((re) => re.test(sample)), sample);
   }
 });
@@ -298,6 +350,9 @@ test("sin reseñas inventadas ni marcas reales en los datos de demostración", (
   assert.match(seed, /"10% en tu siguiente compra"/);
   assert.match(seed, /perks: "Envío a domicilio"/);
   assert.doesNotMatch(seed, /Reserva en línea|Cashback|TAEO|Tarjeta de regalo/);
+  // Tiendas, cupones y movimientos de la demo con nombres ficticios en español.
+  assert.doesNotMatch(seed, /Luxe & Co|Urban Deco|Glow Beauty|Tech Hub|Velvet|Artisan|Grand Cinema|Brew Bar|Maison|Atelier|Footwear|Bakery|Ltd\.|\boff"|Plaza Admin/);
+  assert.match(seed, /name: "Raíz Bienestar"/);
   assert.match(seed, /title: "\$50 de descuento",\s+description: "En compras desde \$500 en Nativa Moda",\s+type: "DISCOUNT"/);
   assert.match(seed, /title: "Cupón de \$100"/);
   assert.doesNotMatch(read("../app/comercio/dashboard/perfil/page.tsx"), /Reserva en línea/);

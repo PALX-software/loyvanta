@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { Router } from "express";
 import { z } from "zod";
+import { validationErrorBody } from "../lib/validationError";
 import { plazaWeekdayAndHour } from "../lib/fraud";
 import { prisma } from "../lib/prisma";
 import { requireRole } from "../middleware/auth";
@@ -114,7 +115,7 @@ const createStoreSchema = z.object({
 
 router.post("/stores", async (req, res) => {
   const parsed = createStoreSchema.safeParse(req.body);
-  if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
+  if (!parsed.success) return res.status(400).json(validationErrorBody(parsed.error));
   const { name, legalName, taxId, category, location, logoUrl, coverUrl, independent, pointsPerUnit, retailer } =
     parsed.data;
 
@@ -161,7 +162,7 @@ router.patch("/stores/:id", async (req, res) => {
   const { id } = req.params;
   const schema = z.object({ active: z.boolean().optional(), pointsPerUnit: pointsPerUnitSchema.optional() });
   const parsed = schema.safeParse(req.body);
-  if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
+  if (!parsed.success) return res.status(400).json(validationErrorBody(parsed.error));
 
   const store = await prisma.store.update({ where: { id }, data: parsed.data });
   res.json(store);

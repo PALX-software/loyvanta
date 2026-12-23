@@ -186,7 +186,9 @@ describe("purchase retries without a receipt number (Idempotency-Key)", () => {
     expect(await prisma.pointsTransaction.count({ where: { userId: member.userId } })).toBe(1);
     // A new key on the inactive store is still refused.
     await prisma.store.update({ where: { id: store.id }, data: { active: false } });
-    expect((await award("replay-after-change-2")).status).toBe(403);
+    const inactive = await award("replay-after-change-2");
+    expect(inactive.status).toBe(403);
+    expect(inactive.body).toEqual({ error: "Comercio inactivo", code: "STORE_INACTIVE" });
     // Reusing the landed key for another existing member or an unknown code on the
     // inactive store gives the same 403 (no member-code oracle).
     const other = await memberWithCode("otro@test.com");
@@ -200,6 +202,7 @@ describe("purchase retries without a receipt number (Idempotency-Key)", () => {
     const other = await award("clave-unica-123", { amountSpent: 999 });
     expect(other.status).toBe(409);
     expect(other.body.error).toMatch(/clave/i);
+    expect(other.body.code).toBe("IDEMPOTENCY_MISMATCH");
     expect((await prisma.user.findUniqueOrThrow({ where: { id: member.userId } })).points).toBe(150);
   });
 

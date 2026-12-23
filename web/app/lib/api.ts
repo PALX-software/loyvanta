@@ -1,4 +1,5 @@
 import { apiErrorMessage } from "./apiError";
+import { isSessionRejected } from "./sessionRejection";
 import { clearToken, getToken, markVerifyPending, roleForTokenKey, trackWrite } from "./session";
 
 export {
@@ -9,6 +10,7 @@ export {
   RETAILER_TOKEN_KEY,
   setToken,
 } from "./session";
+export { isSessionRejected } from "./sessionRejection";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
 
@@ -68,7 +70,8 @@ export async function apiFetch<T>(
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
     const message = apiErrorMessage(body, res.status);
-    if (token && isSessionRejected(res.status, message) && !LOGIN_PATH.test(path) && getToken(tokenKey) === token) {
+    const code = typeof body.code === "string" ? body.code : undefined;
+    if (token && isSessionRejected(res.status, code, body.error) && !LOGIN_PATH.test(path) && getToken(tokenKey) === token) {
       // Solo borra la sesión con la que se hizo la petición, no una iniciada después.
       if (roleForTokenKey(tokenKey)) {
         // La petición ya terminó, pero un intento anterior pudo haberse aplicado.
@@ -76,18 +79,9 @@ export async function apiFetch<T>(
         clearToken(tokenKey);
       }
     }
-    throw new ApiError(message, res.status, typeof body.code === "string" ? body.code : undefined);
+    throw new ApiError(message, res.status, code);
   }
   return res.json();
-}
-
-/**
- * 401: token vencido, inválido o de una cuenta eliminada.
- * 403 "Forbidden": el token es de otro rol (requireRole). Otros 403, como "Comercio inactivo",
- * son reglas de negocio y no cierran la sesión.
- */
-export function isSessionRejected(status: number, message: string) {
-  return status === 401 || (status === 403 && message === "Forbidden");
 }
 
 export function fileUrl(path?: string | null) {

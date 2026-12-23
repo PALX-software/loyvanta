@@ -1,0 +1,29 @@
+// Qué respuestas de la API cierran la sesión en la web (app/lib/sessionRejection.ts).
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { isSessionRejected } from "../app/lib/sessionRejection.ts";
+
+test("401 siempre cierra la sesión", () => {
+  assert.equal(isSessionRejected(401, undefined), true);
+  assert.equal(isSessionRejected(401, "ALGO", "Tu sesión no es válida o ya venció."), true);
+});
+
+test("403 con código FORBIDDEN (token de otro rol) cierra la sesión", () => {
+  assert.equal(isSessionRejected(403, "FORBIDDEN", "No tienes permiso para realizar esta acción."), true);
+});
+
+test("403 de reglas de negocio no cierra la sesión", () => {
+  assert.equal(isSessionRejected(403, undefined, "Comercio inactivo"), false);
+  assert.equal(isSessionRejected(403, "STORE_INACTIVE", "Comercio inactivo"), false);
+  assert.equal(isSessionRejected(403, undefined), false);
+});
+
+test("compatibilidad: la API anterior respondía «Forbidden» sin código", () => {
+  assert.equal(isSessionRejected(403, undefined, "Forbidden"), true);
+  // Con un código distinto manda el código, aunque el texto coincida.
+  assert.equal(isSessionRejected(403, "STORE_INACTIVE", "Forbidden"), false);
+});
+
+test("otros estados no cierran la sesión", () => {
+  for (const status of [400, 404, 409, 429, 500]) assert.equal(isSessionRejected(status, "FORBIDDEN", "Forbidden"), false);
+});

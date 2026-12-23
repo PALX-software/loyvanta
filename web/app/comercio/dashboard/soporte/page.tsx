@@ -1,8 +1,8 @@
 export default function SupportPage() {
   return (
     <div className="mx-auto max-w-2xl px-8 py-10">
-      <h1 className="text-xl font-bold uppercase tracking-wide">Support</h1>
-      <p className="mt-2 text-sm text-black/50">¿Necesitas ayuda con tu cuenta de socio Loyvanta?</p>
+      <h1 className="text-xl font-bold uppercase tracking-wide">Soporte</h1>
+      <p className="mt-2 text-sm text-black/50">¿Necesitas ayuda con tu cuenta de comercio en Loyvanta?</p>
 
       <div className="mt-8 space-y-4">
         <div className="rounded-2xl bg-white p-6 shadow-sm">
