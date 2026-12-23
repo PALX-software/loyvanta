@@ -176,8 +176,21 @@ El Dockerfile está fuera del directorio raíz (`../../server/Dockerfile`). Si W
 | Web | `LOYVANTA_STATIC_EXPORT=1` | Activa la exportación estática para Cloudflare Pages. |
 | Web | `LOYVANTA_PUBLIC_RELEASE=1` | Solo producción, cuando el Aviso de privacidad esté completo: bloquea la publicación si quedan datos pendientes. |
 | Móvil | `EXPO_PUBLIC_API_URL` | URL HTTPS pública del API. |
+| API | `MERCADOPAGO_ACCESS_TOKEN` | Access token de producción de Mercado Pago (opcional; activa Mercado Pago). Secreto. |
+| API | `MERCADOPAGO_WEBHOOK_SECRET` | Clave secreta de las notificaciones (webhooks) de Mercado Pago; obligatoria si hay access token. Secreto. |
 
 Stripe y el asistente permanecen deshabilitados mientras no existan claves configuradas de forma segura. Los proveedores de imágenes local y Supabase están implementados. Antes de usar el proveedor Supabase, completa la configuración y las pruebas reales de [Storage privado](infra/supabase/storage-setup.md). El frontend mantiene las URLs `/uploads/<nombre>` y nunca recibe credenciales de Storage.
+
+## Membresía Elite: Mercado Pago (predeterminado) y Stripe
+
+Diseño y decisiones en [docs/adr-suscripciones-elite.md](docs/adr-suscripciones-elite.md). Para activar Mercado Pago:
+
+1. En el panel de Mercado Pago Developers («Tus integraciones»), crear o elegir la aplicación de Loyvanta y copiar el **Access Token de producción** al almacén de secretos como `MERCADOPAGO_ACCESS_TOKEN`.
+2. En la aplicación → **Webhooks** → «Configurar notificaciones», modo productivo, URL `https://api.loyvanta.com.mx/webhooks/mercadopago`, y marcar los eventos **Planes y suscripciones** (`subscription_preapproval` y `subscription_authorized_payment`). Guardar y copiar la **clave secreta** generada como `MERCADOPAGO_WEBHOOK_SECRET`.
+3. Pasar ambas variables al contenedor de la API (hoy el Worker de `infra/cloudflare-api` solo reenvía las variables de su lista; agregar estas dos es un pendiente) y aplicar la migración `20261223150000_provider_subscriptions` (base ya aprovisionada: `infra/supabase/migrations-manual/20261223150000_provider_subscriptions.sql`, luego `dedicated-setup.py --verify`).
+4. Probar con usuarios de prueba de Mercado Pago antes de abrir al público: alta, cobro, notificación, cancelación (Elite sigue hasta el fin del periodo) y simulación del webhook desde el panel (debe responder 200).
+
+Sin `MERCADOPAGO_ACCESS_TOKEN`, el portal y la app solo ofrecen Stripe (si está configurado). En producción, la API no arranca si solo existe una de las dos variables de Mercado Pago o si la clave del webhook tiene menos de 16 caracteres.
 
 ## Lista de verificación
 

@@ -26,6 +26,12 @@ describe("production config", () => {
     IMAGE_STORAGE: "local",
     LOCAL_UPLOADS_PERSISTENT: "true",
   };
+  it("requires the Mercado Pago webhook secret only once Mercado Pago is enabled", () => {
+    expect(() => assertProductionEnvironment({ ...valid, MERCADOPAGO_ACCESS_TOKEN: "placeholder-token" })).toThrow(/MERCADOPAGO/);
+    expect(() => assertProductionEnvironment({ ...valid, MERCADOPAGO_WEBHOOK_SECRET: "placeholder-secret-1234" })).toThrow(/MERCADOPAGO/);
+    expect(() => assertProductionEnvironment({ ...valid, MERCADOPAGO_ACCESS_TOKEN: "placeholder-token", MERCADOPAGO_WEBHOOK_SECRET: "short" })).toThrow(/MERCADOPAGO/);
+    expect(() => assertProductionEnvironment({ ...valid, MERCADOPAGO_ACCESS_TOKEN: "placeholder-token", MERCADOPAGO_WEBHOOK_SECRET: "placeholder-secret-1234" })).not.toThrow();
+  });
   it("accepts a restricted, TLS database connection and HTTPS origins", () => {
     expect(() => assertProductionEnvironment(valid)).not.toThrow();
     expect(allowedOrigins(valid)).toEqual(["https://loyvanta.example.com", "https://admin.example.com"]);

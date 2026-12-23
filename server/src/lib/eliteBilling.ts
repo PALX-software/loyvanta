@@ -1,5 +1,6 @@
 import Stripe from "stripe";
 import { prisma } from "./prisma";
+import { OPEN_STATUSES, updateStripeUser } from "./subscriptions";
 import {
   cancelStripeSubscription,
   isLiveStripeStatus,
@@ -141,11 +142,21 @@ export async function syncCheckoutSubscription(
   if (!sub || local !== "ACTIVE") {
     // A late event for an old subscription must not replace the member's current one.
     if (user.stripeSubscriptionId && user.stripeSubscriptionId !== subscriptionId) return null;
-    await prisma.user.update({
+    await updateStripeUser({
       where: { id: userId },
       data: { subscriptionStatus: local, stripeSubscriptionId: subscriptionId, subscriptionCancelAtPeriodEnd: false },
     });
     return local;
+  }
+
+  // The member already has a Mercado Pago subscription open: this Stripe one is a
+  // duplicate across providers, so its charge is refunded and it is canceled.
+  const otherProvider = await prisma.subscription.findFirst({
+    where: { userId, provider: { not: "STRIPE" }, status: { in: OPEN_STATUSES } },
+  });
+  if (otherProvider) {
+    await retireDuplicate(stripe, sub.id, `${otherProvider.provider.toLowerCase()}:${otherProvider.id}`);
+    return null;
   }
 
   const customerId = idOf(sub.customer as string | { id: string });
@@ -163,7 +174,7 @@ export async function syncCheckoutSubscription(
   }
 
   const renewsAt = periodEndOf(kept);
-  await prisma.user.update({
+  await updateStripeUser({
     where: { id: userId },
     data: {
       subscriptionStatus: "ACTIVE",
