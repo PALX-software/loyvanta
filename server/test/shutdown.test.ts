@@ -83,15 +83,20 @@ describe("src/index.ts", () => {
     let output = "";
     child.stdout.on("data", (c) => { output += c; });
     child.stderr.on("data", (c) => { output += c; });
-    await new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error(`no arrancó: ${output}`)), 20000);
-      child.stdout.on("data", () => { if (output.includes("listening")) { clearTimeout(timer); resolve(); } });
-      child.on("exit", () => { clearTimeout(timer); reject(new Error(`terminó antes de tiempo: ${output}`)); });
-    });
-    const started = Date.now();
-    child.kill("SIGTERM");
-    const code = await new Promise<number | null>((resolve) => child.on("exit", (c) => resolve(c)));
-    expect(code).toBe(0);
-    expect(Date.now() - started).toBeLessThan(8000);
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error(`no arrancó: ${output}`)), 20000);
+        child.stdout.on("data", () => { if (output.includes("listening")) { clearTimeout(timer); resolve(); } });
+        child.on("exit", () => { clearTimeout(timer); reject(new Error(`terminó antes de tiempo: ${output}`)); });
+      });
+      const started = Date.now();
+      child.kill("SIGTERM");
+      const code = await new Promise<number | null>((resolve) => child.on("exit", (c) => resolve(c)));
+      expect(code).toBe(0);
+      expect(Date.now() - started).toBeLessThan(8000);
+    } finally {
+      // Si una aserción o la espera fallan, no dejar un proceso huérfano escuchando.
+      if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+    }
   }, 30000);
 });
