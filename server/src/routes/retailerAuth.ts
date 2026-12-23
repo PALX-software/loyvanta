@@ -18,10 +18,10 @@ router.post("/login", loginRateLimit("retailer"), async (req, res) => {
   const { email, password } = parsed.data;
 
   const retailer = await prisma.retailer.findUnique({ where: { email }, include: { store: true } });
-  if (!retailer) return res.status(401).json({ error: "Invalid credentials" });
+  if (!retailer) return res.status(401).json({ error: "Correo o contraseña incorrectos." });
 
   const valid = await bcrypt.compare(password, retailer.passwordHash);
-  if (!valid) return res.status(401).json({ error: "Invalid credentials" });
+  if (!valid) return res.status(401).json({ error: "Correo o contraseña incorrectos." });
 
   const token = signAuthToken(retailer.id, "retailer");
   res.json({

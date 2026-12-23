@@ -57,7 +57,7 @@ export async function stripeConfirm(req: AuthedRequest, res: Response) {
   const stripe = getStripe();
   const sessionId = typeof req.query.session_id === "string" ? req.query.session_id : undefined;
   if (!stripe || !sessionId) {
-    return res.status(400).json({ error: "Falta session_id" });
+    return res.status(400).json({ error: "Falta el identificador de la sesión de pago." });
   }
 
   let session: Stripe.Checkout.Session;

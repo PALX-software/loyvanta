@@ -107,16 +107,16 @@ app.use(async (err: any, req: AuthedRequest, res: Response, _next: NextFunction)
     // (e.g. PATCH /admin/stores/:id with an unknown id) is a 404 and must not log the client out.
     try {
       if (!(await sessionAccountExists(req))) {
-        return res.status(401).json({ error: "Session no longer valid, please log in again" });
+        return res.status(401).json({ error: "Tu sesión ya no es válida. Inicia sesión de nuevo." });
       }
       return res.status(404).json({ error: "No encontrado" });
     } catch (lookupErr) {
       console.error(lookupErr);
-      return res.status(500).json({ error: "Internal server error" });
+      return res.status(500).json({ error: "Ocurrió un error en el servidor. Intenta de nuevo más tarde." });
     }
   }
   console.error(err);
-  res.status(500).json({ error: "Internal server error" });
+  res.status(500).json({ error: "Ocurrió un error en el servidor. Intenta de nuevo más tarde." });
 });
 
 export default app;

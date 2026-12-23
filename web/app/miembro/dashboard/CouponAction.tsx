@@ -74,7 +74,7 @@ export default function CouponAction({ benefit, className, refreshList }: Props)
         else if (claim && error.status === 409) message = "El saldo, el costo o la disponibilidad cambiaron. Actualiza tu billetera.";
         else if (claim && error.status === 404) message = "Esta recompensa venció o ya no está disponible.";
         else if (claim) message = "No se pudo obtener esta recompensa. Actualiza tu billetera.";
-        else if (error.message === "Coupon has expired") message = "Este cupón ya venció.";
+        else if (error.code === "COUPON_EXPIRED") message = "Este cupón ya venció.";
         else message = "Este cupón ya no está disponible.";
       }
       setResult({ success: false, message });
