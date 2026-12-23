@@ -1,4 +1,4 @@
-# Secuencia de Bienvenida — Templates de Correo
+# Secuencia de bienvenida — plantillas de correo
 
 4 correos HTML listos para pegar en cualquier ESP (Mailchimp, Klaviyo, Customer.io, etc.). Diseño con tablas y estilos inline para máxima compatibilidad (incluye Outlook).
 

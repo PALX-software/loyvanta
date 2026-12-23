@@ -51,7 +51,7 @@ export default function AdminAnalyticsPage() {
           <p className="text-xs font-bold tracking-wide text-mp-navy/40">PANEL DE CONTROL</p>
           <h1 className="mt-1 text-3xl font-bold text-mp-navy">Vista General</h1>
           <p className="mt-2 max-w-lg text-sm text-mp-navy/60">
-            Bienvenido, Admin. Aquí tienes el resumen de la actividad registrada en tu plaza.
+            Te damos la bienvenida. Aquí tienes el resumen de la actividad registrada en tu plaza.
           </p>
         </div>
         <div className="flex shrink-0 gap-3">
@@ -172,7 +172,7 @@ export default function AdminAnalyticsPage() {
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-sm font-bold text-mp-navy">Ranking de Locatarios</h2>
-            <p className="mt-1 text-xs text-mp-navy/50">Líderes en engagement y generación de valor Loyvanta.</p>
+            <p className="mt-1 text-xs text-mp-navy/50">Líderes en participación y generación de valor Loyvanta.</p>
           </div>
         </div>
 
@@ -182,7 +182,7 @@ export default function AdminAnalyticsPage() {
               <th className="pb-2">Puesto</th>
               <th className="pb-2">Locatario</th>
               <th className="pb-2">Categoría</th>
-              <th className="pb-2">Engagement</th>
+              <th className="pb-2">Participación</th>
               <th className="pb-2">Puntos Gen.</th>
               <th className="pb-2">Estado</th>
             </tr>

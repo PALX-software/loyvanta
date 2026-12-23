@@ -4,6 +4,7 @@ import React, { useCallback, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { api } from "../api/client";
 import { Store, WalletData } from "../api/types";
+import { typeLabel } from "../components/CouponCard";
 import { useAuth } from "../context/AuthContext";
 import { performCheckin } from "../lib/checkin";
 import { formatMultiplier, hasMultiplier } from "../lib/multiplier";
@@ -121,9 +122,9 @@ export default function HomeScreen() {
         <View style={styles.tierCard}>
           <View style={styles.tierCardTop}>
             <View>
-              <Text style={styles.tierCardLabel}>{tierLabels[wallet.tier]?.replace("Nivel ", "").toUpperCase()} MEMBER</Text>
+              <Text style={styles.tierCardLabel}>MIEMBRO {tierLabels[wallet.tier]?.replace("Nivel ", "").toUpperCase()}</Text>
               <Text style={styles.tierPoints}>{wallet.points.toLocaleString("es-MX")}</Text>
-              <Text style={styles.tierCaption}>Loyvanta Points</Text>
+              <Text style={styles.tierCaption}>Puntos Loyvanta</Text>
             </View>
             <View style={styles.medal}>
               <Text style={{ fontSize: 20 }}>🏅</Text>
@@ -154,7 +155,7 @@ export default function HomeScreen() {
               colors={CARD_GRADIENTS[i % CARD_GRADIENTS.length]}
               style={styles.campaignCard}
             >
-              <Text style={styles.campaignTag}>{(c.store ?? c.type).toUpperCase()}</Text>
+              <Text style={styles.campaignTag}>{(c.store ?? typeLabel[c.type]).toUpperCase()}</Text>
               <Text style={styles.campaignTitle}>{c.title}</Text>
               <Text style={styles.campaignSubtitle}>{c.description}</Text>
             </LinearGradient>

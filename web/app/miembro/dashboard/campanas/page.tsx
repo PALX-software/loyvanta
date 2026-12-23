@@ -2,7 +2,7 @@
 
 import { QRCodeSVG } from "qrcode.react";
 import { useState } from "react";
-import { tierLabels } from "../../../lib/theme";
+import { couponTypeLabels, tierLabels } from "../../../lib/theme";
 import CouponAction from "../CouponAction";
 import { LoadingState, memberSinceLabel, useMemberResource, useWallet } from "../memberData";
 
@@ -49,7 +49,7 @@ export default function MemberCampaignsPage() {
               <QRCodeSVG value={wallet.memberCode} size={140} />
             </div>
             <p className="mt-4 text-sm text-mp-navy/50">
-              Muestra este código en caja para acumular puntos Loyvanta Rewards de forma automática.
+              Muestra este código en caja para acumular puntos Loyvanta en tu compra.
             </p>
           </div>
 
@@ -92,7 +92,7 @@ export default function MemberCampaignsPage() {
               <div key={c.id} className="overflow-hidden rounded-2xl bg-white shadow-sm">
                 <div className="relative flex h-28 items-center" style={{ background: GRADIENTS[i % GRADIENTS.length] }}>
                   <span className="absolute left-3 top-3 rounded-full bg-white px-2.5 py-1 text-[10px] font-bold text-mp-navy">
-                    {c.store ?? c.type}
+                    {c.store ?? couponTypeLabels[c.type] ?? c.type}
                   </span>
                 </div>
                 <div className="p-4">

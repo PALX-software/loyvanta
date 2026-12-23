@@ -27,7 +27,7 @@ export default function BrandProfilePage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const logoInputRef = useRef<HTMLInputElement>(null);
   // Imágenes tal como están guardadas: solo se envían si cambian, para que un valor antiguo
-  // que ya no pasa la validación no impida guardar el tagline o los perks.
+  // que ya no pasa la validación no impida guardar el lema o los servicios destacados.
   const savedImages = useRef({ logoUrl: "", coverUrl: "" });
 
   function retry() {
@@ -92,7 +92,7 @@ export default function BrandProfilePage() {
 
   return (
     <div className="mx-auto max-w-3xl px-8 py-10">
-      <h1 className="text-xl font-bold uppercase tracking-wide">Brand Profile</h1>
+      <h1 className="text-xl font-bold uppercase tracking-wide">Perfil de marca</h1>
       <p className="mt-1 text-sm text-black/50">
         Así se verá tu marca para los socios de Loyvanta. {store.name} · {store.category}
       </p>
@@ -128,7 +128,7 @@ export default function BrandProfilePage() {
         </label>
 
         <label className="mt-6 block">
-          <span className="text-xs font-semibold uppercase tracking-wide text-black/50">Tagline</span>
+          <span className="text-xs font-semibold uppercase tracking-wide text-black/50">Lema</span>
           <input
             value={tagline}
             onChange={(e) => setTagline(e.target.value)}
@@ -138,7 +138,7 @@ export default function BrandProfilePage() {
         </label>
 
         <label className="mt-6 block">
-          <span className="text-xs font-semibold uppercase tracking-wide text-black/50">Perks destacados (separados por coma)</span>
+          <span className="text-xs font-semibold uppercase tracking-wide text-black/50">Servicios destacados (separados por coma)</span>
           <input
             value={perks}
             onChange={(e) => setPerks(e.target.value)}

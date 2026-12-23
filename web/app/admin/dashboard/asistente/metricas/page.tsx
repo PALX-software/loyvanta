@@ -153,7 +153,7 @@ function MetricsView({ m }: { m: AssistantMetrics }) {
         <Kpi label="Consultas" value={m.runs.toLocaleString("es-MX")} hint={`Últimos ${m.days} días`} dark />
         <Kpi label="Tasa de error" value={pct(m.errorRate)} hint={`${Math.round(m.errorRate * m.runs)} con error`} />
         <Kpi label="Latencia p50 / p95" value={formatLatency(m.p50LatencyMs)} hint={`p95: ${formatLatency(m.p95LatencyMs)}`} />
-        <Kpi label="Cache hit rate" value={pct(m.cacheHitRate)} hint="Tokens de entrada servidos desde caché" />
+        <Kpi label="Aciertos de caché" value={pct(m.cacheHitRate)} hint="Tokens de entrada servidos desde caché" />
         <Kpi label="Costo total" value={formatUsd(m.totalCostUsd)} hint="USD en el periodo" />
         <Kpi label="Costo promedio" value={formatUsd(m.avgCostUsd)} hint="USD por consulta" />
         <Kpi label="Tokens entrada (prom.)" value={Math.round(m.avgInputTokens).toLocaleString("es-MX")} />
