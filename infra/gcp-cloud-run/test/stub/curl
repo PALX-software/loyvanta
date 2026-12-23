@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# curl simulado: registra la URL y responde /ready según $GCLOUD_STUB_DIR/ready («ok» por
+# omisión, «fail» para simular que la base rechaza la contraseña).
+set -euo pipefail
+: "${GCLOUD_STUB_DIR:?}"
+url="${*: -1}"
+printf '%s\n' "$url" >>"$GCLOUD_STUB_DIR/curl.log"
+if [[ "$(cat "$GCLOUD_STUB_DIR/ready" 2>/dev/null || echo ok)" == ok ]]; then
+  echo '{"ok":true}'
+else
+  echo "curl: (22) The requested URL returned error: 503" >&2
+  exit 22
+fi

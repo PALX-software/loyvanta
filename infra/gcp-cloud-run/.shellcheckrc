@@ -1,3 +1,5 @@
 # Las pruebas usan a propósito '$' literales entre comillas simples (verificadores SCRAM y
 # `bash -c` con argumentos posicionales).
 disable=SC2016
+# Las directivas `source=` se resuelven desde la carpeta del script, se corra desde donde se corra.
+source-path=SCRIPTDIR

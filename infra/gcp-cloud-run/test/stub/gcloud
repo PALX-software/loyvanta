@@ -2,17 +2,33 @@
 # gcloud simulado para las pruebas de setup.sh. Registra cada llamada (sin stdin) en
 # $GCLOUD_STUB_DIR/calls.log y guarda lo que llega por stdin a `secrets versions add` en
 # $GCLOUD_STUB_DIR/store/, que hace las veces de Secret Manager. Cualquier comando no
-# previsto falla para que la prueba lo note.
+# previsto falla para que la prueba lo note. Con GCLOUD_STUB_FAIL="<texto>", las llamadas
+# que contengan ese texto fallan.
 set -euo pipefail
 : "${GCLOUD_STUB_DIR:?}"
 state="$GCLOUD_STUB_DIR/state"
 store="$GCLOUD_STUB_DIR/store"
-mkdir -p "$state/secrets" "$state/sa" "$state/ar" "$store"
+mkdir -p "$state/secrets" "$state/sa" "$state/ar" "$state/run" "$store"
 printf '%s\n' "$*" >>"$GCLOUD_STUB_DIR/calls.log"
+if [[ -n "${GCLOUD_STUB_FAIL:-}" && "$*" == *"$GCLOUD_STUB_FAIL"* ]]; then
+  echo "ERROR: fallo simulado" >&2
+  exit 1
+fi
 
 positional=()
 for arg in "$@"; do [[ "$arg" == --* ]] || positional+=("$arg"); done
 cmd="${positional[0]:-} ${positional[1]:-}"
+project="${GCLOUD_STUB_PROJECT:-loyvanta-prueba}"
+
+has_flag() { local a; for a in "${args[@]}"; do [[ "$a" == "$1" ]] && return 0; done; return 1; }
+flag_value() { # --nombre valor | --nombre=valor
+  local i
+  for (( i = 0; i < ${#args[@]}; i++ )); do
+    if [[ "${args[i]}" == "$1="* ]]; then printf '%s' "${args[i]#"$1="}"; return; fi
+    if [[ "${args[i]}" == "$1" ]]; then printf '%s' "${args[i+1]:-}"; return; fi
+  done
+}
+args=("$@")
 
 latest() {
   local file max=""
@@ -24,10 +40,37 @@ latest() {
   printf '%s' "$max"
 }
 
+annotations_json() { # archivo clave=valor → objeto JSON
+  python3 -I -c '
+import json, sys
+pairs = {}
+try:
+    for line in open(sys.argv[1]):
+        k, _, v = line.rstrip("\n").partition("=")
+        pairs[k] = v
+except FileNotFoundError:
+    pass
+print(json.dumps(pairs))' "$1"
+}
+
+service_url="https://loyvanta-api-abc123-uk.a.run.app"
+
 case "$cmd" in
   "services enable") ;;
-  "secrets describe") [[ -d "$state/secrets/${positional[2]}" ]] ;;
+  "secrets describe")
+    dir="$state/secrets/${positional[2]}"
+    [[ -d "$dir" ]] || { echo "NOT_FOUND" >&2; exit 1; }
+    if [[ "$(flag_value --format)" == json ]]; then
+      printf '{"name": "projects/123456/secrets/%s", "annotations": %s}\n' "${positional[2]}" "$(annotations_json "$dir/annotations")"
+    fi ;;
   "secrets create") mkdir "$state/secrets/${positional[2]}" ;;
+  "secrets update")
+    dir="$state/secrets/${positional[2]}"
+    [[ -d "$dir" ]] || exit 1
+    pair="$(flag_value --update-annotations)"
+    key="${pair%%=*}"
+    { grep -v "^$key=" "$dir/annotations" 2>/dev/null || true; echo "$pair"; } >"$dir/annotations.new"
+    mv "$dir/annotations.new" "$dir/annotations" ;;
   "secrets add-iam-policy-binding") [[ -d "$state/secrets/${positional[2]}" ]] ;;
   "secrets versions")
     sub="${positional[2]}" name="${positional[3]}"
@@ -37,25 +80,52 @@ case "$cmd" in
       add)
         v="$(latest "$name")"; v=$(( ${v:-0} + 1 ))
         cat >"$store/$name.$v"
-        echo "Created version [$v] of the secret [$name]." >&2 ;;
+        echo "Created version [$v] of the secret [$name]." >&2
+        [[ "$(flag_value --format)" == "value(name)" ]] && echo "projects/123456/secrets/$name/versions/$v" ;;
       *) exit 3 ;;
     esac ;;
   "iam service-accounts")
     sub="${positional[2]}" name="${positional[3]}"
     case "$sub" in
-      describe) [[ -e "$state/sa/$name" || "$name" == *-compute@developer.gserviceaccount.com ]] ;;
-      create) touch "$state/sa/$name@${GCLOUD_STUB_PROJECT:-loyvanta-prueba}.iam.gserviceaccount.com" ;;
+      describe) [[ -e "$state/sa/$name" ]] ;;
+      create) touch "$state/sa/$name@$project.iam.gserviceaccount.com" ;;
       *) exit 3 ;;
     esac ;;
   "artifacts repositories")
     case "${positional[2]}" in
       describe) [[ -e "$state/ar/${positional[3]}" ]] ;;
       create) touch "$state/ar/${positional[3]}" ;;
+      set-cleanup-policies)
+        [[ -e "$state/ar/${positional[3]}" ]] || exit 1
+        cp "$(flag_value --policy)" "$state/ar/${positional[3]}.cleanup.json" ;;
       *) exit 3 ;;
     esac ;;
-  "projects describe") echo "123456" ;;
   "projects add-iam-policy-binding") ;;
-  "run deploy") echo "Service [loyvanta-api] revision has been deployed." >&2 ;;
-  "run services") echo "https://loyvanta-api-abc123-uk.a.run.app" ;;
+  "run deploy")
+    if has_flag --no-traffic; then
+      [[ -e "$state/run/exists" ]] || { echo "ERROR: --no-traffic no se admite al crear un servicio" >&2; exit 1; }
+      touch "$state/run/candidate"
+    fi
+    touch "$state/run/exists"
+    envs="$(flag_value --update-env-vars)"
+    if [[ "$envs" == *CLIENT_URL=* ]]; then
+      client="${envs#*CLIENT_URL=}"; printf '%s' "${client%%,*}" >"$state/run/client_url"
+    fi
+    echo "Service [loyvanta-api] revision has been deployed." >&2 ;;
+  "run services")
+    case "${positional[2]}" in
+      list) if [[ -e "$state/run/exists" ]]; then echo "loyvanta-api"; fi ;;
+      describe)
+        [[ -e "$state/run/exists" ]] || exit 1
+        client="$(cat "$state/run/client_url" 2>/dev/null || true)"
+        traffic='[{"latestRevision": true, "percent": 100}]'
+        if [[ -e "$state/run/candidate" ]]; then
+          traffic='[{"revisionName": "loyvanta-api-00001", "percent": 100}, {"tag": "candidata", "url": "https://candidata---loyvanta-api-abc123-uk.a.run.app"}]'
+        fi
+        printf '{"spec": {"template": {"spec": {"containers": [{"env": [{"name": "CLIENT_URL", "value": "%s"}]}]}}}, "status": {"url": "%s", "traffic": %s}}\n' \
+          "$client" "$service_url" "$traffic" ;;
+      update-traffic) rm -f "$state/run/candidate" ;;
+      *) exit 3 ;;
+    esac ;;
   *) echo "gcloud simulado: comando no previsto: $*" >&2; exit 3 ;;
 esac
