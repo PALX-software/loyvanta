@@ -26,14 +26,16 @@
   "exports": {
     "ApiContainer": { "type": "durable-object", "storage": "sqlite" }
   },
-  // Configuración no secreta. Los secretos se cargan en el panel o con `wrangler secret put`,
-  // nunca en este archivo.
+  // Conserva las variables que se agreguen en el panel (límites, CORS, etc.): sin esto,
+  // `wrangler deploy` las borra. Las de `vars` se vuelven a aplicar en cada despliegue.
+  "keep_vars": true,
+  // Configuración no secreta. Los secretos (DATABASE_URL, JWT_SECRET y opcionales) se cargan
+  // en el panel o con `wrangler secret put`, nunca en este archivo. No se usa
+  // `secrets.required`: haría fallar el primer despliegue. Mientras falten, el Worker responde
+  // 503 y el contenedor no arranca.
   "vars": {
     "NODE_ENV": "production",
     "CLIENT_URL": "https://loyvanta.zeqhora.com",
     "IMAGE_STORAGE": "disabled"
-  },
-  "secrets": {
-    "required": ["DATABASE_URL", "JWT_SECRET"]
   }
 }
