@@ -41,6 +41,24 @@ Loyvanta ya tiene su propio proyecto Supabase, en una cuenta y organización exc
 - El origen de la landing es el mismo `CLIENT_URL` (`https://loyvanta.zeqhora.com`), así que CORS no requiere cambios. El Worker de Cloudflare ya pasa `LEADS_MAX_PER_IP`, `LEADS_RATE_WINDOW_MS`, `LEADS_MAX_GLOBAL_PER_HOUR`, `LEADS_MAX_PER_EMAIL_PER_DAY` y `LEAD_IP_HASH_KEY` si se definen.
 - **Aviso de privacidad:** el responsable (persona física que opera la marca), el correo para derechos ARCO (hola@loyvanta.com.mx) y el domicilio completo están definidos en `web/app/aviso-de-privacidad/pending.ts`. Falta confirmar con el área legal el plazo de conservación de 12 meses y los proveedores. El buzón debe recibir correo antes de publicar.
 
+### Plazas como inquilinos y superadministración (migración `20261224120000_multitenant`)
+
+Desde esta migración cada plaza es un inquilino aislado: sus socios, saldos, locatarios, cupones, campañas, alertas y métricas no se comparten con otras plazas. Decisión y diseño en [docs/adr-multitenant.md](docs/adr-multitenant.md); operación diaria en [docs/operacion/plazas.md](docs/operacion/plazas.md).
+
+**Orden de despliegue (obligatorio):**
+
+1. **Migración manual en Supabase.** El operador ejecuta [infra/supabase/migrations-manual/20261224120000_multitenant.sql](infra/supabase/migrations-manual/20261224120000_multitenant.sql) con el rol `postgres` (una transacción idempotente que registra la migración con su checksum y termina con la verificación completa) y después `python3 infra/supabase/dedicated-setup.py --verify`. Si ya hay datos, todo queda en la plaza `plaza-principal` (`ACTIVE`). Crea `SuperAdmin` (el runtime: `SELECT/INSERT/UPDATE`) y `SuperAdminAuditLog` (el runtime: **solo `INSERT`**). Se regenera con `python3 infra/supabase/dedicated-setup.py --incremental 20261224120000_multitenant`. No se ha ejecutado contra Supabase.
+2. **API.** La API nueva necesita las columnas de la migración y la anterior no funciona con ellas, así que se despliega inmediatamente después. Los tokens emitidos antes no tienen plaza ni audiencia y se rechazan: **todas las personas vuelven a iniciar sesión una vez** (socios, locatarios y administración, también en la app móvil).
+3. **Web** y, después, una versión de la **app móvil** que pide la plaza. Una app anterior no envía `plazaSlug` y su inicio de sesión responde 400 hasta actualizarla.
+
+**Primer superadministrador en producción** (no hay alta por HTTP):
+
+1. Con la migración aplicada, desde una máquina de operador y con la cadena de conexión de operador de producción en `DATABASE_URL` (nunca la del runtime ni en un archivo del repositorio): `cd server && npm run superadmin:create -- --email <correo> --name "<nombre>" --production`. Sin `--production`, el script se niega a usar una base que no sea local.
+2. La contraseña temporal se imprime una sola vez y no queda guardada en claro. Entra a `/superadmin`, escanea el código QR con tu app de autenticación, confirma con un código y elige una contraseña de 12 caracteres o más.
+3. Desde el portal se dan de alta las plazas, sus cuentas de administración y sus locatarios. `npm run plaza:create` y `npm run plaza:suspend` quedan como respaldo de operador con las mismas reglas.
+
+RLS por plaza está diseñado pero **no activado** (las políticas siguen siendo `USING (true)` para `loyvanta_runtime`); el aislamiento lo dan la API (consultas acotadas y verificación de la plaza en cada petición) y las llaves foráneas compuestas. Las razones y el pendiente están en el ADR.
+
 Pendiente de endurecer: `sslmode=require` cifra pero no valida el certificado; para validarlo, incluir la CA de Supabase en la imagen y usar `sslrootcert` con `sslaccept=strict`.
 
 ## Base de datos (inventario del proyecto compartido)
@@ -139,6 +157,8 @@ La web identifica los errores de la API por su campo `code` (`FORBIDDEN`, `STORE
 2. Después integra o publica la web.
 
 Mientras la API no esté publicada, los portales no funcionan con ninguna versión, así que la primera publicación no tiene este problema. Solo `isSessionRejected` acepta temporalmente el texto «Forbidden» de la API anterior.
+
+Con la migración de plazas el orden completo es: migración manual en Supabase → API → web → app móvil (ver «Plazas como inquilinos y superadministración»).
 
 ## API en Cloudflare Containers
 
@@ -251,5 +271,5 @@ El resultado debe ser `0`. Si no lo es, resincronizar a esos miembros antes de d
 3. Verificar la línea base de migraciones y habilitar la cuenta de conexión aislada en el almacén de secretos.
 4. Compilar y desplegar el API en un ambiente privado de prueba; comprobar `/health` y `/ready`.
 5. Configurar y compilar el portal y app móvil apuntando a la URL HTTPS del API.
-6. Crear las cuentas iniciales de administración con credenciales únicas (no ejecutar el seed demo en la nube).
+6. Crear el primer superadministrador con `npm run superadmin:create -- … --production` y, desde `/superadmin`, las plazas y sus cuentas de administración con credenciales únicas (no ejecutar el seed demo en la nube).
 7. Probar sesiones, segregación de roles, registro de compras, puntos, cupones, carga de imágenes y checkout de prueba antes de abrir al público.
