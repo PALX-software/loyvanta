@@ -6,6 +6,7 @@ import { ToolContext } from "./tools";
 export async function recordRun(ctx: ToolContext, question: string, r: AgentResult) {
   return prisma.assistantRun.create({
     data: {
+      plazaId: ctx.plazaId,
       role: ctx.role,
       actorId: ctx.actorId,
       question: question.slice(0, 2000),
@@ -33,9 +34,10 @@ function percentile(sorted: number[], p: number) {
   return sorted[Math.min(sorted.length - 1, Math.floor((p / 100) * sorted.length))];
 }
 
-export async function assistantMetrics(days: number) {
+// Metrics of one plaza's assistant runs only.
+export async function assistantMetrics(plazaId: string, days: number) {
   const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
-  const runs = await prisma.assistantRun.findMany({ where: { createdAt: { gte: since } }, orderBy: { createdAt: "desc" } });
+  const runs = await prisma.assistantRun.findMany({ where: { plazaId, createdAt: { gte: since } }, orderBy: { createdAt: "desc" } });
 
   const summarize = (list: typeof runs) => {
     const lat = list.map((r) => r.latencyMs).sort((a, b) => a - b);

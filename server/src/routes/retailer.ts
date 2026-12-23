@@ -4,7 +4,7 @@ import { z } from "zod";
 import { validationErrorBody } from "../lib/validationError";
 import { DAILY_LIMIT_MESSAGE, DailyLimitError, plazaWeekdayAndHour, recordLimitAlert } from "../lib/fraud";
 import { awardLedgerId, awardPoints, BalanceLimitError, InactiveStoreError, MAX_POINTS } from "../lib/points";
-import { prisma } from "../lib/prisma";
+import { plazaOf, scoped, TenantClient } from "../lib/tenant";
 import { imageUrlSchema } from "../lib/imageStorage";
 import { requireImageUploads, saveUpload, upload } from "../lib/upload";
 import { AuthedRequest, requireRole } from "../middleware/auth";
@@ -12,16 +12,18 @@ import { AuthedRequest, requireRole } from "../middleware/auth";
 const router = Router();
 router.use(requireRole("retailer"));
 
-async function getOwnStore(retailerId: string) {
-  const retailer = await prisma.retailer.findUniqueOrThrow({
-    where: { id: retailerId },
+// Every query goes through scoped(req): the retailer's plaza (that of its store) is added to
+// each filter, so a member code, promotion or ledger id of another plaza is "not found".
+async function getOwnStore(req: AuthedRequest) {
+  const retailer = await scoped(req).retailer.findUniqueOrThrow({
+    where: { id: req.userId as string },
     include: { store: true },
   });
   return retailer.store;
 }
 
 router.get("/me", async (req: AuthedRequest, res) => {
-  const retailer = await prisma.retailer.findUniqueOrThrow({
+  const retailer = await scoped(req).retailer.findUniqueOrThrow({
     where: { id: req.userId },
     include: { store: true },
   });
@@ -33,9 +35,10 @@ const WEEKDAY_LABELS = ["DOM", "LUN", "MAR", "MIÉ", "JUE", "VIE", "SÁB"];
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
 
 router.get("/analytics", async (req: AuthedRequest, res) => {
-  const store = await getOwnStore(req.userId as string);
+  const store = await getOwnStore(req);
 
-  const transactions = await prisma.pointsTransaction.findMany({
+  const db = scoped(req);
+  const transactions = await db.pointsTransaction.findMany({
     where: { storeId: store.id, type: "EARN" },
   });
 
@@ -56,7 +59,7 @@ router.get("/analytics", async (req: AuthedRequest, res) => {
   }
   const weeklyVisits = WEEK_ORDER.map((day) => ({ day: WEEKDAY_LABELS[day], visits: weekdayCounts[day] }));
 
-  const redeemedPromotions = await prisma.promotionRedemption.findMany({
+  const redeemedPromotions = await db.promotionRedemption.findMany({
     where: { promotion: { storeId: store.id } },
     include: { promotion: { select: { pointsCost: true } } },
   });
@@ -68,7 +71,7 @@ router.get("/analytics", async (req: AuthedRequest, res) => {
     (profileFields.filter(Boolean).length / profileFields.length) * 100
   );
 
-  const activePromotions = await prisma.promotion.count({ where: { storeId: store.id, active: true } });
+  const activePromotions = await db.promotion.count({ where: { storeId: store.id, active: true } });
 
   res.json({
     storeName: store.name,
@@ -91,7 +94,7 @@ router.get("/analytics", async (req: AuthedRequest, res) => {
 });
 
 router.get("/promotions", async (req: AuthedRequest, res) => {
-  const promotions = await prisma.promotion.findMany({
+  const promotions = await scoped(req).promotion.findMany({
     where: { retailerId: req.userId },
     include: { _count: { select: { redemptions: true } } },
     orderBy: { createdAt: "desc" },
@@ -126,9 +129,10 @@ router.post("/promotions", async (req: AuthedRequest, res) => {
   const parsed = createPromotionSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json(validationErrorBody(parsed.error));
 
-  const store = await getOwnStore(req.userId as string);
-  const promotion = await prisma.promotion.create({
+  const store = await getOwnStore(req);
+  const promotion = await scoped(req).promotion.create({
     data: {
+      plazaId: plazaOf(req),
       retailerId: req.userId as string,
       storeId: store.id,
       title: parsed.data.title,
@@ -145,12 +149,13 @@ router.patch("/promotions/:id", async (req: AuthedRequest, res) => {
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json(validationErrorBody(parsed.error));
 
-  const promotion = await prisma.promotion.findUnique({ where: { id: req.params.id } });
+  const db = scoped(req);
+  const promotion = await db.promotion.findUnique({ where: { id: req.params.id } });
   if (!promotion || promotion.retailerId !== req.userId) {
     return res.status(404).json({ error: "Promoción no encontrada" });
   }
 
-  const updated = await prisma.promotion.update({
+  const updated = await db.promotion.update({
     where: { id: req.params.id },
     data: { active: parsed.data.active },
   });
@@ -171,8 +176,8 @@ router.patch("/store", async (req: AuthedRequest, res) => {
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json(validationErrorBody(parsed.error));
 
-  const store = await getOwnStore(req.userId as string);
-  const updated = await prisma.store.update({
+  const store = await getOwnStore(req);
+  const updated = await scoped(req).store.update({
     where: { id: store.id },
     data: parsed.data,
   });
@@ -201,6 +206,7 @@ const idempotencyKeySchema = z.string().regex(/^[A-Za-z0-9_-]{8,128}$/);
 // Answers a repeated Idempotency-Key: the original result for the same member and
 // amount, or 409 when the key belongs to a different purchase.
 async function replayPurchase(
+  db: TenantClient,
   res: Response,
   storeId: string,
   idempotencyKey: string,
@@ -208,11 +214,11 @@ async function replayPurchase(
   amountSpent: number
 ) {
   const id = awardLedgerId({ storeId, idempotencyKey }) as string;
-  const previous = await prisma.pointsTransaction.findUnique({ where: { id } });
+  const previous = await db.pointsTransaction.findUnique({ where: { id } });
   if (!previous || previous.userId !== member.id || previous.amountSpent !== amountSpent) {
     return res.status(409).json({ error: "Esta clave de idempotencia ya se usó para otra compra", code: "IDEMPOTENCY_MISMATCH" });
   }
-  const current = await prisma.user.findUniqueOrThrow({ where: { id: member.id }, select: { points: true, tier: true } });
+  const current = await db.user.findUniqueOrThrow({ where: { id: member.id }, select: { points: true, tier: true } });
   return res.json({
     member: { name: member.name, memberCode: member.memberCode, tier: current.tier },
     pointsEarned: previous.amount,
@@ -232,18 +238,21 @@ router.post("/points/award", async (req: AuthedRequest, res) => {
     return res.status(400).json({ error: "Idempotency-Key no válida: usa de 8 a 128 letras, números, guiones o guiones bajos" });
   }
   const idempotencyKey = ticketReference ? undefined : parsedKey?.data;
-  const store = await getOwnStore(req.userId as string);
-  const member = await prisma.user.findUnique({ where: { memberCode: memberCode.toUpperCase() } });
+  const db = scoped(req);
+  const plazaId = plazaOf(req);
+  const store = await getOwnStore(req);
+  // Only members of the retailer's own plaza: a code from another plaza is "Socio no encontrado".
+  const member = await db.user.findUnique({ where: { memberCode: memberCode.toUpperCase() } });
 
   // A retry of a purchase that already landed must replay it even if the store was
   // deactivated or the balance changed since, so the cashier's attempt can resolve.
   if (idempotencyKey && member) {
     const id = awardLedgerId({ storeId: store.id, idempotencyKey }) as string;
-    const landed = await prisma.pointsTransaction.findUnique({ where: { id }, select: { userId: true, amountSpent: true } });
+    const landed = await db.pointsTransaction.findUnique({ where: { id }, select: { userId: true, amountSpent: true } });
     // Only an exact retry (same member and amount) replays early; anything else follows the
     // normal checks, so an inactive store cannot probe which member codes exist.
     if (landed && landed.userId === member.id && landed.amountSpent === amountSpent) {
-      return replayPurchase(res, store.id, idempotencyKey, member, amountSpent);
+      return replayPurchase(db, res, store.id, idempotencyKey, member, amountSpent);
     }
   }
 
@@ -260,7 +269,7 @@ router.post("/points/award", async (req: AuthedRequest, res) => {
 
   try {
     // pointsEarned is what was actually credited (includes the Elite 2x when it applied).
-    const { points: totalPoints, tier, pointsEarned: credited } = await awardPoints(member.id, pointsEarned, "Compra en tienda", {
+    const { points: totalPoints, tier, pointsEarned: credited } = await awardPoints(plazaId, member.id, pointsEarned, "Compra en tienda", {
       storeId: store.id,
       amountSpent,
       ticketReference,
@@ -278,7 +287,7 @@ router.post("/points/award", async (req: AuthedRequest, res) => {
     if (err instanceof DailyLimitError) {
       // Nothing was credited; leave a trace for the plaza's review (ids only).
       // A failure to record the alert must not hide the limit from the cashier.
-      await recordLimitAlert(member.id, store.id, err).catch((alertErr) => console.error(alertErr));
+      await recordLimitAlert(plazaId, member.id, store.id, err).catch((alertErr) => console.error(alertErr));
       return res.status(409).json({ error: DAILY_LIMIT_MESSAGE, code: "DAILY_LIMIT" });
     }
     if (err instanceof BalanceLimitError) {
@@ -288,7 +297,7 @@ router.post("/points/award", async (req: AuthedRequest, res) => {
       return res.status(409).json({ error: "Ticket ya registrado", code: "TICKET_DUPLICATE" });
     }
     if (idempotencyKey && err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
-      return replayPurchase(res, store.id, idempotencyKey, member, amountSpent);
+      return replayPurchase(db, res, store.id, idempotencyKey, member, amountSpent);
     }
     throw err;
   }
