@@ -273,3 +273,27 @@ model FraudAlertEvent {
   @@index([alertId, createdAt])
   @@index([adminId])
 }
+
+// Contact requests from the public landing form (POST /public/leads). The API only
+// inserts rows; admins read them directly from the database for now. Never stores the
+// raw IP: ipHash is an HMAC of it with a key derived from JWT_SECRET.
+// role: PLAZA_ADMIN | RETAILER | OTHER
+// plan: BASICO | PRO | PLAZA (null when no plan was chosen)
+model Lead {
+  id                String   @id @default(cuid())
+  name              String   @db.VarChar(120)
+  company           String   @db.VarChar(160)
+  city              String   @db.VarChar(120)
+  storeCount        Int?
+  email             String   @db.VarChar(254)
+  phone             String?  @db.VarChar(40)
+  role              String   @db.VarChar(20)
+  plan              String?  @db.VarChar(20)
+  message           String?  @db.VarChar(1000)
+  privacyAcceptedAt DateTime
+  ipHash            String   @db.Char(64)
+  userAgent         String?  @db.VarChar(256)
+  createdAt         DateTime @default(now())
+
+  @@index([createdAt])
+}

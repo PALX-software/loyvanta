@@ -3,6 +3,14 @@
 Uso (desde la raíz del repo):
     python3 infra/supabase/dedicated-setup.py > /ruta/segura/setup.sql   # proyecto nuevo y vacío
     python3 infra/supabase/dedicated-setup.py --verify                   # solo la verificación
+    python3 infra/supabase/dedicated-setup.py --incremental NOMBRE       # una migración nueva sobre un proyecto ya inicializado
+    python3 infra/supabase/dedicated-setup.py --until NOMBRE             # (pruebas) proyecto nuevo solo hasta esa migración
+
+El modo --incremental genera el archivo de infra/supabase/migrations-manual/ para el
+proyecto ya inicializado: aplica la migración de Prisma en el esquema loyvanta, la
+registra en _prisma_migrations con el mismo checksum, concede los permisos de GRANTS a
+las tablas que crea, habilita RLS y su política, y termina con la misma verificación.
+Es idempotente: si la migración ya está registrada y la tabla existe, no cambia nada.
 
 Lo ejecuta un operador autorizado (rol postgres) una sola vez, en un proyecto
 vacío y exclusivo de Loyvanta. Nunca en el proyecto compartido de Zeqhora.
@@ -27,10 +35,16 @@ GRANTS = {t: CRUD for t in (
     "PromotionRedemption", "Retailer", "Store", "User", "UserCoupon")}
 GRANTS["FraudAlert"] = ("SELECT", "INSERT", "UPDATE")
 GRANTS["FraudAlertEvent"] = ("SELECT", "INSERT")
+# Formulario público de contacto: la API solo inserta (createMany, sin RETURNING) y nunca lee.
+GRANTS["Lead"] = ("INSERT",)
 
 
-def migrations():
+def migrations(until=None):
     names = sorted(d for d in os.listdir(MIGRATIONS) if os.path.isdir(os.path.join(MIGRATIONS, d)))
+    if until is not None:
+        if until not in names:
+            raise SystemExit(f"Migración desconocida: {until!r}")
+        names = names[:names.index(until) + 1]
     for name in names:
         if not NAME_RE.match(name):
             raise SystemExit(f"Nombre de migración inesperado: {name!r}")
@@ -38,14 +52,16 @@ def migrations():
         yield name, raw
 
 
-def verify_block():
+def verify_block(tables=None):
+    """Comprueba el estado esperado con las tablas dadas (por omisión, todas las de GRANTS)."""
+    want = {t: GRANTS[t] for t in (tables if tables is not None else GRANTS)}
     checks = []
-    for table, privs in GRANTS.items():
+    for table, privs in want.items():
         for priv in CRUD + OTHER:
             expected = "true" if priv in privs else "false"
             checks.append(f"""  IF has_table_privilege('loyvanta_runtime', 'loyvanta."{table}"', '{priv}') IS DISTINCT FROM {expected} THEN
     RAISE EXCEPTION 'Permiso % inesperado en {table}', '{priv}'; END IF;""")
-    tables = ",".join(f"'{t}'" for t in sorted(list(GRANTS) + ["_prisma_migrations"]))
+    tables = ",".join(f"'{t}'" for t in sorted(list(want) + ["_prisma_migrations"]))
     return f"""-- Verificación: aborta y revierte todo si algo no quedó como se espera.
 DO $$
 DECLARE
@@ -78,7 +94,7 @@ BEGIN
   IF has_any_column_privilege(rt, 'loyvanta."_prisma_migrations"', 'SELECT,INSERT,UPDATE,REFERENCES') THEN
     RAISE EXCEPTION 'El runtime no debe acceder a _prisma_migrations'; END IF;
   -- Políticas: exactamente una por tabla de la app, permisiva, FOR ALL, solo para el runtime, sin condiciones.
-  IF (SELECT count(*) FROM pg_policies WHERE schemaname = 'loyvanta') <> {len(GRANTS)}
+  IF (SELECT count(*) FROM pg_policies WHERE schemaname = 'loyvanta') <> {len(want)}
      OR EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'loyvanta' AND (
           policyname <> 'loyvanta_runtime_access' OR permissive <> 'PERMISSIVE' OR cmd <> 'ALL'
           OR roles <> ARRAY['loyvanta_runtime']::name[] OR qual <> 'true' OR with_check <> 'true'
@@ -136,7 +152,7 @@ BEGIN
 END $$;"""
 
 
-def setup_sql():
+def setup_sql(until=None):
     p = ["BEGIN;", "SET LOCAL lock_timeout = '5s';", """DO $$ BEGIN
   IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'loyvanta')
      OR EXISTS (SELECT 1 FROM pg_roles WHERE rolname IN ('loyvanta_runtime', 'loyvanta_api')) THEN
@@ -157,7 +173,8 @@ CREATE TABLE "_prisma_migrations" (
   "started_at" TIMESTAMPTZ NOT NULL DEFAULT now(),
   "applied_steps_count" INTEGER NOT NULL DEFAULT 0
 );"""]
-    for name, raw in migrations():
+    applied = list(migrations(until))
+    for name, raw in applied:
         p.append(f"-- {name}\n" + raw.decode())
         p.append(f"""INSERT INTO "_prisma_migrations" (id, checksum, finished_at, migration_name, started_at, applied_steps_count) """
                  f"""VALUES (gen_random_uuid()::text, '{hashlib.sha256(raw).hexdigest()}', now(), '{name}', now(), 1);""")
@@ -167,11 +184,18 @@ CREATE TABLE "_prisma_migrations" (
     p.append("ALTER ROLE loyvanta_api SET search_path = loyvanta;")
     p.append("ALTER ROLE loyvanta_api SET statement_timeout = '15s';")
     p.append("GRANT USAGE ON SCHEMA loyvanta TO loyvanta_runtime;")
-    for table, privs in GRANTS.items():
-        p.append(f'GRANT {", ".join(privs)} ON loyvanta."{table}" TO loyvanta_runtime;')
-    for table in list(GRANTS) + ["_prisma_migrations"]:
+    tables = applied_tables(applied)
+    if until is None and sorted(tables) != sorted(GRANTS):
+        raise SystemExit("GRANTS no coincide con las tablas que crean las migraciones")
+    unknown = sorted(set(tables) - set(GRANTS))
+    if unknown:
+        raise SystemExit(f"Tablas sin entrada en GRANTS: {unknown}")
+    tables = [t for t in GRANTS if t in tables]  # mismo orden que GRANTS
+    for table in tables:
+        p.append(f'GRANT {", ".join(GRANTS[table])} ON loyvanta."{table}" TO loyvanta_runtime;')
+    for table in tables + ["_prisma_migrations"]:
         p.append(f'ALTER TABLE loyvanta."{table}" ENABLE ROW LEVEL SECURITY;')
-    for table in GRANTS:
+    for table in tables:
         p.append(f'CREATE POLICY loyvanta_runtime_access ON loyvanta."{table}" FOR ALL TO loyvanta_runtime USING (true) WITH CHECK (true);')
     p.append("""DO $$ BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
@@ -182,15 +206,100 @@ CREATE TABLE "_prisma_migrations" (
     ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON FUNCTIONS FROM anon, authenticated;
   END IF;
 END $$;""")
-    p.append(verify_block())
+    p.append(verify_block(tables))
     p.append("COMMIT;")
     return "\n\n".join(p) + "\n"
 
 
+CREATE_TABLE_RE = re.compile(rb'^CREATE TABLE "([A-Za-z0-9_]+)"', re.M)
+
+
+def created_tables(raw):
+    return [m.decode() for m in CREATE_TABLE_RE.findall(raw)]
+
+
+def incremental_sql(name):
+    applied = list(migrations(name))
+    if applied[-1][0] != name:
+        raise SystemExit(f"Migración desconocida: {name!r}")
+    raw = applied[-1][1]
+    previous = [n for n, _ in applied[:-1]]
+    tables = created_tables(raw)
+    if not tables:
+        raise SystemExit("La migración no crea tablas; este modo solo cubre tablas nuevas")
+    unknown = sorted(set(tables) - set(GRANTS))
+    if unknown:
+        raise SystemExit(f"Tablas sin entrada en GRANTS: {unknown}")
+    body = raw.decode()
+    if "$migration$" in body:
+        raise SystemExit("La migración contiene el delimitador $migration$")
+    checksum = hashlib.sha256(raw).hexdigest()
+    all_exist = " AND ".join(f"to_regclass('loyvanta.\"{t}\"') IS NOT NULL" for t in tables)
+    none_exist = " AND ".join(f"to_regclass('loyvanta.\"{t}\"') IS NULL" for t in tables)
+    prev = ",".join(f"'{n}'" for n in previous)
+    p = [f"""-- Migración incremental {name} para el proyecto Supabase dedicado de Loyvanta.
+-- Generado con: python3 infra/supabase/dedicated-setup.py --incremental {name}
+-- Lo ejecuta un operador autorizado (rol postgres), nunca la cuenta del runtime.
+-- Idempotente: si la migración ya está registrada y sus tablas existen, no cambia nada.
+-- Si algo no cuadra (estado intermedio o permisos inesperados), revierte la transacción.""",
+         "BEGIN;", "SET LOCAL lock_timeout = '5s';", "SET LOCAL search_path TO loyvanta;",
+         f"""DO $guard$ BEGIN
+  IF to_regclass('loyvanta."_prisma_migrations"') IS NULL OR to_regrole('loyvanta_runtime') IS NULL THEN
+    RAISE EXCEPTION 'El proyecto no está inicializado con dedicated-setup.py; abortar';
+  END IF;
+  IF (SELECT count(DISTINCT migration_name) FROM loyvanta."_prisma_migrations"
+      WHERE migration_name IN ({prev}) AND finished_at IS NOT NULL AND rolled_back_at IS NULL) <> {len(previous)} THEN
+    RAISE EXCEPTION 'Faltan migraciones anteriores a {name}; abortar';
+  END IF;
+END $guard$;""",
+         f"""DO $apply$
+DECLARE
+  registered boolean := EXISTS (SELECT 1 FROM loyvanta."_prisma_migrations" WHERE migration_name = '{name}');
+BEGIN
+  IF registered AND {all_exist} THEN
+    RAISE NOTICE 'La migración {name} ya estaba aplicada; solo se revisan permisos';
+  ELSIF NOT registered AND {none_exist} THEN
+    EXECUTE $migration$
+{body}
+$migration$;
+    INSERT INTO loyvanta."_prisma_migrations" (id, checksum, finished_at, migration_name, started_at, applied_steps_count)
+    VALUES (gen_random_uuid()::text, '{checksum}', now(), '{name}', now(), 1);
+  ELSE
+    RAISE EXCEPTION 'Estado intermedio de {name} (registro o tablas a medias); abortar';
+  END IF;
+END $apply$;"""]
+    for table in tables:
+        p.append(f'GRANT {", ".join(GRANTS[table])} ON loyvanta."{table}" TO loyvanta_runtime;')
+        p.append(f'ALTER TABLE loyvanta."{table}" ENABLE ROW LEVEL SECURITY;')
+        p.append(f"""DO $policy$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'loyvanta' AND tablename = '{table}' AND policyname = 'loyvanta_runtime_access') THEN
+    CREATE POLICY loyvanta_runtime_access ON loyvanta."{table}" FOR ALL TO loyvanta_runtime USING (true) WITH CHECK (true);
+  END IF;
+END $policy$;""")
+    revokes = "\n".join(f'    REVOKE ALL ON loyvanta."{t}" FROM anon, authenticated;' for t in tables)
+    p.append(f"""DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+{revokes}
+  END IF;
+END $$;""")
+    p.append(verify_block([t for t in GRANTS if t in applied_tables(applied)]))
+    p.append("COMMIT;")
+    return "\n\n".join(p) + "\n"
+
+
+def applied_tables(applied):
+    return [t for _, raw in applied for t in created_tables(raw)]
+
+
 if __name__ == "__main__":
-    if sys.argv[1:] == ["--verify"]:
+    args = sys.argv[1:]
+    if args == ["--verify"]:
         sys.stdout.write("BEGIN;\n\n" + verify_block() + "\n\nROLLBACK;\n")
-    elif sys.argv[1:]:
-        raise SystemExit("Uso: dedicated-setup.py [--verify]")
+    elif len(args) == 2 and args[0] == "--incremental":
+        sys.stdout.write(incremental_sql(args[1]))
+    elif len(args) == 2 and args[0] == "--until":
+        sys.stdout.write(setup_sql(args[1]))
+    elif args:
+        raise SystemExit("Uso: dedicated-setup.py [--verify | --incremental MIGRACIÓN | --until MIGRACIÓN]")
     else:
         sys.stdout.write(setup_sql())
