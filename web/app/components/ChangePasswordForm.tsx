@@ -47,9 +47,9 @@ function Form({ role, next }: { role: "admin" | "retailer"; next: string }) {
   return (
     <div className="flex min-h-screen items-center justify-center bg-mp-navy px-6">
       <form onSubmit={handleSubmit} className="w-full max-w-sm rounded-2xl bg-white p-8 shadow-xl">
-        <p className="text-xs font-bold tracking-wide text-mp-navy/50">LOYVANTA</p>
+        <p className="text-xs font-bold tracking-wide text-mp-navy/70">LOYVANTA</p>
         <h1 className="mt-1 text-xl font-bold text-mp-navy">Crea tu contraseña</h1>
-        <p className="mt-1 text-sm text-mp-navy/60">
+        <p className="mt-1 text-sm text-mp-navy/70">
           Entraste con una contraseña temporal. Elige una nueva que solo tú conozcas para continuar.
         </p>
 
@@ -67,7 +67,7 @@ function Form({ role, next }: { role: "admin" | "retailer"; next: string }) {
           >
             {saving ? "Guardando..." : "Guardar contraseña"}
           </button>
-          <button type="button" onClick={() => clearSession(role)} className="w-full text-xs font-semibold text-mp-navy/60 hover:text-mp-navy">
+          <button type="button" onClick={() => clearSession(role)} className="w-full text-xs font-semibold text-mp-navy/70 hover:text-mp-navy">
             Cerrar sesión
           </button>
         </div>
