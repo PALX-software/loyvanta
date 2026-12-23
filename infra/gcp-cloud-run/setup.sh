@@ -15,6 +15,10 @@
 #   operador aplique el verificador, se corre de inmediato con --confirm-db-applied: despliega
 #   una revisión candidata sin tráfico, comprueba /ready y solo entonces le pasa el tráfico y
 #   marca la versión como confirmada (anotación loyvanta-db-confirmed).
+# - Con el servicio ya creado, todo despliegue (no solo el de una contraseña nueva) es una
+#   revisión candidata sin tráfico (--no-traffic --tag candidata): solo recibe usuarios cuando
+#   su /ready responde {"ok":true} (conexión a la base y todas sus migraciones aplicadas). Si
+#   falla, el tráfico no se mueve y la etiqueta se quita.
 set -euo pipefail
 
 readonly SERVICE="loyvanta-api"
@@ -359,12 +363,17 @@ ensure_artifact_repository() {
       --description="Imágenes de la API de Loyvanta" >/dev/null
   fi
   # Limpieza: conserva las últimas imágenes y borra el resto (cuota gratuita de ~0.5 GB).
-  # La política no es secreta; gcloud solo la acepta como archivo.
+  # También conserva siempre las etiquetas que marcan la imagen en servicio y la anterior
+  # (las pone deploy-api.sh) y «latest» (la que compila este script): sin ellas, varias
+  # candidatas fallidas seguidas podrían borrar la imagen en servicio y la revisión ya no
+  # podría arrancar instancias nuevas. La política no es secreta; gcloud solo la acepta como
+  # archivo.
   local policy
   policy="$(mktemp)"
   cat >"$policy" <<EOF
 [
   {"name": "conservar-recientes", "action": {"type": "Keep"}, "mostRecentVersions": {"keepCount": $IMAGES_TO_KEEP}},
+  {"name": "conservar-en-servicio", "action": {"type": "Keep"}, "condition": {"tagState": "tagged", "tagPrefixes": ["en-servicio", "anterior", "latest"]}},
   {"name": "borrar-anteriores", "action": {"type": "Delete"}, "condition": {"tagState": "any"}}
 ]
 EOF
@@ -395,15 +404,41 @@ service_url() {
   printf '%s' "$json" | python3 -I -c 'import json,sys; print((json.load(sys.stdin).get("status") or {}).get("url",""))'
 }
 
-# Espera a que <url>/ready responda {"ok":true} (arranque en frío incluido).
+# Espera a que <url>/ready responda {"ok":true} (arranque en frío incluido). Deja en
+# READY_CODE el último código de /ready (p. ej. MIGRATIONS_PENDING), vacío si no respondió.
 wait_ready() {
   local url="$1" attempt body
+  READY_CODE=""
   for (( attempt = 1; attempt <= READY_ATTEMPTS; attempt++ )); do
-    body="$(curl -fsS --max-time 10 "$url/ready" 2>/dev/null || true)"
+    body="$(curl -sS --max-time 10 "$url/ready" 2>/dev/null || true)"
     [[ "$body" == *'"ok":true'* ]] && return 0
+    if [[ "$body" =~ \"code\":\"([A-Z_]+)\" ]]; then READY_CODE="${BASH_REMATCH[1]}"; else READY_CODE=""; fi
     (( attempt < READY_ATTEMPTS )) && sleep "$READY_DELAY_S"
   done
   return 1
+}
+
+# /ready también exige que la base tenga las migraciones de la imagen. Con estos códigos la
+# contraseña sí funciona: lo que falta es aplicar migraciones o el permiso para leerlas.
+# Argumento: cómo volver a intentarlo (p. ej. «vuelve a correr con --confirm-db-applied»).
+explain_migrations_code() {
+  case "$READY_CODE" in
+    MIGRATIONS_PENDING)
+      printf '\nLa API sí se conectó a la base, pero faltan migraciones que espera este código. Aplica las\n'
+      printf 'pendientes con el rol postgres (archivo de infra/supabase/migrations-manual/) y %s.\n' "$1" ;;
+    MIGRATIONS_UNREADABLE)
+      printf '\nLa API sí se conectó a la base, pero no puede leer _prisma_migrations. Aplica\n'
+      printf 'infra/supabase/migrations-manual/20261225000000_runtime_lee_migraciones.sql (rol postgres) y %s.\n' "$1" ;;
+    *) return 1 ;;
+  esac
+}
+
+# Quita la etiqueta de una candidata que no pasó /ready: su URL llega directo a esa revisión.
+# No mueve tráfico.
+drop_candidate_tag() {
+  gcloud run services update-traffic "$SERVICE" --project "$PROJECT_ID" --region "$REGION" \
+    --remove-tags "$CANDIDATE_TAG" --quiet >/dev/null 2>&1 \
+    || log "Aviso: no se pudo quitar la etiqueta $CANDIDATE_TAG; quítala con: gcloud run services update-traffic $SERVICE --project $PROJECT_ID --region $REGION --remove-tags $CANDIDATE_TAG"
 }
 
 deploy() {
@@ -453,15 +488,22 @@ deploy() {
 
   log "Compilando server/Dockerfile con Cloud Build y desplegando $SERVICE en $REGION…"
   local url
-  if [[ "$DB_IS_NEW" == true && "$exists" == true ]]; then
-    # Contraseña nueva: revisión candidata sin tráfico; los usuarios siguen en la anterior.
+  if [[ "$exists" == true ]]; then
+    # Servicio existente: siempre una revisión candidata sin tráfico; los usuarios siguen en la
+    # anterior hasta que /ready de la candidata responda (conexión a la base y migraciones).
     gcloud "${args[@]}" --no-traffic --tag "$CANDIDATE_TAG"
     local candidate_url
     candidate_url="$(service_json | json_field tagurl "$CANDIDATE_TAG")" || exit 1
     [[ -n "$candidate_url" ]] || die "no se encontró la URL de la revisión candidata"
-    log "Comprobando $candidate_url/ready…"
+    log "Comprobando $candidate_url/ready (conexión a la base y migraciones)…"
     if ! wait_ready "$candidate_url"; then
-      cat <<EOF
+      drop_candidate_tag
+      if [[ "$DB_IS_NEW" == true ]]; then
+        if explain_migrations_code "vuelve a correr con --confirm-db-applied"; then
+          printf 'El tráfico sigue en la revisión anterior; la versión %s de la contraseña sigue pendiente.\n' "$DB_VERSION"
+          exit 1
+        fi
+        cat <<EOF
 
 La revisión candidata NO pudo conectarse a la base ($candidate_url/ready).
 El tráfico sigue en la revisión anterior, que usa la contraseña confirmada; la nueva
@@ -472,27 +514,44 @@ verificador, lo aplicó con otro texto o se aplicó el de otra corrida.
   --confirm-db-applied.
 - Si el verificador se perdió, corre con --rotate db para generar otro.
 EOF
+        exit 1
+      fi
+      if explain_migrations_code "vuelve a correr el script"; then
+        printf 'El tráfico sigue en la revisión anterior.\n'
+        exit 1
+      fi
+      printf '\nLa revisión nueva no respondió bien en %s/ready (%s). El tráfico sigue en la\n' "$candidate_url" "${READY_CODE:-sin respuesta}"
+      printf 'revisión anterior. Revisa sus registros en Cloud Logging y vuelve a correr el script.\n'
       exit 1
     fi
     gcloud run services update-traffic "$SERVICE" --project "$PROJECT_ID" --region "$REGION" \
       --remove-tags "$CANDIDATE_TAG" --to-latest --quiet >/dev/null
-    set_db_annotation "$ANNOTATION_CONFIRMED" "$DB_VERSION"
-    log "La versión $DB_VERSION de $SECRET_DB quedó confirmada y recibe el tráfico."
-  else
-    gcloud "${args[@]}"
-    # Por si un despliegue candidato anterior dejó el tráfico fijo en otra revisión.
-    gcloud run services update-traffic "$SERVICE" --project "$PROJECT_ID" --region "$REGION" \
-      --to-latest --quiet >/dev/null
     if [[ "$DB_IS_NEW" == true ]]; then
-      # Primera instalación: todavía no hay usuarios; se confirma solo si conecta.
-      url="$(service_url)" || exit 1
-      log "Comprobando $url/ready…"
-      if ! wait_ready "$url"; then
+      set_db_annotation "$ANNOTATION_CONFIRMED" "$DB_VERSION"
+      log "La versión $DB_VERSION de $SECRET_DB quedó confirmada y recibe el tráfico."
+    fi
+  else
+    # Servicio nuevo (primera instalación): todavía no hay usuarios. Cloud Run no admite
+    # --no-traffic al crear un servicio.
+    gcloud "${args[@]}"
+    url="$(service_url)" || exit 1
+    log "Comprobando $url/ready (conexión a la base y migraciones)…"
+    if ! wait_ready "$url"; then
+      if [[ "$DB_IS_NEW" == true ]]; then
+        if explain_migrations_code "vuelve a correr con --confirm-db-applied"; then
+          printf 'La versión %s de la contraseña sigue pendiente.\n' "$DB_VERSION"
+          exit 1
+        fi
         printf '\nLa API no pudo conectarse a la base (%s/ready). La versión %s sigue pendiente.\n' "$url" "$DB_VERSION"
         printf 'Revisa con el operador que el ALTER ROLE se aplicó tal cual y vuelve a correr con --confirm-db-applied\n'
         printf '(o con --rotate db si el verificador se perdió).\n'
         exit 1
       fi
+      explain_migrations_code "vuelve a correr el script" \
+        || printf '\nLa API no respondió bien en %s/ready (%s).\n' "$url" "${READY_CODE:-sin respuesta}"
+      exit 1
+    fi
+    if [[ "$DB_IS_NEW" == true ]]; then
       set_db_annotation "$ANNOTATION_CONFIRMED" "$DB_VERSION"
       log "La versión $DB_VERSION de $SECRET_DB quedó confirmada."
     fi
@@ -501,7 +560,7 @@ EOF
   url="$(service_url)" || exit 1
   printf '\nAPI desplegada en: %s\n' "$url"
   printf 'Comprobación:\n  curl -fsS %s/health   # proceso: {"ok":true,"imageUploads":false}\n' "$url"
-  printf '  curl -fsS %s/ready    # conexión a PostgreSQL: {"ok":true}\n' "$url"
+  printf '  curl -fsS %s/ready    # base y migraciones: {"ok":true}\n' "$url"
 }
 
 # --- Checkout del repositorio -----------------------------------------------------------
