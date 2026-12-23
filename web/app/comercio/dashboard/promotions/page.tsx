@@ -87,14 +87,14 @@ export default function PromotionsPage() {
     <div className="mx-auto max-w-5xl px-8 py-10">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-bold uppercase tracking-wide">Gestión de Campañas</h1>
+          <h1 className="text-xl font-bold uppercase tracking-wide">Gestión de campañas</h1>
           <p className="mt-1 text-sm text-black/50">Crea y administra tus promociones de canje por puntos.</p>
         </div>
         <button
           onClick={() => setShowForm((v) => !v)}
           className="rounded-lg bg-black px-5 py-2.5 text-xs font-bold tracking-wide text-white hover:bg-black/80"
         >
-          {showForm ? "CANCELAR" : "+ NUEVA PROMO"}
+          {showForm ? "CANCELAR" : "+ NUEVA PROMOCIÓN"}
         </button>
       </div>
 

@@ -36,7 +36,7 @@ export default function MemberDirectoryPage() {
 
   return (
     <div className="mx-auto max-w-6xl px-8 py-10">
-      <h1 className="text-3xl font-bold text-mp-navy">Directorio de Comercios</h1>
+      <h1 className="text-3xl font-bold text-mp-navy">Directorio de comercios</h1>
       <p className="mt-2 max-w-xl text-sm text-mp-navy/60">
         Explora nuestra red de aliados. Gana puntos Loyvanta en tus compras y visitas, y canjéalos por recompensas.
       </p>

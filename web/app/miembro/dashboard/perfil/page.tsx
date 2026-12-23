@@ -12,7 +12,7 @@ export default function MemberProfilePage() {
 
   return (
     <div className="mx-auto max-w-xl px-8 py-10">
-      <h1 className="text-2xl font-bold text-mp-navy">Mi Perfil</h1>
+      <h1 className="text-2xl font-bold text-mp-navy">Mi perfil</h1>
 
       <div className="mt-6 rounded-2xl bg-white p-6 shadow-sm">
         <div className="flex items-center gap-4">

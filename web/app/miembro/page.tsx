@@ -35,7 +35,7 @@ export default function MemberLoginPage() {
     <div className="flex min-h-screen items-center justify-center bg-mp-navy px-6">
       <form onSubmit={handleSubmit} className="w-full max-w-sm rounded-2xl bg-white p-8 shadow-xl">
         <p className="text-xs font-bold tracking-wide text-mp-navy/50">LOYVANTA</p>
-        <h1 className="mt-1 text-xl font-bold text-mp-navy">Mi Membresía</h1>
+        <h1 className="mt-1 text-xl font-bold text-mp-navy">Mi membresía</h1>
         <p className="mt-1 text-sm text-mp-navy/50">Accede a tus puntos, beneficios y recompensas.</p>
 
         <SessionNotice />

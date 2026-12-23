@@ -13,7 +13,7 @@ export default function MemberWalletPage() {
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-8 sm:px-8 sm:py-10">
-      <h1 className="text-2xl font-bold text-mp-navy">Billetera Digital</h1>
+      <h1 className="text-2xl font-bold text-mp-navy">Billetera digital</h1>
       <p className="mt-1 text-sm text-mp-navy/60">Tu membresía y beneficios, siempre contigo.</p>
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[1fr_1.4fr]">
@@ -48,7 +48,7 @@ export default function MemberWalletPage() {
             Actualizar saldo y cupones
           </button>
 
-          <h2 className="mt-8 text-sm font-bold uppercase tracking-wide text-mp-navy/60">Cupones Activos</h2>
+          <h2 className="mt-8 text-sm font-bold uppercase tracking-wide text-mp-navy/60">Cupones activos</h2>
           <div className="mt-3 space-y-3">
             {wallet.activeCoupons.length === 0 && <p className="text-sm text-mp-navy/40">No tienes cupones activos.</p>}
             {wallet.activeCoupons.map((c) => (

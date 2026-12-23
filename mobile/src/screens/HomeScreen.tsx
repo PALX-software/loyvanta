@@ -8,7 +8,7 @@ import { typeLabel } from "../components/CouponCard";
 import { useAuth } from "../context/AuthContext";
 import { performCheckin } from "../lib/checkin";
 import { formatMultiplier, hasMultiplier } from "../lib/multiplier";
-import { colors, radius, spacing, tierLabels, typography } from "../theme";
+import { colors, radius, spacing, tierName, typography } from "../theme";
 
 const CARD_GRADIENTS: [string, string][] = [
   [colors.primary, colors.primaryDark],
@@ -122,7 +122,7 @@ export default function HomeScreen() {
         <View style={styles.tierCard}>
           <View style={styles.tierCardTop}>
             <View>
-              <Text style={styles.tierCardLabel}>MIEMBRO {tierLabels[wallet.tier]?.replace("Nivel ", "").toUpperCase()}</Text>
+              <Text style={styles.tierCardLabel}>NIVEL {tierName(wallet.tier).toUpperCase()}</Text>
               <Text style={styles.tierPoints}>{wallet.points.toLocaleString("es-MX")}</Text>
               <Text style={styles.tierCaption}>Puntos Loyvanta</Text>
             </View>
@@ -145,7 +145,7 @@ export default function HomeScreen() {
         </View>
 
         <View style={styles.sectionHeaderRow}>
-          <Text style={styles.sectionTitle}>Campañas Destacadas</Text>
+          <Text style={styles.sectionTitle}>Campañas destacadas</Text>
           <Text style={styles.sectionLink}>Ver todas</Text>
         </View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
@@ -162,7 +162,7 @@ export default function HomeScreen() {
           ))}
         </ScrollView>
 
-        <Text style={styles.sectionTitle}>Locales Cercanos</Text>
+        <Text style={styles.sectionTitle}>Locales cercanos</Text>
         {stores.map((s) => (
           <Pressable key={s.id} style={styles.storeRow} onPress={() => navigation.navigate("Directorio")}>
             <View style={styles.storeIcon}>
