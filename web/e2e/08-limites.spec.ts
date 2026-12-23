@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { E2E_API_URL } from "./env";
-import { login, PASSWORD } from "./helpers";
+import { login, PASSWORD, DEMO_PLAZA } from "./helpers";
 
 // Límites diarios antifraude, medidos en pesos gastados (por defecto $150,000 MXN por socio y
 // tienda al día y $300,000 en la plaza), sin importar Elite ni la tasa de la tienda.
@@ -15,7 +15,7 @@ const LIMIT_MESSAGE =
 const LIMIT_KIND = "Límite diario de compras en tienda";
 
 async function memberPoints(request: APIRequestContext) {
-  const auth = await request.post(`${E2E_API_URL}/auth/login`, { data: { email: MEMBER.email, password: PASSWORD } });
+  const auth = await request.post(`${E2E_API_URL}/auth/login`, { data: { plazaSlug: DEMO_PLAZA, email: MEMBER.email, password: PASSWORD } });
   expect(auth.ok()).toBeTruthy();
   const { token } = await auth.json();
   const wallet = await request.get(`${E2E_API_URL}/wallet`, { headers: { Authorization: `Bearer ${token}` } });
