@@ -1,5 +1,5 @@
 import { apiErrorMessage } from "./apiError";
-import { isPlazaClosed, isSessionRejected } from "./sessionRejection";
+import { hasClosedReason, isSessionRejected } from "./sessionRejection";
 import { clearToken, getToken, markSessionClosedReason, markVerifyPending, roleForTokenKey, trackWrite } from "./session";
 
 export {
@@ -7,6 +7,7 @@ export {
   clearToken,
   getToken,
   MEMBER_TOKEN_KEY,
+  replaceToken,
   RETAILER_TOKEN_KEY,
   setToken,
   SUPERADMIN_TOKEN_KEY,
@@ -77,7 +78,7 @@ export async function apiFetch<T>(
       if (roleForTokenKey(tokenKey)) {
         // La petición ya terminó, pero un intento anterior pudo haberse aplicado.
         if (outcomeUnknown) markVerifyPending(tokenKey);
-        if (isPlazaClosed(code)) markSessionClosedReason(message);
+        if (hasClosedReason(code)) markSessionClosedReason(message);
         clearToken(tokenKey);
       }
     }
