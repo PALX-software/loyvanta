@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, expect, it } from "vitest";
 import { prisma } from "../src/lib/prisma";
-import { api, bearer, createRetailer, createStore, registerUser, resetDb } from "./helpers";
+import { api, bearer, createRetailer, createStore, registerUser, resetDb, TEST_PLAZA_ID } from "./helpers";
 
 beforeEach(resetDb);
 afterAll(() => prisma.$disconnect());
@@ -10,7 +10,7 @@ it("unlocks a reward with a retailer purchase and spends the points only when cl
   const retailer = bearer(await createRetailer(store.id));
   const member = bearer((await registerUser()).token);
   const coupon = await prisma.coupon.create({
-    data: {
+    data: { plazaId: TEST_PLAZA_ID,
       title: "10% de descuento",
       description: "Descuento en tienda",
       type: "DISCOUNT",

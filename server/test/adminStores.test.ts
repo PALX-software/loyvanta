@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "../src/lib/prisma";
-import { api, bearer, createAdmin, createRetailer, createStore, registerUser, resetDb } from "./helpers";
+import { api, bearer, createAdmin, createPlaza, createRetailer, createStore, registerUser, resetDb, TEST_PLAZA_ID } from "./helpers";
 
 beforeEach(resetDb);
 afterAll(() => prisma.$disconnect());
@@ -41,7 +41,7 @@ describe("PATCH /admin/stores/:id", () => {
   it("an inactive store does not hide a nearby active one from check-in", async () => {
     const adminToken = await createAdmin();
     const closed = await createStore({ latitude: 19.44, longitude: -99.2 });
-    const open = await prisma.store.create({ data: { name: "Abierta", category: "Moda", latitude: 19.4402, longitude: -99.2 } });
+    const open = await prisma.store.create({ data: { plazaId: TEST_PLAZA_ID, name: "Abierta", category: "Moda", latitude: 19.4402, longitude: -99.2 } });
     await api().patch(`/admin/stores/${closed.id}`).set(bearer(adminToken)).send({ active: false }).expect(200);
     const { token } = await registerUser();
 
@@ -146,36 +146,33 @@ describe("POST /admin/stores", () => {
 });
 
 describe("GET/PATCH /admin/plaza", () => {
-  it("each admin reads and edits only their own plaza", async () => {
+  it("each admin reads and edits only the profile of their own plaza", async () => {
+    const other = await createPlaza("plaza-b");
     const a = await createAdmin("a@test.com");
-    const b = await createAdmin("b@test.com");
+    const a2 = await createAdmin("a2@test.com");
+    const b = await createAdmin("b@test.com", other.id);
 
-    expect((await api().get("/admin/plaza").set(bearer(a))).body).toBeNull();
+    expect((await api().get("/admin/plaza").set(bearer(a))).body).toMatchObject({ id: TEST_PLAZA_ID, slug: "plaza-test", status: "ACTIVE" });
     const saved = await api().patch("/admin/plaza").set(bearer(a)).send({ name: "Plaza A", taxId: "PLA010101AB1", levels: 3 });
     expect(saved.status).toBe(200);
     expect(saved.body).toMatchObject({ name: "Plaza A", levels: 3 });
 
-    expect((await api().get("/admin/plaza").set(bearer(b))).body).toBeNull();
+    // A second admin of the same plaza sees the same profile; the other plaza's admin does not.
+    expect((await api().get("/admin/plaza").set(bearer(a2))).body).toMatchObject({ name: "Plaza A", taxId: "PLA010101AB1" });
+    expect((await api().get("/admin/plaza").set(bearer(b))).body).toMatchObject({ id: other.id, taxId: null });
     await api().patch("/admin/plaza").set(bearer(b)).send({ name: "Plaza B" }).expect(200);
-
-    expect((await api().get("/admin/plaza").set(bearer(a))).body).toMatchObject({ name: "Plaza A", taxId: "PLA010101AB1" });
-    expect((await api().get("/admin/plaza").set(bearer(b))).body).toMatchObject({ name: "Plaza B", taxId: null });
+    expect((await prisma.plaza.findUniqueOrThrow({ where: { id: TEST_PLAZA_ID } })).name).toBe("Plaza A");
     expect(await prisma.plaza.count()).toBe(2);
   });
 
-  it("cannot reassign the plaza to another admin and validates fields", async () => {
+  it("cannot change the plaza's id, slug or status and validates fields", async () => {
     const a = await createAdmin("a@test.com");
-    const bAdmin = await prisma.admin.create({ data: { name: "B", email: "b@test.com", passwordHash: "x" } });
-    await api().patch("/admin/plaza").set(bearer(a)).send({ name: "Plaza A" }).expect(200);
-
-    await api().patch("/admin/plaza").set(bearer(a)).send({ adminId: bAdmin.id, id: "other" }).expect(200);
-    const plaza = await prisma.plaza.findFirstOrThrow();
-    expect(plaza.adminId).not.toBe(bAdmin.id);
-    expect(plaza.id).not.toBe("other");
-
-    for (const bad of [{ levels: 2.5 }, { managerEmail: "x" }, { status: "PUBLISHED" }, { name: 5 }]) {
+    for (const bad of [{ id: "other" }, { slug: "otra" }, { status: "SUSPENDED" }, { levels: 2.5 }, { managerEmail: "x" }, { profileStatus: "PUBLISHED" }, { name: 5 }]) {
       expect((await api().patch("/admin/plaza").set(bearer(a)).send(bad)).status).toBe(400);
     }
+    const plaza = await prisma.plaza.findUniqueOrThrow({ where: { id: TEST_PLAZA_ID } });
+    expect(plaza).toMatchObject({ slug: "plaza-test", status: "ACTIVE" });
+    await api().patch("/admin/plaza").set(bearer(a)).send({ profileStatus: "COMPLETE" }).expect(200);
   });
 });
 
@@ -188,7 +185,13 @@ describe("GET /stores (public directory)", () => {
     const hidden = await createStore();
     await api().patch(`/admin/stores/${hidden.id}`).set(bearer(adminToken)).send({ active: false }).expect(200);
 
-    const res = await api().get("/stores");
+    // Another plaza's store never shows up.
+    const other = await createPlaza("plaza-b");
+    await createStore({ plazaId: other.id, name: "Ajena" });
+
+    expect((await api().get("/stores")).status).toBe(400);
+    expect((await api().get("/stores?plaza=no-existe")).status).toBe(400);
+    const res = await api().get("/stores?plaza=plaza-test");
     expect(res.status).toBe(200);
     expect(res.body.map((s: { id: string }) => s.id)).toEqual([res1.body.id]);
     expect(Object.keys(res.body[0]).sort()).toEqual([
@@ -199,17 +202,21 @@ describe("GET /stores (public directory)", () => {
     expect(raw).not.toContain("VIS010101AB1");
     expect(raw).not.toContain("Visible SA de CV");
 
-    expect((await api().get("/stores/categories")).body).toEqual(["Todos", "Moda"]);
+    expect((await api().get("/stores/categories?plaza=plaza-test")).body).toEqual(["Todos", "Moda"]);
+    // With a member token, the token's plaza decides (a ?plaza of another plaza is ignored).
+    const { token } = await registerUser();
+    const mine = await api().get("/stores?plaza=plaza-b").set(bearer(token));
+    expect(mine.body.map((s: { id: string }) => s.id)).toEqual([res1.body.id]);
   });
 
   it("filters by category and sorts by distance", async () => {
-    await prisma.store.create({ data: { name: "Lejos", category: "Moda", latitude: 19.5, longitude: -99.2 } });
-    await prisma.store.create({ data: { name: "Cerca", category: "Moda", latitude: 19.44, longitude: -99.2 } });
-    await prisma.store.create({ data: { name: "Comida", category: "Comida", latitude: 19.44, longitude: -99.2 } });
+    await prisma.store.create({ data: { plazaId: TEST_PLAZA_ID, name: "Lejos", category: "Moda", latitude: 19.5, longitude: -99.2 } });
+    await prisma.store.create({ data: { plazaId: TEST_PLAZA_ID, name: "Cerca", category: "Moda", latitude: 19.44, longitude: -99.2 } });
+    await prisma.store.create({ data: { plazaId: TEST_PLAZA_ID, name: "Comida", category: "Comida", latitude: 19.44, longitude: -99.2 } });
 
-    const res = await api().get("/stores?category=Moda&lat=19.44&lng=-99.2");
+    const res = await api().get("/stores?plaza=plaza-test&category=Moda&lat=19.44&lng=-99.2");
     expect(res.body.map((s: { name: string }) => s.name)).toEqual(["Cerca", "Lejos"]);
     expect(res.body[0].distanceMeters).toBe(0);
-    expect((await api().get("/stores?category=Todos")).body).toHaveLength(3);
+    expect((await api().get("/stores?plaza=plaza-test&category=Todos")).body).toHaveLength(3);
   });
 });

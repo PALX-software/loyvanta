@@ -160,7 +160,7 @@ async function loadCases() {
   ]);
   if (!client.isAssistantConfigured()) throw new Error('ANTHROPIC_API_KEY is not set');
   const ids = await fixture.seedEvalFixture(prisma);
-  app = { agent, client, grader, actor: { admin: ids.adminId, retailer: ids.retailerId, user: ids.memberId } };
+  app = { agent, client, grader, plazaId: ids.plazaId, actor: { admin: ids.adminId, retailer: ids.retailerId, user: ids.memberId } };
   return cases.CASES.map(c => ({ ...c, meta: { role: c.role, expected_tools: c.tools ?? [] } }));
 }
 
@@ -169,7 +169,7 @@ async function runCase(input, ctx) {
   const config = { ...app.agent.defaultConfig(), ...(ctx.model ? { model: ctx.model } : {}) };
   const r = await app.agent.runAgent(
     app.client.getAssistantClient(),
-    { role: input.role, actorId: app.actor[input.role] },
+    { role: input.role, actorId: app.actor[input.role], plazaId: app.plazaId },
     [{ role: 'user', content: input.prompt }],
     config,
   );

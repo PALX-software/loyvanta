@@ -43,7 +43,7 @@ describe("eval fixture matches the expected answers", () => {
   });
 
   it("admin numbers", async () => {
-    const admin = { role: "admin" as const, actorId: ids.adminId };
+    const admin = { role: "admin" as const, actorId: ids.adminId, plazaId: ids.plazaId };
     const byPoints = (await runTool(admin, "get_store_ranking", { period_days: 30, metric: "points", order: "desc", limit: 1, category: "" })).data as any;
     expect(byPoints.ranking[0]).toMatchObject({ store: "Almacenes Cordillera", pointsIssued: 6000 });
     const byVisits = (await runTool(admin, "get_store_ranking", { period_days: 30, metric: "visits", order: "desc", limit: 10, category: "" })).data as any;
@@ -67,12 +67,12 @@ describe("eval fixture matches the expected answers", () => {
   });
 
   it("retailer and member numbers", async () => {
-    const perf = (await runTool({ role: "retailer", actorId: ids.retailerId }, "get_my_store_performance", { period_days: 30 })).data as any;
+    const perf = (await runTool({ role: "retailer", actorId: ids.retailerId, plazaId: ids.plazaId }, "get_my_store_performance", { period_days: 30 })).data as any;
     expect(perf.current).toMatchObject({ visits: 9, uniqueCustomers: 5, repeatCustomers: 3 });
-    const promos = (await runTool({ role: "retailer", actorId: ids.retailerId }, "get_my_promotions", {})).data as any;
+    const promos = (await runTool({ role: "retailer", actorId: ids.retailerId, plazaId: ids.plazaId }, "get_my_promotions", {})).data as any;
     expect(promos.find((p: any) => p.title === "Pan dulce 2x1").status).toBe("pausada");
 
-    const wallet = (await runTool({ role: "user", actorId: ids.memberId }, "get_my_wallet_summary", {})).data as any;
+    const wallet = (await runTool({ role: "user", actorId: ids.memberId, plazaId: ids.plazaId }, "get_my_wallet_summary", {})).data as any;
     expect(wallet).toMatchObject({ points: 7200, tier: "GOLD", pointsToNextTier: 7800, pointsValueMxn: 720 });
   });
 });

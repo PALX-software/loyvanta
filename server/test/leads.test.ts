@@ -4,7 +4,7 @@ import app from "../src/app";
 import { RateCounters, ipRateKey, ipv6Block48, setRateLimitCapacityForTests } from "../src/lib/authRateLimit";
 import { prisma } from "../src/lib/prisma";
 import { HONEYPOT_FIELD, hashEmailForLog, hashIp } from "../src/routes/publicLeads";
-import { api, resetDb } from "./helpers";
+import { api, resetDb, TEST_PLAZA_SLUG } from "./helpers";
 
 beforeEach(async () => {
   await resetDb();
@@ -204,15 +204,15 @@ describe("POST /public/leads", () => {
     setRateLimitCapacityForTests(5);
     process.env.LOGIN_MAX_FAILURES_PER_IP = "2";
     for (let i = 0; i < 2; i++) {
-      const res = await api().post("/auth/login").send({ email: `nadie${i}@test.com`, password: "incorrecta" });
+      const res = await api().post("/auth/login").send({ plazaSlug: TEST_PLAZA_SLUG, email: `nadie${i}@test.com`, password: "incorrecta" });
       expect(res.status).toBe(401);
     }
-    expect((await api().post("/auth/login").send({ email: "otro@test.com", password: "incorrecta" })).status).toBe(429);
+    expect((await api().post("/auth/login").send({ plazaSlug: TEST_PLAZA_SLUG, email: "otro@test.com", password: "incorrecta" })).status).toBe(429);
     // Each distinct e-mail adds a key to the lead counters: far more than their capacity.
     for (let i = 0; i < 20; i++) {
       await api().post("/public/leads").send({ ...validLead(), email: `spam${i}@x.example` });
     }
-    expect((await api().post("/auth/login").send({ email: "otro@test.com", password: "incorrecta" })).status).toBe(429);
+    expect((await api().post("/auth/login").send({ plazaSlug: TEST_PLAZA_SLUG, email: "otro@test.com", password: "incorrecta" })).status).toBe(429);
   });
 
   it("hashes the IP with LEAD_IP_HASH_KEY when set, and treats IPv4-mapped addresses as IPv4", () => {
@@ -298,7 +298,10 @@ describe("counters survive floods from many addresses", () => {
   const fromIp = (ip: string) => {
     app.set("trust proxy", true);
     onTestFinished(() => app.set("trust proxy", false));
-    return { post: (path: string, body: object) => api().post(path).set("X-Forwarded-For", ip).send(body) };
+    return {
+      post: (path: string, body: object) =>
+        api().post(path).set("X-Forwarded-For", ip).send(path.startsWith("/auth/") ? { plazaSlug: TEST_PLAZA_SLUG, ...body } : body),
+    };
   };
 
   it("with capacity 5, a flood from 20 distinct /64 keeps the global cap and a capped e-mail blocked", async () => {
