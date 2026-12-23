@@ -38,7 +38,7 @@ function AdminDashboard({ children }: { children: React.ReactNode }) {
       <aside className="hidden w-64 shrink-0 flex-col border-r border-black/5 bg-white px-6 py-8 md:flex">
         <div>
           <p className="text-xl font-black tracking-tight text-mp-navy">Loyvanta</p>
-          <p className="text-[10px] font-semibold tracking-wide text-mp-navy/40">PANEL DE LA PLAZA</p>
+          <p className="text-[10px] font-semibold tracking-wide text-mp-navy/70">PANEL DE LA PLAZA</p>
         </div>
 
         <nav className="mt-10 space-y-1">
@@ -49,7 +49,7 @@ function AdminDashboard({ children }: { children: React.ReactNode }) {
                 key={item.href}
                 href={item.href}
                 className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold transition ${
-                  active ? "bg-mp-surface text-mp-navy" : "text-mp-navy/50 hover:text-mp-navy"
+                  active ? "bg-mp-surface text-mp-navy" : "text-mp-navy/70 hover:text-mp-navy"
                 }`}
               >
                 <span>{item.icon}</span>
@@ -66,7 +66,7 @@ function AdminDashboard({ children }: { children: React.ReactNode }) {
           >
             NUEVO REPORTE
           </Link>
-          <div className="space-y-1 text-sm font-semibold text-mp-navy/50">
+          <div className="space-y-1 text-sm font-semibold text-mp-navy/70">
             <p className="cursor-pointer hover:text-mp-navy">⚙️ Ajustes</p>
             <p className="cursor-pointer hover:text-mp-navy">❔ Soporte</p>
           </div>
@@ -75,15 +75,15 @@ function AdminDashboard({ children }: { children: React.ReactNode }) {
 
       <div className="min-w-0 flex-1">
         <header className="flex items-center justify-between gap-4 border-b border-black/5 bg-white px-4 py-4 md:px-8">
-          <p className="text-xs font-bold tracking-wide text-mp-navy/50">
+          <p className="text-xs font-bold tracking-wide text-mp-navy/70">
             PANEL ADMINISTRATIVO
             <PlazaName tokenKey={ADMIN_TOKEN_KEY} className="ml-3 font-semibold normal-case tracking-normal text-mp-navy" />
           </p>
           <div className="flex items-center gap-4">
-            <span className="text-mp-navy/40">🔔</span>
+            <span aria-hidden="true" className="text-mp-navy/70">🔔</span>
             <div className="hidden text-right text-xs sm:block">
               <p className="font-bold text-mp-navy">Administrador</p>
-              <p className="text-mp-navy/40">Administración de la plaza</p>
+              <p className="text-mp-navy/70">Administración de la plaza</p>
             </div>
             <button
               onClick={logout}
@@ -104,7 +104,7 @@ function AdminDashboard({ children }: { children: React.ReactNode }) {
                 key={item.href}
                 href={item.href}
                 className={`flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition ${
-                  active ? "bg-mp-surface text-mp-navy" : "text-mp-navy/50 hover:text-mp-navy"
+                  active ? "bg-mp-surface text-mp-navy" : "text-mp-navy/70 hover:text-mp-navy"
                 }`}
               >
                 <span>{item.icon}</span>
