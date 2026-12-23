@@ -25,8 +25,11 @@ export default function PlazaPicker({ value, onChange }: Props) {
     try {
       const [{ data }, saved] = await Promise.all([api.get<PublicPlaza[]>("/public/plazas"), getSavedPlaza()]);
       setPlazas(data);
-      setUnavailable(!!saved && !data.some((p) => p.slug === saved));
-      const preferred = data.find((p) => p.slug === saved) ?? (data.length === 1 ? data[0] : undefined);
+      // If the remembered plaza is gone, say so and let the person choose: no other plaza is
+      // preselected, even when there is only one.
+      const gone = !!saved && !data.some((p) => p.slug === saved);
+      setUnavailable(gone);
+      const preferred = gone ? undefined : data.find((p) => p.slug === saved) ?? (data.length === 1 ? data[0] : undefined);
       if (preferred && !value) onChange(preferred.slug);
     } catch {
       setFailed(true);
@@ -57,7 +60,10 @@ export default function PlazaPicker({ value, onChange }: Props) {
             return (
               <Pressable
                 key={p.slug}
-                onPress={() => onChange(p.slug)}
+                onPress={() => {
+                  setUnavailable(false);
+                  onChange(p.slug);
+                }}
                 accessibilityRole="radio"
                 accessibilityState={{ checked: selected }}
                 accessibilityLabel={p.city ? `${p.name}, ${p.city}` : p.name}
