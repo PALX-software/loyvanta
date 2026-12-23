@@ -108,16 +108,12 @@ Para comparar un cambio (prompt, modelo o effort), corre otra variante, por ejem
 | Administrador de Plaza | `/admin` | `admin@demo.com` | `demo1234` |
 | Locatario | `/comercio` | `retailer@demo.com` | `demo1234` |
 
-## Loyvanta Elite (suscripción, Stripe test mode)
+## Loyvanta Elite (suscripción)
 
-Para activar los cobros de prueba:
-1. Crea una cuenta gratis en [stripe.com](https://stripe.com) (no pide tarjeta en modo prueba)
-2. Copia tu clave secreta de prueba desde el [dashboard](https://dashboard.stripe.com/test/apikeys) (`sk_test_...`)
-3. Pégala en `server/.env` como `STRIPE_SECRET_KEY`
-4. (Opcional, para webhooks locales) instala el [Stripe CLI](https://stripe.com/docs/stripe-cli) y corre:
-   ```bash
-   stripe listen --forward-to localhost:4000/subscription/webhook
-   ```
-   Copia el `whsec_...` que imprime a `STRIPE_WEBHOOK_SECRET` en `server/.env`
+Elite admite Mercado Pago y Stripe cuando sus credenciales están configuradas. El precio definido en `server/src/lib/elitePrice.ts` es $230.84 MXN al mes, IVA incluido ($199 más IVA). Al cancelar, el beneficio permanece hasta el fin del periodo pagado. El contrato comercial de una plaza o local es independiente de esta membresía de usuarios.
 
-Sin estas claves, la app sigue funcionando normalmente — el botón de suscripción muestra "Próximamente" en vez de fallar.
+Consulta [la decisión y configuración de suscripciones](docs/adr-suscripciones-elite.md) antes de realizar pruebas de integración. La presencia del código no confirma que el proveedor esté habilitado en producción.
+
+## Documentación legal y operación
+
+El [expediente legal](docs/legal/README.md) reúne borradores de privacidad, términos, contrato comercial, recompensas, cancelación, datos y condiciones Elite. Incluye un inventario contrastado con el repositorio y un plan de cierre. Los documentos no son condiciones publicadas ni acreditan implementación; sus campos pendientes deben resolverse y revisarse antes de adoptarlos.
