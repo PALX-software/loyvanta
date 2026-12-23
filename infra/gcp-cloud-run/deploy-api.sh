@@ -8,15 +8,19 @@
 #
 # Pasos:
 #   1. Revisa que la configuración del servicio sea la de la revisión en servicio: si la última
-#      revisión creada no recibe tráfico y no es una candidata de este script (p. ej. una
-#      candidata de setup.sh con una contraseña de base pendiente), se detiene sin desplegar.
-#   2. Despliega SOLO la imagen (`--image`): la revisión nueva conserva la cuenta de ejecución,
-#      los secretos (con sus versiones fijas), las variables y los límites que dejó setup.sh.
-#      Queda sin tráfico, con la etiqueta «candidata-ci».
+#      revisión creada no recibe tráfico y no la creó este script (sus revisiones se llaman
+#      loyvanta-api-ci-…; p. ej. una candidata de setup.sh con una contraseña de base
+#      pendiente), se detiene sin desplegar. Una revisión de este script sin tráfico (candidata
+#      fallida, o tráfico regresado a mano a una revisión anterior) no impide desplegar.
+#   2. Despliega SOLO la imagen (`--image`, más el nombre de la revisión): la revisión nueva
+#      conserva la cuenta de ejecución, los secretos (con sus versiones fijas), las variables y
+#      los límites que dejó setup.sh. Queda sin tráfico, con la etiqueta «candidata-ci».
 #   3. Espera a que <URL de la etiqueta>/ready responda {"ok":true}: conexión a la base y todas
 #      las migraciones de la imagen aplicadas (server/src/lib/migrationStatus.ts).
-#   4. Solo entonces le pasa el 100 % del tráfico, quita la etiqueta y vuelve a comprobar /ready
-#      en la URL del servicio; si falla, regresa el tráfico a la revisión anterior.
+#   4. Solo entonces le pasa el 100 % del tráfico, confirma en Cloud Run que la candidata lo
+#      recibe y vuelve a comprobar /ready en la URL del servicio; si falla, regresa el tráfico a
+#      la revisión anterior. La etiqueta «candidata-ci» (una URL pública directa a la revisión)
+#      se quita siempre al terminar, también si algo falla.
 #   5. Marca la imagen con «en-servicio» (y la anterior con «anterior») para que la limpieza de
 #      Artifact Registry que configura setup.sh nunca las borre.
 # Si algo falla, no mueve tráfico (o lo regresa) y termina con un mensaje en español.
@@ -26,7 +30,7 @@ set -euo pipefail
 readonly SERVICE="loyvanta-api"
 readonly AR_REPOSITORY="loyvanta"
 readonly CANDIDATE_TAG="candidata-ci"
-readonly SETUP_CANDIDATE_TAG="candidata"
+readonly CI_REVISION_RE="^${SERVICE}-ci-[0-9]{14}-[0-9a-f]{4}$"
 readonly READY_ATTEMPTS="${LOYVANTA_READY_ATTEMPTS:-20}"
 readonly READY_DELAY_S="${LOYVANTA_READY_DELAY_S:-6}"
 
@@ -39,6 +43,21 @@ die() {
   local line
   for line in "$@"; do log "  $line"; done
   exit 1
+}
+
+# Quita la etiqueta de la candidata al salir (éxito o error) si quedó puesta: su URL llega
+# directo a una revisión que pudo no pasar /ready. Quitarla no mueve tráfico.
+TAG_PENDING=false
+cleanup_tag() {
+  [[ "$TAG_PENDING" == true ]] || return 0
+  TAG_PENDING=false
+  if gcloud run services update-traffic "$SERVICE" --project "$PROJECT_ID" --region "$REGION" \
+      --remove-tags "$CANDIDATE_TAG" --quiet >/dev/null 2>&1; then
+    log "Se quitó la etiqueta $CANDIDATE_TAG (sin cambiar el tráfico)."
+  else
+    log "Aviso: no se pudo quitar la etiqueta $CANDIDATE_TAG. Quítala a mano:"
+    log "  gcloud run services update-traffic $SERVICE --project $PROJECT_ID --region $REGION --remove-tags $CANDIDATE_TAG"
+  fi
 }
 
 usage() {
@@ -95,8 +114,8 @@ ready_failure_lines() {
     MIGRATIONS_PENDING)
       printf '%s\n' \
         "La base de datos no tiene aplicadas todas las migraciones que espera esta versión de la API." \
-        "Aplica las migraciones pendientes con la cuenta de operador (infra/supabase/migrations-manual/," \
-        "luego python3 infra/supabase/dedicated-setup.py --verify) y vuelve a ejecutar el despliegue." ;;
+        "Aplica las migraciones pendientes con el rol postgres (archivo de infra/supabase/migrations-manual/)" \
+        "y después python3 infra/supabase/dedicated-setup.py --verify; luego vuelve a ejecutar el despliegue." ;;
     MIGRATIONS_UNREADABLE)
       printf '%s\n' \
         "La API no puede leer _prisma_migrations para comprobar las migraciones." \
@@ -140,32 +159,33 @@ main() {
   for tool in gcloud python3 curl; do command -v "$tool" >/dev/null || die "falta $tool"; done
 
   # 1. Estado actual del servicio.
-  local json serving latest previous_candidate setup_candidate
+  local json serving latest
   json="$(service_json)" || die "no se pudo leer el servicio $SERVICE (¿existe? ¿permisos de loyvanta-deployer?)"
   serving="$(printf '%s' "$json" | svc_field serving)"
   latest="$(printf '%s' "$json" | svc_field latest)"
-  previous_candidate="$(printf '%s' "$json" | svc_field tagrev "$CANDIDATE_TAG")"
-  setup_candidate="$(printf '%s' "$json" | svc_field tagrev "$SETUP_CANDIDATE_TAG")"
   [[ -n "$serving" ]] || die "el tráfico de $SERVICE está repartido entre revisiones; no se despliega." \
     "Deja el 100 % en una revisión (gcloud run services update-traffic) y vuelve a intentarlo."
   if [[ "$latest" != "$serving" ]]; then
-    if [[ -n "$setup_candidate" && "$setup_candidate" == "$latest" ]]; then
-      die "hay una revisión candidata de setup.sh ($latest) que no recibe tráfico; no se despliega." \
-        "Suele ser una contraseña de base pendiente: termina con setup.sh --confirm-db-applied (o vuelve a" \
-        "correr setup.sh) y después repite este despliegue. Así la revisión nueva no hereda esa configuración."
-    elif [[ "$latest" != "$previous_candidate" ]]; then
-      die "la última revisión creada ($latest) no recibe tráfico y no es una candidata de este despliegue; no se despliega." \
-        "Alguien desplegó sin tráfico a mano. Revisa su configuración y pásale el tráfico o vuelve a desplegar" \
-        "la revisión en servicio ($serving) con setup.sh antes de repetir este despliegue."
-    fi
-    log "Se reemplaza la candidata anterior $latest, que no recibió tráfico."
+    # La revisión nueva toma la configuración de la última creada: solo se acepta si la creó
+    # este script (misma configuración que la que estaba en servicio, otra imagen).
+    [[ "$latest" =~ $CI_REVISION_RE ]] || die \
+      "la última revisión creada ($latest) no recibe tráfico y no la creó el despliegue automático; no se despliega." \
+      "Puede ser una candidata de setup.sh con una contraseña de base pendiente: termina con" \
+      "setup.sh --confirm-db-applied (o vuelve a correr setup.sh) y después repite este despliegue." \
+      "Si alguien desplegó sin tráfico a mano, revisa esa revisión y pásale el tráfico o vuelve a correr setup.sh." \
+      "Así la revisión nueva no hereda una configuración que nadie comprobó."
+    log "La última revisión creada ($latest) es de este despliegue y no recibe tráfico (candidata fallida o reversión); se continúa."
   fi
   log "Revisión en servicio: $serving"
 
-  # 2. Revisión candidata sin tráfico, con la configuración actual y solo la imagen nueva.
+  # 2. Revisión candidata sin tráfico, con la configuración actual y solo la imagen nueva. El
+  #    sufijo «ci-…» identifica las revisiones creadas por este script.
+  local suffix
+  suffix="ci-$(date -u +%Y%m%d%H%M%S)-$(printf '%04x' "$(( RANDOM % 65536 ))")"
   log "Desplegando $IMAGE como candidata sin tráfico…"
+  TAG_PENDING=true
   gcloud run deploy "$SERVICE" --project "$PROJECT_ID" --region "$REGION" --image "$IMAGE" \
-    --no-traffic --tag "$CANDIDATE_TAG" --quiet \
+    --revision-suffix "$suffix" --no-traffic --tag "$CANDIDATE_TAG" --quiet \
     || die "no se pudo crear la revisión candidata; el tráfico sigue en $serving."
   local candidate candidate_url
   json="$(service_json)" || die "no se pudo leer el servicio después de desplegar; el tráfico sigue en $serving."
@@ -183,22 +203,32 @@ main() {
     die "la revisión candidata $candidate no está lista (${READY_CODE:-sin respuesta}); el tráfico sigue en $serving." "${lines[@]}"
   fi
 
-  # 4. Tráfico a la candidata (por nombre: no a «la última», que podría cambiar).
+  # 4. Tráfico a la candidata (por nombre: no a «la última», que podría cambiar). Después se
+  #    confirma en Cloud Run que la candidata tiene el 100 % y que /ready del servicio responde.
   log "La candidata respondió bien. Pasando el 100 % del tráfico a $candidate…"
   gcloud run services update-traffic "$SERVICE" --project "$PROJECT_ID" --region "$REGION" \
-    --to-revisions "$candidate=100" --remove-tags "$CANDIDATE_TAG" --quiet >/dev/null \
+    --to-revisions "$candidate=100" --quiet >/dev/null \
     || die "no se pudo pasar el tráfico a $candidate; revisa con gcloud run services describe $SERVICE."
-  local url
-  url="$(service_json | svc_field url)" || die "no se pudo leer la URL del servicio después de pasar el tráfico."
-  if ! wait_ready "$url"; then
-    local code="${READY_CODE:-sin respuesta}"
+  local url now_serving="" code=""
+  json="$(service_json)" || json=""
+  if [[ -n "$json" ]]; then
+    now_serving="$(printf '%s' "$json" | svc_field serving)"
+    url="$(printf '%s' "$json" | svc_field url)"
+  fi
+  if [[ "$now_serving" != "$candidate" ]]; then
+    code="Cloud Run no muestra el 100 % en $candidate"
+  elif ! wait_ready "$url"; then
+    code="/ready del servicio: ${READY_CODE:-sin respuesta}"
+  fi
+  if [[ -n "$code" ]]; then
     if gcloud run services update-traffic "$SERVICE" --project "$PROJECT_ID" --region "$REGION" \
         --to-revisions "$serving=100" --quiet >/dev/null; then
-      die "después de pasar el tráfico, $url/ready falló ($code); se regresó el tráfico a $serving."
+      die "la comprobación después de pasar el tráfico falló ($code); se regresó el tráfico a $serving."
     fi
-    die "después de pasar el tráfico, $url/ready falló ($code) y NO se pudo regresar a $serving." \
+    die "la comprobación después de pasar el tráfico falló ($code) y NO se pudo regresar a $serving." \
       "Revierte a mano: gcloud run services update-traffic $SERVICE --project $PROJECT_ID --region $REGION --to-revisions $serving=100"
   fi
+  cleanup_tag
 
   # 5. Retención de imágenes.
   tag_served_image
@@ -218,5 +248,6 @@ main() {
 }
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  trap cleanup_tag EXIT
   main "$@"
 fi

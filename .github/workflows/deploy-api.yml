@@ -90,6 +90,19 @@ jobs:
           ref: ${{ steps.commit.outputs.sha }}
           persist-credentials: false
 
+      # Se compila antes de obtener credenciales de Google Cloud: el código del repositorio
+      # (Dockerfile, npm ci) corre sin acceso a la nube.
+      - name: Compilar la imagen
+        id: build
+        if: steps.commit.outputs.skip == 'false'
+        env:
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          set -euo pipefail
+          image="$GCP_REGION-docker.pkg.dev/$GCP_PROJECT_ID/loyvanta/loyvanta-api"
+          docker build --pull --label "org.opencontainers.image.revision=$SHA" -t "$image:$SHA" server
+          echo "image=$image" >>"$GITHUB_OUTPUT"
+
       - name: Autenticarse en Google Cloud (federación, sin llaves)
         if: steps.commit.outputs.skip == 'false'
         uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
@@ -100,20 +113,18 @@ jobs:
       - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
         if: steps.commit.outputs.skip == 'false'
 
-      - name: Compilar y subir la imagen
+      - name: Subir la imagen a Artifact Registry
         id: image
         if: steps.commit.outputs.skip == 'false'
         env:
           SHA: ${{ steps.commit.outputs.sha }}
+          IMAGE: ${{ steps.build.outputs.image }}
         run: |
           set -euo pipefail
-          registry="$GCP_REGION-docker.pkg.dev"
-          image="$registry/$GCP_PROJECT_ID/loyvanta/loyvanta-api"
-          gcloud auth configure-docker "$registry" --quiet
-          docker build --pull --label "org.opencontainers.image.revision=$SHA" -t "$image:$SHA" server
-          docker push "$image:$SHA"
-          ref="$(docker inspect --format '{{index .RepoDigests 0}}' "$image:$SHA")"
-          [[ "$ref" == "$image@sha256:"* ]] || { echo "::error::No se obtuvo el digest de la imagen"; exit 1; }
+          gcloud auth configure-docker "$GCP_REGION-docker.pkg.dev" --quiet
+          docker push "$IMAGE:$SHA"
+          ref="$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:$SHA")"
+          [[ "$ref" == "$IMAGE@sha256:"* ]] || { echo "::error::No se obtuvo el digest de la imagen"; exit 1; }
           echo "ref=$ref" >>"$GITHUB_OUTPUT"
 
       - name: Desplegar sin tráfico, comprobar /ready y pasar el tráfico
