@@ -95,3 +95,25 @@ describe("private Supabase storage", () => {
     await expect(store.read(uuid + ".png")).rejects.toMatchObject({ status: 503 });
   });
 });
+
+describe("disabled storage", () => {
+  afterEach(() => { vi.restoreAllMocks(); });
+  it("is accepted explicitly in any environment, while unknown or missing providers still fail", () => {
+    expect(imageStorageSettings({ IMAGE_STORAGE: "disabled", NODE_ENV: "production" })).toEqual({ provider: "disabled" });
+    expect(imageStorageSettings({ IMAGE_STORAGE: "disabled" })).toEqual({ provider: "disabled" });
+    expect(() => imageStorageSettings({ IMAGE_STORAGE: "off", NODE_ENV: "production" })).toThrow();
+    expect(() => imageStorageSettings({ IMAGE_STORAGE: "Disabled" })).toThrow();
+    expect(() => imageStorageSettings({ NODE_ENV: "production" })).toThrow();
+  });
+  it("refuses saves with 503 and reports reads as missing without touching disk or network", async () => {
+    const mock = vi.fn<typeof fetch>();
+    const spies = [vi.spyOn(fs, "writeFile"), vi.spyOn(fs, "readFile"), vi.spyOn(fs, "stat"), vi.spyOn(fs, "mkdir")];
+    const store = createImageStore({ IMAGE_STORAGE: "disabled", NODE_ENV: "production" }, mock, "/nonexistent-loyvanta-dir");
+    expect(store.uploadsEnabled).toBe(false);
+    await expect(store.save(png, "image/png")).rejects.toMatchObject({ status: 503, message: "La carga de imágenes aún no está disponible" });
+    await expect(store.read(uuid + ".png")).rejects.toMatchObject({ status: 404 });
+    await expect(store.read("../secret.png")).rejects.toMatchObject({ status: 404 });
+    expect(mock).not.toHaveBeenCalled();
+    for (const spy of spies) expect(spy).not.toHaveBeenCalled();
+  });
+});

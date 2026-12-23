@@ -1,5 +1,6 @@
 "use client";
 
+import { multiplierBadge } from "../../lib/multiplier";
 import CouponAction from "./CouponAction";
 import { LoadingState, useMemberResource, useWallet, type Reward } from "./memberData";
 
@@ -26,10 +27,10 @@ export default function MemberHomePage() {
       {/* Hero */}
       <div className="grid gap-5 lg:grid-cols-[1.6fr_1fr]">
         <div className="rounded-2xl bg-mp-navy p-8 text-white">
-          <p className="text-xs font-bold tracking-wide text-mp-gold">EXCLUSIVO {wallet.tier}</p>
+          <p className="text-xs font-bold tracking-wide text-mp-gold">NIVEL {wallet.tier}</p>
           <h1 className="mt-3 text-3xl font-bold">Hola, {wallet.name.split(" ")[0]}</h1>
           <p className="mt-3 max-w-sm text-sm text-white/60">
-            Disfruta de beneficios seleccionados y acceso prioritario en todos nuestros centros Loyvanta.
+            Acumula puntos en los locales participantes y canjéalos por recompensas y cupones.
           </p>
         </div>
 
@@ -59,7 +60,7 @@ export default function MemberHomePage() {
         >
           <div>
             <p className="text-xs font-bold tracking-wide text-mp-gold-dark">★ LOYVANTA ELITE</p>
-            <p className="mt-1 text-sm text-mp-navy/70">Duplica tus puntos y desbloquea beneficios VIP al instante.</p>
+            <p className="mt-1 text-sm text-mp-navy/70">Gana el doble de puntos en tus compras por $199 MXN al mes, IVA incluido.</p>
           </div>
           <span className="rounded-full bg-mp-navy px-4 py-2 text-xs font-bold text-white">Conocer más</span>
         </a>
@@ -134,10 +135,12 @@ export default function MemberHomePage() {
                     </p>
                   </div>
                 </div>
-                <p className="text-right text-xs font-bold text-mp-gold-dark">
-                  GANAS {s.pointsPerUnit}x
-                  <span className="block font-normal text-mp-navy/40">pts por compra</span>
-                </p>
+                {multiplierBadge(s.pointsPerUnit) && (
+                  <p className="text-right text-xs font-bold text-mp-gold-dark">
+                    {multiplierBadge(s.pointsPerUnit)}
+                    <span className="block font-normal text-mp-navy/40">pts por compra</span>
+                  </p>
+                )}
               </div>
             ))}
           </div>

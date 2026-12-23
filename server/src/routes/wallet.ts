@@ -9,35 +9,19 @@ import { Tier } from "../types";
 
 const router = Router();
 router.use(requireRole("user"));
-const POINTS_VALIDITY_DAYS = 365;
-const EXPIRY_WARNING_DAYS = 30;
 
 router.get("/", async (req: AuthedRequest, res) => {
   const userId = req.userId as string;
-  const [user, userCoupons, oldestEarn] = await prisma.$transaction([
+  const [user, userCoupons] = await prisma.$transaction([
     prisma.user.findUniqueOrThrow({ where: { id: userId } }),
     prisma.userCoupon.findMany({
       where: { userId, status: "ACTIVE", coupon: { expiresAt: { gt: new Date() } } },
       include: { coupon: { include: { store: true } } },
       orderBy: { coupon: { expiresAt: "asc" } },
     }),
-    prisma.pointsTransaction.findFirst({
-      where: { userId, type: "EARN" },
-      orderBy: { createdAt: "asc" },
-    }),
   ], { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
 
   const { nextTier, pointsToNext } = nextTierInfo(user.points, user.tier as Tier);
-  let expiringPoints: number | null = null;
-  let expiringInDays: number | null = null;
-  if (oldestEarn) {
-    const ageDays = Math.floor((Date.now() - oldestEarn.createdAt.getTime()) / (1000 * 60 * 60 * 24));
-    const daysUntilExpiry = POINTS_VALIDITY_DAYS - ageDays;
-    if (daysUntilExpiry <= EXPIRY_WARNING_DAYS && daysUntilExpiry > 0 && oldestEarn.amount <= user.points) {
-      expiringPoints = oldestEarn.amount;
-      expiringInDays = daysUntilExpiry;
-    }
-  }
 
   res.json({
     memberCode: user.memberCode,
@@ -46,9 +30,14 @@ router.get("/", async (req: AuthedRequest, res) => {
     points: user.points,
     nextTier,
     pointsToNext: Math.max(pointsToNext, 0),
+    memberSince: user.memberSince,
+    // The membership does not expire: validUntil is no longer shown and stays only for
+    // app versions that still read it.
     validUntil: user.validUntil,
-    expiringPoints,
-    expiringInDays,
+    // Points have no expiry process: no "points about to expire" warning. The fields stay
+    // (always null) for app versions that still read them.
+    expiringPoints: null,
+    expiringInDays: null,
     isElite: isEliteNow(user),
     activeCoupons: userCoupons.map((uc) => ({
       id: uc.id,

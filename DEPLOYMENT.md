@@ -14,6 +14,35 @@
 
 La auditoría encontró **cero filas en las 11 tablas** de Loyvanta. La opción recomendada es inicializar un proyecto Supabase dedicado gratuito, si hay capacidad disponible en PALX. Mantener el esquema y los buckets compartidos existentes intactos hasta que el nuevo ambiente haya pasado las pruebas y se apruebe el retiro por separado. En el nuevo proyecto, crear el esquema privado y el rol de grupo, aplicar las dos migraciones con un operador autorizado (no el runtime) y habilitar RLS y los permisos mínimos de las 11 tablas; comprobar que Prisma haya registrado las migraciones correctamente. No utilizar el script de renombrado del proyecto compartido en una base nueva.
 
+## Proyecto Supabase dedicado (23 de diciembre de 2026)
+
+Loyvanta ya tiene su propio proyecto Supabase, en una cuenta y organización exclusivas (organización «Loyvanta», proyecto `loyvanta`, región us-east-1, PostgreSQL 17). Está separado de Zeqhora y SchoolCoins, y el bloqueo del proyecto compartido no aplica a este.
+
+- **Esquema privado `loyvanta`** con las 13 tablas de la app y `_prisma_migrations` (6 migraciones registradas, sin diferencias con `schema.prisma`). Sin datos: no se cargó seed ni datos de prueba. `public` quedó vacío.
+- **Rol de grupo `loyvanta_runtime`** (NOLOGIN, sin BYPASSRLS): `SELECT/INSERT/UPDATE/DELETE` en las 11 tablas base, `SELECT/INSERT/UPDATE` en `FraudAlert` y `SELECT/INSERT` en `FraudAlertEvent`. Sin acceso a `_prisma_migrations` ni a `public`, y sin permiso para crear objetos.
+- **RLS activo en las 14 tablas**, con la política `loyvanta_runtime_access` solo para ese rol. `anon` y `authenticated` no tienen ningún permiso. El esquema no está expuesto por la API de datos (solo `public` y `graphql_public`). Los permisos por defecto de `public` para objetos creados por `postgres` ya no se conceden a `anon`/`authenticated`.
+- **Asesor de seguridad de Supabase**: sin errores ni advertencias (solo el aviso informativo de `_prisma_migrations` sin política, intencional).
+- **Se reproduce** con `python3 infra/supabase/dedicated-setup.py`, que genera una transacción que verifica los permisos y revierte todo si algo no cuadra. Solo para un proyecto nuevo y vacío.
+
+- **Cuenta de conexión `loyvanta_api`**: login que solo hereda `loyvanta_runtime`, `CONNECTION LIMIT 5`, `search_path=loyvanta` y `statement_timeout=15s`. Se creó **sin contraseña** (no puede conectarse hasta que el titular la asigne). Las funciones que cree `postgres` ya no se conceden a PUBLIC por defecto (en todos los esquemas), y el esquema `loyvanta` no debe contener funciones. Una función nueva que deba usar la API de datos de Supabase necesita `GRANT EXECUTE` explícito. Verificable en cualquier momento con `python3 infra/supabase/dedicated-setup.py --verify` (bloque de solo lectura que termina en ROLLBACK).
+
+**Pendiente (lo hace el titular; la contraseña no pasa por chats, el repositorio ni el SQL Editor):**
+1. En tu computadora: `python3 infra/supabase/scram-password.py`. Pide la contraseña sin mostrarla (24+ caracteres ASCII, sin espacios ni acentos, idealmente de un gestor de contraseñas) y escribe un `ALTER ROLE loyvanta_api PASSWORD 'SCRAM-SHA-256$…'`.
+2. Pega esa sentencia solo en el SQL Editor del proyecto (nunca entre comillas dobles en una terminal: el `$` se alteraría y la contraseña no funcionaría). **No uses** `CREATE/ALTER ROLE … PASSWORD 'texto'`: el proyecto registra las sentencias DDL (`log_statement = ddl`) y `pg_stat_statements`, y la contraseña quedaría en texto plano en los registros. Con el verificador SCRAM solo queda registrado el verificador.
+3. Guardar como secreto del Worker `loyvanta-api` (ver «API en Cloudflare Containers») `DATABASE_URL` con el pooler de sesión (puerto 5432), usuario `loyvanta_api.<project-ref>`, `schema=loyvanta` y `sslmode=require` (formato abajo). En producción la API solo acepta el login `loyvanta_api`.
+4. Tras el primer despliegue, comprobar a través del pooler `current_setting('search_path')` = `loyvanta` y probar el asistente (usa consultas SQL sin esquema).
+5. Las migraciones futuras se aplican con una URL de operador (rol `postgres`) guardada aparte, nunca con la cuenta del runtime. Cada tabla nueva necesita, en la misma entrega, RLS, la política y los permisos mínimos de `loyvanta_runtime`, y su entrada en `GRANTS` de `infra/supabase/dedicated-setup.py`.
+
+### Formulario de contacto de la landing (tabla `Lead`)
+
+- La landing pública envía el formulario «Solicita una demo» a `POST /public/leads` (sin autenticación, validación estricta, campo trampa, aviso de privacidad obligatorio, límite por IP `LEADS_MAX_PER_IP` (5 por defecto) en una ventana de `LEADS_RATE_WINDOW_MS` (1 hora), tope por correo `LEADS_MAX_PER_EMAIL_PER_DAY` (3 al día) y tope global `LEADS_MAX_GLOBAL_PER_HOUR` (200 por hora y por instancia)). La IP nunca se guarda: solo un HMAC con `LEAD_IP_HASH_KEY` (secreto opcional) o, si falta, una clave derivada de `JWT_SECRET`. No hay endpoint de lectura: quién revisa, cómo consultar con una conexión de solo lectura, exportar, purgar a los 12 meses y atender derechos ARCO está en [docs/operacion/leads.md](docs/operacion/leads.md).
+- La migración `20261223120000_leads` crea `Lead`. `loyvanta_runtime` solo recibe `INSERT` (la API usa `createMany`, que no pide `RETURNING`), con RLS y la política habitual.
+- Para el proyecto ya inicializado, el operador ejecuta [infra/supabase/migrations-manual/20261223120000_lead.sql](infra/supabase/migrations-manual/20261223120000_lead.sql) (rol `postgres`, una transacción idempotente que registra la migración con su checksum y termina con la verificación completa) y después `python3 infra/supabase/dedicated-setup.py --verify`. No se ha ejecutado contra Supabase. Se regenera con `python3 infra/supabase/dedicated-setup.py --incremental 20261223120000_leads`; CI (`infra/supabase/test-dedicated-setup.sh`) comprueba que coincide con el generador, que es idempotente y que deja el mismo esquema que una inicialización completa.
+- El origen de la landing es el mismo `CLIENT_URL` (`https://loyvanta.zeqhora.com`), así que CORS no requiere cambios. El Worker de Cloudflare ya pasa `LEADS_MAX_PER_IP`, `LEADS_RATE_WINDOW_MS`, `LEADS_MAX_GLOBAL_PER_HOUR`, `LEADS_MAX_PER_EMAIL_PER_DAY` y `LEAD_IP_HASH_KEY` si se definen.
+- **Bloqueo antes de integrar en `master`:** el aviso de privacidad (`web/app/aviso-de-privacidad/page.tsx`) muestra el marcador `[correo de privacidad pendiente]`. El responsable debe definir el correo para derechos ARCO (y confirmar domicilio, plazo de conservación de 12 meses y proveedores) antes de publicar.
+
+Pendiente de endurecer: `sslmode=require` cifra pero no valida el certificado; para validarlo, incluir la CA de Supabase en la imagen y usar `sslrootcert` con `sslaccept=strict`.
+
 ## Base de datos (inventario del proyecto compartido)
 
 El esquema privado ya fue creado con 11 tablas y RLS. El rol `loyvanta_runtime` es un rol de grupo NOLOGIN, sin privilegios sobre tablas de Zeqhora. No crear una cuenta de conexión en el proyecto compartido mientras siga el bloqueo de seguridad. En un proyecto dedicado y auditado, crear una cuenta de conexión restringida que herede únicamente el rol de grupo y guardar su contraseña en el almacén de secretos del entorno del API. No subir credenciales al repositorio ni compartirlas en archivos o mensajes.
@@ -21,8 +50,10 @@ El esquema privado ya fue creado con 11 tablas y RLS. El rol `loyvanta_runtime` 
 El entorno de producción requiere `DATABASE_URL` con el pooler de sesión de Supabase (5432), esquema `loyvanta` y SSL obligatorio. Formato ilustrativo (no contiene credenciales):
 
 ```
-postgresql://<login>.<project-ref>:<password>@<session-pooler>:5432/postgres?schema=loyvanta&sslmode=require&connection_limit=3
+postgresql://<login>.<project-ref>:<password>@<session-pooler>:5432/postgres?schema=loyvanta&sslmode=require&connection_limit=2&pool_timeout=10
 ```
+
+`connection_limit=2` por instancia: `loyvanta_api` admite 5 conexiones y el Worker usa 2 instancias (4 en total, una libre para diagnóstico). El Worker añade `connection_limit=2` y `pool_timeout=10` si faltan y no arranca el contenedor si `connection_limit` no es 1 o 2.
 
 **No ejecutar** `prisma migrate dev`, `prisma db push`, `prisma migrate deploy`, el seed, tests o evaluaciones contra el proyecto compartido sin un plan de migración revisado. Las tablas existentes se crearon previamente. Auditoría de solo lectura (21 de diciembre de 2026): las dos migraciones del repositorio coinciden con las 11 tablas, 121 columnas, 22 restricciones y 30 índices del esquema privado. No existe historial `_prisma_migrations`. Falta establecer la línea base de Prisma sin recrear tablas o tocar `public`. Seed, pruebas y evaluaciones están restringidos a las bases locales `loyvanta`, `loyvanta_test` y `loyvanta_eval`.
 
@@ -49,9 +80,9 @@ Las migraciones posteriores a la línea base (`20261222203910_points_multiplier`
 
 Los límites diarios antifraude de compras se miden en pesos gastados por socio y se configuran con `PURCHASE_MXN_DAILY_LIMIT_PER_STORE` (150000 por defecto), `PURCHASE_MXN_DAILY_LIMIT_PER_MEMBER` (300000) y `PURCHASES_DAILY_LIMIT_PER_STORE` (10); ver `server/.env.example`. El límite por tienda no debe quedar por debajo de 100000, el ticket máximo que acepta la caja. Las variables anteriores `PURCHASE_POINTS_DAILY_LIMIT_*` ya no se leen.
 
-## Hosting de prueba: Render Free
+## Alternativa anterior: Render Free (no es el plan actual)
 
-El archivo [render.yaml](render.yaml) define un único Web Service Docker en el plan Free, sin disco, bases adicionales ni despliegues automáticos. La imagen ya usa Node.js 22. Render genera un JWT secreto y deja el resto de las credenciales para introducir en su propia configuración protegida. No aplicar el Blueprint hasta disponer de un proyecto Supabase dedicado y auditado, una cuenta de conexión restringida y la identidad de Storage. Confirmar que el importe que muestra Render es $0 antes de aceptar; si pide un plan de pago, detenerse. Render Free puede suspenderse por inactividad y no es una garantía de servicio comercial.
+El plan vigente para la API es Cloudflare Containers (sección «API en Cloudflare Containers»). Render se conserva solo como alternativa documentada; si se usara, ajustar `connection_limit` al número de instancias. El archivo [render.yaml](render.yaml) define un único Web Service Docker en el plan Free, sin disco, bases adicionales ni despliegues automáticos. La imagen ya usa Node.js 22. Render genera un JWT secreto y deja el resto de las credenciales para introducir en su propia configuración protegida. No aplicar el Blueprint hasta disponer de un proyecto Supabase dedicado y auditado, una cuenta de conexión restringida y la identidad de Storage. Confirmar que el importe que muestra Render es $0 antes de aceptar; si pide un plan de pago, detenerse. Render Free puede suspenderse por inactividad y no es una garantía de servicio comercial.
 
 1. Reservar el origen HTTPS de Pages para `CLIENT_URL`; no usar comodines ni dominios inventados.
 2. Conectar solo el repositorio privado Loyvanta a Render y seleccionar el Blueprint de `master`. Mantener despliegues automáticos desactivados.
@@ -70,7 +101,7 @@ El archivo [render.yaml](render.yaml) define un único Web Service Docker en el 
 
 - Por indicación del titular, la landing se publica en `https://loyvanta.zeqhora.com` mientras se prepara `loyvanta.com.mx`. Excepción única en la zona de Zeqhora: un registro CNAME `loyvanta` → `loyvanta.pages.dev` (proxied). No se modificó ningún otro registro ni el proyecto Pages `zeqhora`.
 - Proyecto Cloudflare Pages propio: `loyvanta` (`loyvanta.pages.dev`), conectado a **PALX-software/loyvanta**, directorio `web`, salida `out`, variables `LOYVANTA_STATIC_EXPORT=1`, `NODE_VERSION=22` y `NEXT_PUBLIC_API_URL=https://api.loyvanta.com.mx` (origen previsto; la API aún no está desplegada, así que los portales no pueden iniciar sesión).
-- Rama de producción temporal: `claude/pensive-lamport-b11bz9` (PR #11). Al integrar el PR, cambiarla a `master`.
+- Rama de producción: `master` (cada integración a `master` se publica sola).
 - Ningún dato de Loyvanta se comparte con Zeqhora: es solo un nombre de host para archivos estáticos.
 
 ## Cloudflare Pages y API
@@ -86,10 +117,56 @@ Configurar el proyecto Pages conectado al repositorio **PALX-software/loyvanta**
 | Node | 22 (`NODE_VERSION=22`) |
 | `LOYVANTA_STATIC_EXPORT` | `1` |
 | `NEXT_PUBLIC_API_URL` | Origen HTTPS del API real, sin barra final |
+| `LOYVANTA_PUBLIC_RELEASE` | Opcional. En Cloudflare Pages no hace falta: la rama `master` ya se trata como producción. Sirve para marcar como producción un build fuera de Pages. |
+| `LOYVANTA_ALLOW_PENDING_PRIVACY` | **No definir.** `1` permite publicar a propósito con datos pendientes en el Aviso de privacidad; solo con autorización expresa del responsable. |
+
+**El Aviso de privacidad bloquea la publicación por omisión.** `npm run build` (script `postbuild`, cuando `LOYVANTA_STATIC_EXPORT=1`) y `scripts/verify-static-export.mjs` fallan si la exportación contiene «[correo de privacidad pendiente]» o «[domicilio pendiente]» cuando el build es de producción:
+
+- en Cloudflare Pages, cuando `CF_PAGES` está definida y `CF_PAGES_BRANCH` es `master` (Pages define ambas variables solo);
+- en cualquier entorno, con `LOYVANTA_PUBLIC_RELEASE=1`.
+
+Por eso **un despliegue de `master` va a FALLAR hasta que se completen el correo de privacidad y el domicilio** en `web/app/aviso-de-privacidad/pending.ts`. Es intencional: así no se publica un Aviso de privacidad incompleto. La landing que ya está publicada no cambia: Pages conserva el último despliegue correcto mientras los nuevos fallen. Las vistas previas (otras ramas) y CI siguen compilando con los marcadores. La única forma de saltarse el bloqueo es `LOYVANTA_ALLOW_PENDING_PRIVACY=1`, que no debe definirse.
 
 La compilación falla si el origen HTTPS no está configurado. El build convencional de Next.js sigue disponible sin `LOYVANTA_STATIC_EXPORT`. No añadir secretos al entorno público del frontend. Los portales estáticos no contienen información privada de los usuarios; los datos se solicitan al API, que debe seguir verificando autorización por rol y plaza. Restringir el acceso al ambiente de prueba antes de usar usuarios reales.
 
-La API dispone de un contenedor Node.js 22 / Prisma que se puede construir desde `server` con `docker build -t loyvanta-api .`. La imagen no incluye credenciales y ejecuta un usuario no privilegiado. Necesita variables de producción y configurar `IMAGE_STORAGE=supabase` para alojamiento con disco efímero. Solo se admite `IMAGE_STORAGE=local` en producción si se declara `LOCAL_UPLOADS_PERSISTENT=true` y se monta realmente el volumen en `/app/uploads`. El endpoint `/health` comprueba el proceso y `/ready` la conexión a PostgreSQL. CI comprueba únicamente el arranque de la imagen, sin conectarse a Supabase. No se ha contratado Cloudflare Containers (requiere Workers Paid). El Blueprint no crea recursos por sí solo ni demuestra que la API esté desplegada.
+La API dispone de un contenedor Node.js 22 / Prisma que se puede construir desde `server` con `docker build -t loyvanta-api .`. La imagen no incluye credenciales y ejecuta un usuario no privilegiado. Necesita variables de producción y configurar `IMAGE_STORAGE=supabase` o `IMAGE_STORAGE=disabled` para alojamiento con disco efímero. Solo se admite `IMAGE_STORAGE=local` en producción si se declara `LOCAL_UPLOADS_PERSISTENT=true` y se monta realmente el volumen en `/app/uploads`. Para el primer lanzamiento en Cloudflare Containers se usará `IMAGE_STORAGE=disabled`: la API arranca sin almacenamiento de imágenes, `POST /admin/plaza/upload` y `POST /retailer/upload` responden 503 ("La carga de imágenes aún no está disponible") antes de leer el archivo, `/uploads/*` responde 404 y `/health` devuelve `imageUploads: false`. Los comercios y la plaza se pueden guardar sin logo ni portada. Las imágenes se activarán después con Supabase Storage según `infra/supabase/storage-setup.md`. Si `IMAGE_STORAGE` falta o tiene un valor desconocido, el arranque en producción falla; `disabled` nunca es el valor por omisión. El endpoint `/health` comprueba el proceso y `/ready` la conexión a PostgreSQL. CI comprueba únicamente el arranque de la imagen, sin conectarse a Supabase. No se ha contratado Cloudflare Containers (requiere Workers Paid); la configuración está lista en la sección siguiente. Ni esa configuración ni el Blueprint alternativo de Render crean recursos por sí solos ni demuestran que la API esté desplegada.
+
+## API en Cloudflare Containers
+
+El Worker de [infra/cloudflare-api](infra/cloudflare-api/README.md) (`loyvanta-api`) arranca la imagen de `server/Dockerfile` en Cloudflare Containers (política `durable_object`, dos instancias `basic`) y le reenvía el tráfico. No cambia el código de la API. Nada de esto está desplegado todavía.
+
+**Requisito:** plan Workers Paid en la cuenta de Cloudflare de Loyvanta (Containers no está en el plan gratuito). La zona `loyvanta.com.mx` debe estar en la misma cuenta para el dominio propio.
+
+**Workers Builds** (Workers & Pages → crear Worker desde Git → PALX-software/loyvanta):
+
+| Ajuste | Valor |
+|---|---|
+| Nombre del Worker | `loyvanta-api` (debe coincidir con `wrangler.jsonc`) |
+| Rama de producción | `master` |
+| Directorio raíz | `infra/cloudflare-api` |
+| Comando de compilación | vacío (Workers Builds instala las dependencias del `package.json`) |
+| Comando de despliegue | `npx wrangler deploy` |
+| Builds de ramas que no son de producción | desactivados (`wrangler versions upload` no actualiza contenedores ni da URL de versión con Durable Objects) |
+| Rutas a vigilar | `infra/cloudflare-api/*` y `server/*` |
+
+El Dockerfile está fuera del directorio raíz (`../../server/Dockerfile`). Si Workers Builds no pudiera leerlo, usar directorio raíz `/`, comando de compilación `npm ci --prefix infra/cloudflare-api` y despliegue `cd infra/cloudflare-api && npx wrangler deploy`.
+
+**Secretos** (solo nombres; se cargan en Settings → Variables and Secrets del Worker o con `npx wrangler secret put <NOMBRE>`, nunca en el repositorio ni en chats):
+
+- Requeridos: `DATABASE_URL`, `JWT_SECRET`. `wrangler.jsonc` no usa `secrets.required`: haría fallar el primer despliegue de Workers Builds, porque los secretos solo se pueden cargar en un Worker que ya existe. Primer despliegue: (1) conectar Workers Builds y dejar que despliegue; (2) mientras falten los secretos o la configuración sea inválida, el Worker responde 503 «configuración incompleta» (sin nombres ni valores) y el contenedor nunca arranca; (3) cargar los secretos en el panel o con `npx wrangler secret put <NOMBRE>`, que crea una versión nueva con efecto inmediato; (4) comprobar `/health` y `/ready`. Los secretos se conservan en los despliegues siguientes.
+- Opcionales, solo se pasan al contenedor si existen: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `ANTHROPIC_API_KEY`, y los de Storage (`LOYVANTA_STORAGE_EMAIL`, `LOYVANTA_STORAGE_PASSWORD`) cuando se use `IMAGE_STORAGE=supabase`.
+- Variables no secretas en `wrangler.jsonc`: `NODE_ENV=production`, `CLIENT_URL=https://loyvanta.zeqhora.com`, `IMAGE_STORAGE=disabled`. Se reaplican en cada despliegue; para cambiarlas, editar el archivo (un cambio en el panel se pierde en el siguiente despliegue). Con `keep_vars: true`, `wrangler deploy` conserva las demás variables creadas en el panel. Opcionales (como variable en el panel): `CORS_ALLOWED_ORIGINS`, los límites `ASSISTANT_*`, `AUTH_RATE_WINDOW_MS`, `LOGIN_MAX_*`, `REGISTER_MAX_PER_IP`, `PURCHASE*`, `FRAUD_ALERT_*` y `LOYVANTA_STORAGE_URL/PUBLISHABLE_KEY/USER_ID`. El Worker solo pasa las claves de esa lista; `LOCAL_UPLOADS_PERSISTENT` nunca se pasa porque el disco del contenedor es efímero.
+
+**`DATABASE_URL`**: pooler de sesión de Supabase (puerto 5432, no el 6543 de transacciones), usuario `loyvanta_api.<project-ref>`, `schema=loyvanta` y `sslmode=require`:
+`postgresql://loyvanta_api.<project-ref>:<contraseña>@<host-del-pooler>:5432/postgres?schema=loyvanta&sslmode=require&connection_limit=2&pool_timeout=10`. La API rechaza cualquier otro login en producción. El límite de 5 conexiones de `loyvanta_api` se reparte entre las dos instancias: Prisma abre como máximo 2 por instancia (4 en total, una libre para diagnóstico). El Worker añade `connection_limit=2` y `pool_timeout=10` si faltan y responde 503 sin arrancar el contenedor si `connection_limit` no es 1 o 2.
+
+**Dominio:** `api.loyvanta.com.mx` como dominio personalizado del Worker (descomentar `routes` en `wrangler.jsonc`; Cloudflare crea el registro DNS y el certificado). Después, desactivar `workers_dev` y apuntar `NEXT_PUBLIC_API_URL`, `EXPO_PUBLIC_API_URL` y el webhook de Stripe a ese origen. Comprobar `/health` y `/ready`.
+
+**IP del cliente:** el Worker reemplaza `X-Forwarded-For` por `CF-Connecting-IP`; con el `trust proxy` = 1 actual de la API, `req.ip` es la IP real del cliente y los límites de inicio de sesión funcionan. Una petición sin `CF-Connecting-IP` válida recibe 400 (Cloudflare la fija en todo el tráfico de Internet), en vez de compartir un solo contador. Los límites en memoria son por instancia (detalle y cifras en el README del Worker).
+
+**Apagado:** al reemplazar la imagen, el Worker envía SIGTERM al contenedor y espera hasta 10 s antes de destruirlo. Ante SIGTERM (o SIGINT) la API deja de aceptar conexiones, termina las peticiones en curso, cierra Prisma y sale; si tarda más de 8 s, sale forzada.
+
+**Reversión:** en Workers & Pages → `loyvanta-api` → Deployments, elegir la versión anterior y «Rollback» (o `npx wrangler rollback`). La versión restaurada usa la referencia de imagen con la que se desplegó, y cada instancia reemplaza su contenedor en la siguiente petición. Para retirar el tráfico por completo, quitar el dominio personalizado o revertir el commit en `master`. Las migraciones de base de datos no se revierten con esto.
 
 ## Variables de producción
 
@@ -103,16 +180,61 @@ La API dispone de un contenedor Node.js 22 / Prisma que se puede construir desde
 | API | `PORT` | Puerto del servicio. |
 | Web | `NEXT_PUBLIC_API_URL` | Origen HTTPS público del API, sin barra final para Pages. |
 | Web | `LOYVANTA_STATIC_EXPORT=1` | Activa la exportación estática para Cloudflare Pages. |
+| Web | `LOYVANTA_PUBLIC_RELEASE=1` | Opcional: marca como producción un build fuera de Cloudflare Pages (en Pages, `master` ya lo es). Con datos pendientes en el Aviso de privacidad, la publicación falla. |
+| Web | `LOYVANTA_ALLOW_PENDING_PRIVACY` | No definir. `1` desactiva el bloqueo del Aviso de privacidad incompleto. |
 | Móvil | `EXPO_PUBLIC_API_URL` | URL HTTPS pública del API. |
+| API | `MERCADOPAGO_ACCESS_TOKEN` | Access token de producción de Mercado Pago (opcional; activa Mercado Pago). Secreto. |
+| API | `MERCADOPAGO_WEBHOOK_SECRET` | Clave secreta de las notificaciones (webhooks) de Mercado Pago; obligatoria si hay access token. Secreto. |
+| API | `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | Opcionales; activan Stripe. El webhook necesita los tres eventos de la sección de Stripe. Secretos. |
 
 Stripe y el asistente permanecen deshabilitados mientras no existan claves configuradas de forma segura. Los proveedores de imágenes local y Supabase están implementados. Antes de usar el proveedor Supabase, completa la configuración y las pruebas reales de [Storage privado](infra/supabase/storage-setup.md). El frontend mantiene las URLs `/uploads/<nombre>` y nunca recibe credenciales de Storage.
+
+## Membresía Elite: Mercado Pago (predeterminado) y Stripe
+
+Diseño y decisiones en [docs/adr-suscripciones-elite.md](docs/adr-suscripciones-elite.md). Para activar Mercado Pago:
+
+1. En el panel de Mercado Pago Developers («Tus integraciones»), crear o elegir la aplicación de Loyvanta y copiar el **Access Token de producción** al almacén de secretos como `MERCADOPAGO_ACCESS_TOKEN`.
+2. En la aplicación → **Webhooks** → «Configurar notificaciones», modo productivo, URL `https://api.loyvanta.com.mx/webhooks/mercadopago`, y marcar los eventos **Planes y suscripciones** (`subscription_preapproval` y `subscription_authorized_payment`). Guardar y copiar la **clave secreta** generada como `MERCADOPAGO_WEBHOOK_SECRET`.
+3. Pasar ambas variables al contenedor de la API (hoy el Worker de `infra/cloudflare-api` solo reenvía las variables de su lista; agregar estas dos es un pendiente) y aplicar la migración `20261223150000_provider_subscriptions` (base ya aprovisionada: `infra/supabase/migrations-manual/20261223150000_provider_subscriptions.sql`, luego `dedicated-setup.py --verify`).
+4. Probar con usuarios de prueba de Mercado Pago antes de abrir al público: alta, cobro, notificación, cancelación (Elite sigue hasta el fin del periodo) y simulación del webhook desde el panel (debe responder 200).
+
+Sin `MERCADOPAGO_ACCESS_TOKEN`, el portal y la app solo ofrecen Stripe (si está configurado). En producción, la API no arranca si solo existe una de las dos variables de Mercado Pago o si la clave del webhook tiene menos de 16 caracteres.
+
+### Stripe (opcional)
+
+Stripe solo se activa con `STRIPE_SECRET_KEY` y `STRIPE_WEBHOOK_SECRET` en el almacén de secretos. Los cambios de los miembros que pagan con Stripe (renovaciones, cobros fallidos, cancelaciones) llegan por webhook, así que el endpoint es obligatorio:
+
+1. En el panel de Stripe → **Developers → Webhooks** → «Add endpoint», URL `https://api.loyvanta.com.mx/subscription/webhook` (el mismo origen HTTPS de la API).
+2. Suscribir **exactamente estos tres eventos**, todos necesarios:
+   - `checkout.session.completed`: activa Elite al terminar el pago;
+   - `customer.subscription.updated`: renovaciones, cobros fallidos (`past_due`) y cancelaciones programadas. Sin este evento, un miembro que renueva perdería Elite 3 días después de su fecha de renovación;
+   - `customer.subscription.deleted`: fin de la suscripción.
+3. Copiar el **Signing secret** (`whsec_…`) como `STRIPE_WEBHOOK_SECRET`. No guardarlo en el repositorio ni en registros.
+4. En modo de prueba, enviar un evento de prueba de cada tipo desde el panel y comprobar que la API responde 200.
+
+Como respaldo, `GET /member/elite` relee la suscripción en Stripe cuando la fecha de renovación ya pasó y no hay cancelación pendiente (como máximo una vez cada 30 segundos por miembro), pero eso solo ocurre cuando el miembro abre su membresía: no sustituye al webhook.
+
+### Comprobación antes de cada despliegue
+
+Ningún miembro con Elite activo debe quedar sin fecha de fin pagada: con la regla de `lib/elite.ts`, `ACTIVE` sin `subscriptionRenewsAt` no da Elite. Con una conexión de solo lectura:
+
+```sql
+SELECT count(*) FROM loyvanta."User" WHERE "subscriptionStatus"='ACTIVE' AND "subscriptionRenewsAt" IS NULL;
+```
+
+El resultado debe ser `0`. Si no lo es, resincronizar a esos miembros antes de desplegar (sin copiar correos ni otros datos personales a tickets o registros; trabajar solo con ids):
+
+1. Obtener los ids: `SELECT id, "stripeSubscriptionId" FROM loyvanta."User" WHERE "subscriptionStatus"='ACTIVE' AND "subscriptionRenewsAt" IS NULL;` y, para Mercado Pago, la fila abierta de cada uno en `loyvanta."Subscription"` (`provider`, `providerSubscriptionId`).
+2. **Stripe:** en el panel, abrir la suscripción y usar «Resend» sobre su último evento `customer.subscription.updated` (o reenviarlo con `stripe events resend <evt_id>`). La API relee la suscripción en Stripe y guarda la fecha de fin.
+3. **Mercado Pago:** desde el panel de Webhooks, «Simular» una notificación `subscription_preapproval` con el `providerSubscriptionId` de la fila. La API relee la preapproval y guarda la fecha.
+4. Repetir la consulta hasta que dé `0`. Si un miembro no tiene suscripción viva en el proveedor, el reenvío lo deja `CANCELED` o `PAST_DUE`, que es lo correcto. No editar a mano las columnas de Elite.
 
 ## Lista de verificación
 
 - Storage: creación de buckets privados, identidad dedicada, políticas RLS y una carga/descarga real en ambiente de prueba. El bucket de promociones queda reservado para una futura carga específica; las rutas actuales de logo y portada utilizan el bucket de tiendas. La creación y la concesión de acceso no se automatizan con credenciales globales.
 
 1. Dominio registrado y activo. Completar alta de correo y verificación del dominio; agregar los DNS del sitio/API cuando existan orígenes verificados. La titularidad registral de la marca debe verificarse por separado.
-2. Conectar Render Free para una prueba; el runtime de Supabase Edge Functions no equivale a un servidor Node permanente.
+2. Contratar Workers Paid y desplegar el Worker `loyvanta-api` (Cloudflare Containers) según su sección; Render Free queda solo como alternativa. El runtime de Supabase Edge Functions no equivale a un servidor Node permanente.
 3. Verificar la línea base de migraciones y habilitar la cuenta de conexión aislada en el almacén de secretos.
 4. Compilar y desplegar el API en un ambiente privado de prueba; comprobar `/health` y `/ready`.
 5. Configurar y compilar el portal y app móvil apuntando a la URL HTTPS del API.

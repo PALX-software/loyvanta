@@ -36,7 +36,7 @@ export default function RetailerLoginPage() {
       <form onSubmit={handleSubmit} className="w-full max-w-sm rounded-2xl bg-white p-8 shadow-xl">
         <p className="text-xs font-bold tracking-wide text-mp-navy/50">LOYVANTA</p>
         <h1 className="mt-1 text-xl font-bold text-mp-navy">Panel de Comercio</h1>
-        <p className="mt-1 text-sm text-mp-navy/50">Para locatarios independientes del ecosistema.</p>
+        <p className="mt-1 text-sm text-mp-navy/50">Acceso para locatarios.</p>
 
         <SessionNotice />
 

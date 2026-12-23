@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+# Comprueba dedicated-setup.py y los archivos de infra/supabase/migrations-manual/ en una
+# base local desechable: cada archivo coincide con lo que genera el script, se aplica sobre
+# un proyecto inicializado hasta la migración anterior, es idempotente y deja el mismo
+# esquema que una inicialización desde cero. Solo puede tocar la base local de CI.
+set -euo pipefail
+if [[ "${PGHOST:-}" != "127.0.0.1" || "${PGDATABASE:-}" != "loyvanta_rebrand_test" || "${PGUSER:-}" != "postgres" ]]; then
+  echo "Refusing to run the dedicated-setup test outside the local CI database" >&2
+  exit 1
+fi
+cd "$(dirname "$0")/../.."
+GEN=infra/supabase/dedicated-setup.py
+WORK=$(mktemp -d)
+psql_q() { psql -X -q -v ON_ERROR_STOP=1 "$@"; }
+cleanup() {
+  rm -rf "$WORK"
+  psql -X -q -c 'DROP DATABASE IF EXISTS loyvanta_setup_test' -c 'DROP ROLE IF EXISTS loyvanta_api' \
+    -c 'DROP ROLE IF EXISTS loyvanta_runtime' >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+
+reset_cluster() {
+  psql_q -c 'DROP DATABASE IF EXISTS loyvanta_setup_test' >/dev/null
+  psql_q -c 'DROP ROLE IF EXISTS loyvanta_api' -c 'DROP ROLE IF EXISTS loyvanta_runtime' >/dev/null
+  psql_q -c 'CREATE DATABASE loyvanta_setup_test' >/dev/null
+}
+# Descripción canónica del esquema desde el catálogo (sin pg_dump, cuya versión puede no
+# coincidir con la del servidor de CI): columnas, restricciones, índices, RLS, políticas y ACL.
+dump_schema() {
+  psql -X -At -v ON_ERROR_STOP=1 -d loyvanta_setup_test <<'SQL'
+SELECT 'col ' || table_name || '.' || column_name || ' ' || data_type || coalesce('(' || character_maximum_length || ')', '')
+       || ' ' || is_nullable || ' ' || coalesce(column_default, '')
+FROM information_schema.columns WHERE table_schema = 'loyvanta' ORDER BY 1;
+SELECT 'con ' || conrelid::regclass || ' ' || conname || ' ' || pg_get_constraintdef(oid)
+FROM pg_constraint WHERE connamespace = 'loyvanta'::regnamespace ORDER BY 1;
+SELECT 'idx ' || indexdef FROM pg_indexes WHERE schemaname = 'loyvanta' ORDER BY 1;
+SELECT 'rel ' || c.relname || ' ' || c.relkind::text || ' rls=' || c.relrowsecurity::text || ' acl=' || coalesce(c.relacl::text, '')
+FROM pg_class c WHERE c.relnamespace = 'loyvanta'::regnamespace ORDER BY 1;
+SELECT 'pol ' || tablename || ' ' || policyname || ' ' || permissive || ' ' || cmd || ' ' || roles::text || ' ' || qual || ' ' || with_check
+FROM pg_policies WHERE schemaname = 'loyvanta' ORDER BY 1;
+SELECT 'mig ' || migration_name || ' ' || checksum FROM loyvanta."_prisma_migrations" ORDER BY 1;
+SQL
+}
+
+# Proyecto nuevo con todas las migraciones: debe pasar su propia verificación y --verify.
+reset_cluster
+python3 "$GEN" | psql_q -d loyvanta_setup_test
+python3 "$GEN" --verify | psql_q -d loyvanta_setup_test
+echo "ok: inicialización completa y --verify"
+
+mapfile -t MIGRATIONS < <(ls -1 server/prisma/migrations | grep -E '^[0-9]{14}_[a-z0-9_]+$' | sort)
+shopt -s nullglob
+for file in infra/supabase/migrations-manual/*.sql; do
+  ts=$(basename "$file" | cut -c1-14)
+  target=""; previous=""
+  for i in "${!MIGRATIONS[@]}"; do
+    if [[ "${MIGRATIONS[$i]}" == "${ts}_"* ]]; then target=${MIGRATIONS[$i]}; previous=${MIGRATIONS[$((i - 1))]}; fi
+  done
+  [[ -n "$target" && -n "$previous" ]] || { echo "No hay migración de Prisma para $file" >&2; exit 1; }
+
+  python3 "$GEN" --incremental "$target" | diff -u "$file" - \
+    || { echo "$file no coincide con dedicated-setup.py --incremental $target" >&2; exit 1; }
+
+  reset_cluster
+  python3 "$GEN" --until "$previous" | psql_q -d loyvanta_setup_test
+  psql_q -d loyvanta_setup_test -f "$file"
+  # Segunda ejecución: no debe cambiar nada ni fallar.
+  psql_q -d loyvanta_setup_test -f "$file" 2>&1 | grep -q "ya estaba aplicada" \
+    || { echo "$file no es idempotente" >&2; exit 1; }
+  [[ $(psql -X -At -d loyvanta_setup_test -c "SELECT count(*) FROM loyvanta._prisma_migrations WHERE migration_name = '$target'") == 1 ]]
+  dump_schema > "$WORK/incremental.sql"
+
+  # Solo cuenta como aplicada si terminó, no se revirtió y el checksum coincide; con un
+  # registro distinto debe abortar sin tocar nada.
+  expect_abort() {
+    psql_q -d loyvanta_setup_test -c "UPDATE loyvanta._prisma_migrations SET $1 WHERE migration_name = '$target'" >/dev/null
+    if psql_q -d loyvanta_setup_test -f "$file" >/dev/null 2>&1; then
+      echo "$file aceptó un registro inválido ($1)" >&2; exit 1
+    fi
+  }
+  checksum=$(psql -X -At -d loyvanta_setup_test -c "SELECT checksum FROM loyvanta._prisma_migrations WHERE migration_name = '$target'")
+  expect_abort "checksum = repeat('0', 64)"
+  expect_abort "checksum = '$checksum', finished_at = NULL"
+  expect_abort "finished_at = now(), rolled_back_at = now()"
+
+  reset_cluster
+  python3 "$GEN" --until "$target" | psql_q -d loyvanta_setup_test
+  dump_schema > "$WORK/fresh.sql"
+  diff -u "$WORK/fresh.sql" "$WORK/incremental.sql" \
+    || { echo "$file deja un esquema distinto al de una inicialización desde cero" >&2; exit 1; }
+  echo "ok: $file"
+done
+
+# El runtime solo inserta en Lead: sin lectura, actualización ni borrado.
+reset_cluster
+python3 "$GEN" | psql_q -d loyvanta_setup_test
+psql_q -d loyvanta_setup_test <<'SQL'
+SET ROLE loyvanta_runtime;
+INSERT INTO loyvanta."Lead" ("id", "name", "company", "city", "email", "role", "privacyAcceptedAt", "ipHash")
+VALUES ('fixture', 'Prueba', 'Plaza', 'CDMX', 'prueba@example.invalid', 'OTHER', now(), repeat('0', 64));
+DO $check$ BEGIN
+  BEGIN
+    PERFORM 1 FROM loyvanta."Lead";
+    RAISE EXCEPTION 'El runtime pudo leer Lead';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    DELETE FROM loyvanta."Lead";
+    RAISE EXCEPTION 'El runtime pudo borrar Lead';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+END $check$;
+RESET ROLE;
+SQL
+echo "ok: el runtime solo inserta en Lead"

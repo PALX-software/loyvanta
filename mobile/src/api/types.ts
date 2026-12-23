@@ -26,20 +26,27 @@ export interface WalletData {
   points: number;
   nextTier: Tier | null;
   pointsToNext: number;
+  // La membresía no vence: se muestra memberSince; validUntil ya no se muestra.
+  memberSince?: string | null;
   validUntil: string;
-  expiringPoints: number | null;
-  expiringInDays: number | null;
   isElite: boolean;
   activeCoupons: WalletCoupon[];
 }
 
+export type PaymentProvider = "mercadopago" | "stripe";
+
+// GET /member/elite
 export interface SubscriptionData {
   status: "NONE" | "ACTIVE" | "CANCELED" | "PAST_DUE";
   isElite: boolean;
   renewsAt: string | null;
-  cancelAtPeriodEnd?: boolean;
+  cancelAtPeriodEnd: boolean;
+  canResume: boolean;
+  provider: PaymentProvider | null;
+  pendingCheckout: { provider: PaymentProvider; url: string } | null;
   priceMxn: number;
-  configured: boolean;
+  providers: Record<PaymentProvider, boolean>;
+  defaultProvider: PaymentProvider;
 }
 
 export interface HistoryItem {

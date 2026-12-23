@@ -9,16 +9,20 @@ interface Props {
   memberCode: string;
   name: string;
   tier: Tier;
-  validUntil: string;
+  // La membresía no vence: se muestra desde cuándo es socio.
+  memberSince?: string | null;
 }
 
-function formatMonthYear(iso: string) {
+function formatMonthYear(iso: string | null | undefined) {
+  if (!iso) return null;
   const date = new Date(iso);
-  const formatted = date.toLocaleDateString("es-MX", { month: "long", year: "numeric" });
-  return formatted.charAt(0).toUpperCase() + formatted.slice(1);
+  if (Number.isNaN(date.getTime())) return null;
+  // «marzo de 2025»: en español el mes va en minúscula.
+  return date.toLocaleDateString("es-MX", { month: "long", year: "numeric" });
 }
 
-export default function MembershipCard({ memberCode, name, tier, validUntil }: Props) {
+export default function MembershipCard({ memberCode, name, tier, memberSince }: Props) {
+  const since = formatMonthYear(memberSince);
   return (
     <LinearGradient
       colors={[colors.primary, colors.primaryDark]}
@@ -43,7 +47,7 @@ export default function MembershipCard({ memberCode, name, tier, validUntil }: P
       <Text style={styles.name}>{name}</Text>
       <Text style={styles.scanHint}>Escanea para puntos</Text>
       <Text style={styles.scanSubtext}>Muestra este código en caja al pagar</Text>
-      <Text style={styles.validUntil}>Válido hasta {formatMonthYear(validUntil)}</Text>
+      {since ? <Text style={styles.memberSince}>Socio desde {since}</Text> : null}
     </LinearGradient>
   );
 }
@@ -74,5 +78,5 @@ const styles = StyleSheet.create({
   name: { color: colors.textOnPrimary, fontSize: 16, fontWeight: "700" },
   scanHint: { color: colors.secondary, fontSize: 13, fontWeight: "700", marginTop: spacing.sm },
   scanSubtext: { color: colors.textMuted, fontSize: 12, marginTop: 2, textAlign: "center" },
-  validUntil: { color: colors.textMuted, fontSize: 11, marginTop: spacing.sm },
+  memberSince: { color: colors.textMuted, fontSize: 11, marginTop: spacing.sm },
 });

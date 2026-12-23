@@ -1,36 +1,58 @@
+import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
+import ContactForm from "./components/landing/ContactForm";
+import ContactLink from "./components/landing/ContactLink";
 import Pricing from "./components/landing/Pricing";
-import { ArrowDownIcon, MapIcon, PhoneIcon, QrScanIcon, StorefrontIcon } from "./components/landing/icons";
+import { focusRing } from "./components/landing/styles";
+import { ArrowDownIcon, MapIcon, PhoneIcon, ReceiptIcon, StorefrontIcon } from "./components/landing/icons";
 
 // Landing basada en el diseño oficial de Stitch ("Landing page — Loyvanta").
+// Solo describe funciones que existen hoy en el producto (server/src es la fuente de verdad).
+export const metadata: Metadata = {
+  alternates: { canonical: "/" },
+};
+
+const STEPS = [
+  {
+    title: "La plaza suma a sus locales",
+    description: "La administración da de alta los locales participantes y define cuántos puntos otorga cada peso de compra en cada uno.",
+  },
+  {
+    title: "El socio suma puntos en caja",
+    description: "El locatario captura el código de socio (aparece junto a su QR) y registra el monto de la compra desde su celular o computadora.",
+  },
+  {
+    title: "Canjes dentro de la plaza",
+    description: "El socio canjea sus puntos por recompensas del catálogo. La plaza ve visitas y puntos por local, y cada locatario ve sus clientes únicos y recompras.",
+  },
+];
+
 const PILLARS = [
   {
-    title: "Administrador de plaza",
-    description: "Visualiza en 3D qué locales ya pertenecen al club, detecta oportunidades y mejora planes en un clic.",
+    title: "Administración de la plaza",
+    description: "Ve qué locales generan más visitas y puntos, a qué horas hay más actividad y qué compras atípicas conviene revisar.",
     Icon: MapIcon,
     tone: "bg-lv-surface-variant text-lv-primary",
   },
   {
-    title: "Locatario simple",
-    description: "Opera en dos botones desde caja: suma puntos por ticket en MXN y valida códigos de canje al instante.",
-    Icon: QrScanIcon,
+    title: "Locatarios",
+    description: "Registran compras con el código de socio y consultan sus visitas, clientes únicos y recompras.",
+    Icon: ReceiptIcon,
     tone: "bg-lv-secondary-container text-lv-on-secondary-container",
   },
   {
-    title: "App del usuario",
-    description: "Tus clientes consultan su saldo, retos semanales y catálogo de canje desde su teléfono.",
+    title: "Socios",
+    description: "Tus visitantes consultan su saldo, su nivel (Silver, Gold o Platinum) y el catálogo de recompensas desde su teléfono.",
     Icon: PhoneIcon,
     tone: "bg-lv-surface-variant text-lv-primary",
   },
 ];
 
-const navLink =
-  "text-label-lg text-lv-on-surface-variant transition-colors duration-150 ease-state-change hover:text-lv-on-surface";
-const outlineButton =
-  "rounded-lv-md border border-lv-outline-variant bg-lv-surface-container-lowest text-lv-on-surface transition-colors duration-150 ease-state-change hover:bg-lv-surface-container-low";
-const primaryButton =
-  "rounded-lv-md bg-lv-primary text-lv-on-primary transition-colors duration-150 ease-state-change hover:bg-lv-primary-container";
+const navLink = `rounded-sm text-label-lg text-lv-on-surface-variant transition-colors duration-150 ease-state-change hover:text-lv-on-surface ${focusRing}`;
+const outlineButton = `rounded-lv-md border border-lv-outline-variant bg-lv-surface-container-lowest text-lv-on-surface transition-colors duration-150 ease-state-change hover:bg-lv-surface-container-low ${focusRing}`;
+const primaryButton = `rounded-lv-md bg-lv-primary text-lv-on-primary transition-colors duration-150 ease-state-change hover:bg-lv-primary-container ${focusRing}`;
+const sectionTitle = "text-balance font-display text-headline-lg-mobile text-lv-on-surface md:text-headline-lg";
 
 export default function Home() {
   return (
@@ -38,7 +60,7 @@ export default function Home() {
       <header className="sticky top-0 z-30 border-b border-lv-outline-variant bg-lv-surface-container-lowest">
         <div className="mx-auto flex h-16 max-w-[1280px] items-center justify-between gap-6 px-4 md:px-8">
           <div className="flex items-center gap-8">
-            <Link href="/" className="flex items-center gap-2 text-lv-primary">
+            <Link href="/" className={`flex items-center gap-2 rounded-lv-md text-lv-primary ${focusRing}`}>
               <span className="inline-flex h-9 w-9 items-center justify-center rounded-lv-md bg-lv-primary text-lv-on-primary">
                 <StorefrontIcon className="h-5 w-5" />
               </span>
@@ -46,13 +68,13 @@ export default function Home() {
             </Link>
             <nav aria-label="Secciones de la página" className="hidden items-center gap-5 md:flex">
               <a href="#como-funciona" className={navLink}>Cómo funciona</a>
+              <a href="#beneficios" className={navLink}>Beneficios</a>
               <a href="#precios" className={navLink}>Precios</a>
             </nav>
           </div>
-          <div className="flex items-center gap-2 md:gap-3">
-            <Link href="/miembro" className={`${outlineButton} px-3 py-2 text-label-md`}>Portal de socio</Link>
-            <Link href="/admin" className={`${primaryButton} px-4 py-2 text-label-md`}>Consola de plaza</Link>
-          </div>
+          <ContactLink intent={{}} className={`${primaryButton} px-4 py-2 text-label-md`}>
+            Solicita una demo
+          </ContactLink>
         </div>
       </header>
 
@@ -60,23 +82,26 @@ export default function Home() {
         <section className="mx-auto grid max-w-[1280px] grid-cols-1 items-center gap-6 px-4 py-8 md:px-8 md:py-16 lg:grid-cols-12">
           <div className="flex flex-col gap-5 lg:col-span-6">
             <span className="self-start rounded-full bg-lv-secondary-container px-3 py-1 text-label-md text-lv-on-secondary-container">
-              Plataforma para plazas y locatarios
+              Programa de lealtad para plazas comerciales
             </span>
             <h1 className="text-balance font-display text-display-lg-mobile text-lv-on-surface md:text-display-lg">
               Fideliza toda tu plaza desde un solo club
             </h1>
             <p className="max-w-prose text-pretty text-body-lg text-lv-on-surface-variant">
-              Conecta a tus clientes con una app de puntos y recompensas en pesos mexicanos, mientras administras locales
-              afiliados y planes en un mapa 3D navegable.
+              Tus visitantes suman puntos en cada local participante y los canjean por recompensas. Tú ves qué locales
+              generan más visitas y puntos, sin instalar nada en caja.
             </p>
             <div className="flex flex-wrap items-center gap-3">
-              <a href="#precios" className={`${primaryButton} inline-flex items-center gap-1 px-6 py-3 text-label-lg`}>
-                Ver planes y precios
+              <ContactLink
+                intent={{ role: "PLAZA_ADMIN" }}
+                className={`${primaryButton} inline-flex items-center gap-1 px-6 py-3 text-label-lg`}
+              >
+                Solicita una demo para tu plaza
                 <ArrowDownIcon className="h-4 w-4" />
-              </a>
-              <Link href="/comercio" className={`${outlineButton} inline-flex items-center px-6 py-3 text-label-lg`}>
-                Soy locatario
-              </Link>
+              </ContactLink>
+              <ContactLink intent={{ role: "RETAILER" }} className={`${outlineButton} inline-flex items-center px-6 py-3 text-label-lg`}>
+                ¿Tienes un local? Escríbenos
+              </ContactLink>
             </div>
           </div>
 
@@ -84,30 +109,54 @@ export default function Home() {
             <figure className="flex flex-col gap-3 rounded-lv-lg border border-lv-outline-variant bg-lv-surface-container-lowest p-3">
               <Image
                 src="/landing/plaza-3d.webp"
-                alt="Vista 3D de una plaza con locales afiliados en verde y disponibles en ámbar"
+                alt="Ilustración conceptual de una plaza comercial con locales participantes resaltados"
                 width={1376}
                 height={768}
                 fetchPriority="high"
                 loading="eager"
                 className="h-72 w-full rounded-lv-md object-cover"
               />
-              <figcaption className="flex items-center justify-between gap-2 px-1">
-                <span className="text-title-sm text-lv-on-surface">Mapeo 3D de cobertura por local</span>
-                <span className="font-mono text-mono-sm text-lv-primary">Afiliados · Disponibles</span>
-              </figcaption>
+              <figcaption className="px-1 text-body-sm text-lv-on-surface-variant">Ilustración conceptual</figcaption>
             </figure>
           </div>
         </section>
 
-        <section id="como-funciona" className="border-y border-lv-outline-variant bg-lv-surface-container-low">
+        <section id="como-funciona" aria-labelledby="como-funciona-titulo" className="scroll-mt-16 border-y border-lv-outline-variant bg-lv-surface-container-low">
           <div className="mx-auto flex max-w-[1280px] flex-col gap-6 px-4 py-8 md:px-8 md:py-16">
             <div>
-              <h2 className="font-display text-headline-lg-mobile text-lv-on-surface md:text-headline-lg">
-                Un ecosistema para los tres roles de tu plaza
-              </h2>
+              <h2 id="como-funciona-titulo" className={sectionTitle}>Cómo funciona</h2>
               <p className="mt-1 text-body-md text-lv-on-surface-variant">
-                Sin integraciones complejas: cada actor ve exactamente lo que necesita.
+                En tres pasos y sin conectarse a tu punto de venta.
               </p>
+            </div>
+            <ol className="grid grid-cols-1 items-stretch gap-6 md:grid-cols-3">
+              {STEPS.map(({ title, description }, index) => (
+                <li
+                  key={title}
+                  className="flex h-full flex-col gap-3 rounded-lv-lg border border-lv-outline-variant bg-lv-surface-container-lowest p-6"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-lv-primary font-display text-title-lg text-lv-on-primary"
+                  >
+                    {index + 1}
+                  </span>
+                  <h3 className="text-title-lg text-lv-on-surface">
+                    <span className="sr-only">Paso {index + 1}: </span>
+                    {title}
+                  </h3>
+                  <p className="text-pretty text-body-md text-lv-on-surface-variant">{description}</p>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </section>
+
+        <section id="beneficios" aria-labelledby="beneficios-titulo" className="scroll-mt-16">
+          <div className="mx-auto flex max-w-[1280px] flex-col gap-6 px-4 py-8 md:px-8 md:py-16">
+            <div>
+              <h2 id="beneficios-titulo" className={sectionTitle}>Un club, tres beneficiados</h2>
+              <p className="mt-1 text-body-md text-lv-on-surface-variant">Cada quien ve exactamente lo que necesita.</p>
             </div>
             <div className="grid grid-cols-1 items-stretch gap-6 md:grid-cols-3">
               {PILLARS.map(({ title, description, Icon, tone }) => (
@@ -126,18 +175,22 @@ export default function Home() {
           </div>
         </section>
 
-        <Pricing />
+        <div className="border-t border-lv-outline-variant">
+          <Pricing />
+        </div>
+
+        <ContactForm />
       </main>
 
       <footer className="border-t border-lv-outline-variant bg-lv-surface-container-lowest">
         <div className="mx-auto flex max-w-[1280px] flex-wrap items-center justify-between gap-4 px-4 py-6 md:px-8">
           <span className="text-body-sm text-lv-on-surface-variant">
-            © {new Date().getFullYear()} Loyvanta · Club de recompensas para plazas comerciales
+            © {new Date().getFullYear()} Loyvanta by Zeqhora · Programa de lealtad para plazas comerciales
           </span>
-          <nav aria-label="Accesos" className="flex items-center gap-5">
-            <Link href="/miembro" className={navLink.replace("text-label-lg", "text-label-md")}>Portal de socio</Link>
-            <Link href="/comercio" className={navLink.replace("text-label-lg", "text-label-md")}>Locatarios</Link>
-            <Link href="/admin" className={navLink.replace("text-label-lg", "text-label-md")}>Administración</Link>
+          <nav aria-label="Información legal" className="flex items-center gap-5">
+            <Link href="/aviso-de-privacidad" className={navLink.replace("text-label-lg", "text-label-md")}>
+              Aviso de privacidad
+            </Link>
           </nav>
         </div>
       </footer>

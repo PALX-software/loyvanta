@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { LoadingState, useApiResource } from "../../lib/resource";
+import { BUCKET_HOURS, bucketLabel, hourlyBuckets, peakVisits } from "./hourlyBuckets";
 
 interface StoreRank {
   storeId: string;
@@ -29,7 +30,6 @@ interface Metrics {
   hourlyTraffic: { hour: number; visits: number }[];
 }
 
-const CHART_HOURS = [8, 10, 12, 14, 16, 18, 20];
 
 export default function AdminAnalyticsPage() {
   const resource = useApiResource<Metrics>("admin", "/admin/metrics");
@@ -39,9 +39,10 @@ export default function AdminAnalyticsPage() {
     return <div className="p-10"><LoadingState resource={resource} label="las métricas" /></div>;
   }
 
-  const chartData = CHART_HOURS.map((h) => metrics.hourlyTraffic.find((t) => t.hour === h)?.visits ?? 0);
-  const maxVisits = Math.max(...chartData, 1);
-  const peakValue = Math.max(...chartData);
+  // Las 24 horas, en bloques de 2 horas que suman ambas; el pico se calcula sobre todas.
+  const chartData = hourlyBuckets(metrics.hourlyTraffic);
+  const peakValue = peakVisits(chartData);
+  const maxVisits = Math.max(peakValue, 1);
 
   return (
     <div className="mx-auto max-w-6xl px-8 py-10">
@@ -50,7 +51,7 @@ export default function AdminAnalyticsPage() {
           <p className="text-xs font-bold tracking-wide text-mp-navy/40">PANEL DE CONTROL</p>
           <h1 className="mt-1 text-3xl font-bold text-mp-navy">Vista General</h1>
           <p className="mt-2 max-w-lg text-sm text-mp-navy/60">
-            Bienvenido, Admin. Aquí tienes la inteligencia en tiempo real de tu Plaza Loyvanta.
+            Bienvenido, Admin. Aquí tienes el resumen de la actividad registrada en tu plaza.
           </p>
         </div>
         <div className="flex shrink-0 gap-3">
@@ -74,7 +75,7 @@ export default function AdminAnalyticsPage() {
           icon="📈"
           label="Tráfico Peatonal"
           value={metrics.totalVisits.toLocaleString("es-MX")}
-          hint="Visitas registradas en el ecosistema"
+          hint="Visitas registradas en la plaza"
         />
         <StatCard
           icon="🔄"
@@ -101,13 +102,18 @@ export default function AdminAnalyticsPage() {
           <h2 className="text-sm font-bold text-mp-navy">Inteligencia de Afluencia</h2>
           <p className="mt-1 text-xs text-mp-navy/50">Horas pico y densidad de tráfico por zona.</p>
 
-          <div className="mt-8 flex items-end justify-between gap-3" style={{ height: 160 }}>
-            {chartData.map((visits, i) => {
+          <div className="mt-8 flex items-end justify-between gap-1.5" style={{ height: 160 }}>
+            {chartData.map(({ start, visits }) => {
               const isPeak = visits === peakValue && peakValue > 0;
               const heightPct = Math.max((visits / maxVisits) * 100, 4);
               return (
-                <div key={CHART_HOURS[i]} className="flex flex-1 flex-col items-center justify-end gap-2" style={{ height: "100%" }}>
-                  {isPeak && <span className="text-[10px] font-bold text-mp-gold-dark">Peak</span>}
+                <div
+                  key={start}
+                  className="flex flex-1 flex-col items-center justify-end gap-2"
+                  style={{ height: "100%" }}
+                  title={`${bucketLabel(start)}–${String(start + BUCKET_HOURS - 1).padStart(2, "0")}:59 · ${visits.toLocaleString("es-MX")} visitas`}
+                >
+                  {isPeak && <span className="text-[10px] font-bold text-mp-gold-dark">Pico</span>}
                   <div
                     className={`w-full rounded-t-md ${isPeak ? "bg-mp-gold-dark" : "bg-mp-surface"}`}
                     style={{ height: `${heightPct}%` }}
@@ -116,11 +122,12 @@ export default function AdminAnalyticsPage() {
               );
             })}
           </div>
-          <div className="mt-2 flex justify-between text-[11px] text-mp-navy/40">
-            {CHART_HOURS.map((h) => (
-              <span key={h} className="flex-1 text-center">{h.toString().padStart(2, "0")}:00</span>
+          <div className="mt-2 flex justify-between gap-1.5 text-[10px] text-mp-navy/60">
+            {chartData.map(({ start }) => (
+              <span key={start} className="flex-1 text-center">{bucketLabel(start)}</span>
             ))}
           </div>
+          <p className="mt-1 text-[11px] text-mp-navy/60">Cada barra suma 2 horas.</p>
 
           <div className="mt-6 flex gap-5 text-xs text-mp-navy/60">
             <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-mp-gold-dark" /> Horas de saturación crítica</span>
@@ -129,7 +136,7 @@ export default function AdminAnalyticsPage() {
         </div>
 
         <div className="rounded-2xl bg-white p-6 shadow-sm">
-          <h2 className="text-sm font-bold text-mp-navy">🔔 Alertas Prioritarias</h2>
+          <h2 className="text-sm font-bold text-mp-navy">🔔 Alertas para revisar</h2>
           <div className="mt-4 space-y-3">
             {metrics.lowestStore && (
               <Alert
@@ -144,18 +151,19 @@ export default function AdminAnalyticsPage() {
                 color="border-mp-gold"
                 label="NUEVA SOLICITUD"
                 title={metrics.pendingStores[0].name}
-                description="Desea unirse al ecosistema premium."
+                description="Solicitó unirse al programa de la plaza."
               />
             )}
             <Alert
               color="border-mp-navy"
-              label="REPORTE LISTO"
-              title="Análisis de Fin de Semana"
+              label="ACCESO RÁPIDO"
+              title="Reportes financieros"
               description="Consulta el resumen financiero del programa."
+              href="/admin/dashboard/reportes"
             />
           </div>
-          <Link href="/admin/dashboard/reportes" className="mt-4 block text-xs font-semibold text-mp-blue hover:underline">
-            Ver todas las notificaciones
+          <Link href="/admin/dashboard/alertas" className="mt-4 block text-xs font-semibold text-mp-blue hover:underline">
+            Ver todas las alertas
           </Link>
         </div>
       </div>
@@ -203,7 +211,7 @@ export default function AdminAnalyticsPage() {
                       s.engagement >= 90 ? "bg-mp-gold/20 text-mp-gold-dark" : "bg-black/5 text-mp-navy/60"
                     }`}
                   >
-                    {s.engagement >= 90 ? "PREMIUM ELITE" : "ACTIVO"}
+                    {s.engagement >= 90 ? "ALTA PARTICIPACIÓN" : "ACTIVO"}
                   </span>
                 </td>
               </tr>
@@ -212,27 +220,21 @@ export default function AdminAnalyticsPage() {
         </table>
       </div>
 
-      <div className="mt-8 grid gap-5 sm:grid-cols-3">
+      <div className="mt-8 grid gap-5 sm:grid-cols-2">
         <Link
           href="/admin/dashboard/locatarios/nuevo"
           className="rounded-2xl bg-mp-navy p-6 text-white shadow-sm transition hover:bg-mp-navy-light"
         >
           <span className="text-2xl">🏬</span>
           <p className="mt-3 font-bold">Añadir Locatario</p>
-          <p className="mt-1 text-xs text-white/60">Integra un nuevo comercio al ecosistema Loyvanta.</p>
+          <p className="mt-1 text-xs text-white/70">Da de alta un nuevo comercio en tu plaza.</p>
         </Link>
 
-        <Link href="/admin/dashboard/ajustes" className="rounded-2xl bg-white p-6 shadow-sm transition hover:bg-black/5">
-          <p className="font-bold text-mp-navy">Configuración</p>
-          <p className="mt-1 text-xs text-mp-navy/50">Ajusta los parámetros globales de la plaza y el programa de puntos.</p>
-          <p className="mt-3 text-xs font-semibold text-mp-blue">Ir a Ajustes →</p>
+        <Link href="/admin/dashboard/reportes" className="rounded-2xl bg-white p-6 shadow-sm transition hover:bg-black/5">
+          <p className="font-bold text-mp-navy">Reportes financieros</p>
+          <p className="mt-1 text-xs text-mp-navy/60">Puntos emitidos, canjeados y en circulación del programa.</p>
+          <p className="mt-3 text-xs font-semibold text-mp-blue">Ver reportes →</p>
         </Link>
-
-        <div className="rounded-2xl border-2 border-dashed border-black/10 p-6 text-center text-mp-navy/40">
-          <p className="text-2xl">⬆</p>
-          <p className="mt-3 text-sm font-bold">Importar Datos de Tráfico</p>
-          <p className="mt-1 text-xs">Archivos CSV o integraciones API externas.</p>
-        </div>
       </div>
     </div>
   );
@@ -251,12 +253,18 @@ function StatCard({ icon, label, value, hint }: { icon: string; label: string; v
   );
 }
 
-function Alert({ color, label, title, description }: { color: string; label: string; title: string; description: string }) {
-  return (
-    <div className={`border-l-4 ${color} rounded-r-lg bg-mp-surface py-2.5 pl-3 pr-2`}>
+function Alert({ color, label, title, description, href }: { color: string; label: string; title: string; description: string; href?: string }) {
+  const className = `block border-l-4 ${color} rounded-r-lg bg-mp-surface py-2.5 pl-3 pr-2`;
+  const content = (
+    <>
       <p className="text-[10px] font-bold tracking-wide text-mp-navy/50">{label}</p>
       <p className="mt-0.5 text-sm font-semibold text-mp-navy">{title}</p>
       <p className="mt-0.5 text-xs text-mp-navy/50">{description}</p>
-    </div>
+    </>
+  );
+  return href ? (
+    <Link href={href} className={`${className} transition hover:bg-black/5`}>{content}</Link>
+  ) : (
+    <div className={className}>{content}</div>
   );
 }

@@ -16,7 +16,7 @@ interface Props {
 
 const typeLabel: Record<CouponType, string> = {
   DISCOUNT: "Descuento",
-  CASHBACK: "Cashback",
+  CASHBACK: "Bonificación",
   PERK: "Beneficio",
 };
 

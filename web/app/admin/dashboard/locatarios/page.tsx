@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { ADMIN_TOKEN_KEY, apiFetch } from "../../../lib/api";
+import { multiplierBadge } from "../../../lib/multiplier";
 import { LoadingState } from "../../../lib/resource";
 
 interface StoreRow {
@@ -103,7 +104,7 @@ export default function LocatariosPage() {
         <div>
           <h1 className="text-3xl font-bold text-mp-navy">Directorio de Comercios</h1>
           <p className="mt-2 max-w-xl text-sm text-mp-navy/60">
-            Administra la red de locatarios integrados al ecosistema Loyvanta Malls.
+            Administra la red de locatarios integrados al programa de la plaza.
           </p>
         </div>
         <Link
@@ -148,7 +149,7 @@ export default function LocatariosPage() {
 
           <div className="mt-8 rounded-2xl bg-white p-5 shadow-sm">
             <p className="text-xs font-bold tracking-wide text-mp-gold-dark">LOYVANTA ELITE</p>
-            <p className="mt-2 text-sm text-mp-navy/60">Locatarios con multiplicador 2x o más acceden a beneficios premium.</p>
+            <p className="mt-2 text-sm text-mp-navy/60">El multiplicador de cada comercio aplica a todos los socios. Los socios con Elite además ganan el doble de puntos en sus compras registradas.</p>
           </div>
         </div>
 
@@ -176,9 +177,11 @@ export default function LocatariosPage() {
               {filtered.map((s, i) => (
                 <div key={s.id} className="overflow-hidden rounded-2xl bg-white shadow-sm">
                   <div className="relative flex h-28 items-center justify-center" style={{ background: GRADIENTS[i % GRADIENTS.length] }}>
-                    <span className="absolute right-3 top-3 rounded-full bg-white px-2.5 py-1 text-[10px] font-bold text-mp-navy">
-                      GANA {s.pointsPerUnit}x ★
-                    </span>
+                    {multiplierBadge(s.pointsPerUnit) && (
+                      <span className="absolute right-3 top-3 rounded-full bg-white px-2.5 py-1 text-[10px] font-bold text-mp-navy">
+                        {multiplierBadge(s.pointsPerUnit)}
+                      </span>
+                    )}
                     {!s.active && (
                       <span className="absolute left-3 top-3 rounded-full bg-red-500 px-2.5 py-1 text-[10px] font-bold text-white">
                         INACTIVO

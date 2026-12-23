@@ -2,8 +2,10 @@ import { Prisma } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { Router } from "express";
 import { z } from "zod";
+import { plazaWeekdayAndHour } from "../lib/fraud";
 import { prisma } from "../lib/prisma";
 import { requireRole } from "../middleware/auth";
+import { imageUrlSchema } from "../lib/imageStorage";
 
 const router = Router();
 router.use(requireRole("admin"));
@@ -61,7 +63,8 @@ router.get("/metrics", async (_req, res) => {
 
   const hourCounts = new Array(24).fill(0);
   for (const t of earnTimestamps) {
-    hourCounts[t.createdAt.getHours()] += 1;
+    // Hour in the plaza's time zone, not the server's (Cloudflare runs in UTC).
+    hourCounts[plazaWeekdayAndHour(t.createdAt).hour] += 1;
   }
   const hourlyTraffic = hourCounts.map((visits, hour) => ({ hour, visits }));
 
@@ -96,8 +99,8 @@ const createStoreSchema = z.object({
   taxId: z.string().optional(),
   category: z.string().min(2),
   location: z.string().optional(),
-  logoUrl: z.string().optional(),
-  coverUrl: z.string().optional(),
+  logoUrl: imageUrlSchema,
+  coverUrl: imageUrlSchema,
   independent: z.boolean().optional(),
   pointsPerUnit: pointsPerUnitSchema.optional(),
   retailer: z

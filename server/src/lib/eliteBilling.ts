@@ -1,5 +1,6 @@
 import Stripe from "stripe";
 import { prisma } from "./prisma";
+import { closeMercadoPagoPending, OPEN_STATUSES, updateStripeUser } from "./subscriptions";
 import {
   cancelStripeSubscription,
   isLiveStripeStatus,
@@ -38,6 +39,27 @@ export async function currentSubscription(stripe: Stripe, subscriptionId: string
     if (isStripeResourceMissing(err)) return null;
     throw err;
   }
+}
+
+// The member's Elite columns as Stripe reports the subscription now (null: Stripe no longer
+// knows it, so it counts as canceled). Shared by the customer.subscription.* webhooks and
+// GET /member/elite.
+export function stripeUserState(current: Stripe.Subscription | null) {
+  const status = toLocalSubscriptionStatus(current?.status ?? "canceled");
+  const periodEnd = stripePeriodEnd(current);
+  return {
+    subscriptionStatus: status,
+    // Pending cancellation is only meaningful while Stripe still bills the period.
+    subscriptionCancelAtPeriodEnd: status === "ACTIVE" && Boolean(current?.cancel_at_period_end),
+    ...(periodEnd ? { subscriptionRenewsAt: periodEnd } : {}),
+  };
+}
+
+// Re-reads one Stripe subscription and applies it to the member through updateStripeUser
+// (only if it is still the member's current subscription). Stripe errors are thrown.
+export async function syncStripeUser(stripe: Stripe, userId: string, subscriptionId: string) {
+  const current = await currentSubscription(stripe, subscriptionId);
+  return updateStripeUser({ where: { id: userId }, data: stripeUserState(current) }, subscriptionId);
 }
 
 async function voidOpenInvoice(stripe: Stripe, invoice: Stripe.Invoice | null, subscriptionId: string) {
@@ -139,13 +161,36 @@ export async function syncCheckoutSubscription(
   const local = toLocalSubscriptionStatus(sub?.status ?? "canceled");
 
   if (!sub || local !== "ACTIVE") {
-    // A late event for an old subscription must not replace the member's current one.
+    // A late event for an old subscription must not replace the member's current one;
+    // updateStripeUser also refuses it while another provider's subscription is open, or
+    // when no Stripe subscription is stored (the member switched to Mercado Pago).
     if (user.stripeSubscriptionId && user.stripeSubscriptionId !== subscriptionId) return null;
-    await prisma.user.update({
+    const applied = await updateStripeUser({
       where: { id: userId },
       data: { subscriptionStatus: local, stripeSubscriptionId: subscriptionId, subscriptionCancelAtPeriodEnd: false },
+    }, subscriptionId);
+    return applied ? local : null;
+  }
+
+  // The member has a Mercado Pago subscription open. If it is only a pending checkout,
+  // the Stripe payment wins: the pending one is canceled in Mercado Pago and closed. If it
+  // is active (or was just paid), this Stripe one is a duplicate across providers, so its
+  // charge is refunded and it is canceled.
+  const otherProvider = await prisma.subscription.findFirst({
+    where: { userId, provider: { not: "STRIPE" }, status: { in: OPEN_STATUSES } },
+  });
+  if (otherProvider) {
+    const closed = otherProvider.status === "PENDING" && otherProvider.provider === "MERCADOPAGO"
+      ? (await closeMercadoPagoPending(otherProvider.id)).result
+      : "active";
+    if (closed === "active") {
+      await retireDuplicate(stripe, sub.id, `${otherProvider.provider.toLowerCase()}:${otherProvider.id}`);
+      return null;
+    }
+    console.warn("[elite] Pago de Stripe completado con un checkout de Mercado Pago pendiente; se cierra el pendiente", {
+      user: userId,
+      closed: otherProvider.id,
     });
-    return local;
   }
 
   const customerId = idOf(sub.customer as string | { id: string });
@@ -163,7 +208,7 @@ export async function syncCheckoutSubscription(
   }
 
   const renewsAt = periodEndOf(kept);
-  await prisma.user.update({
+  const applied = await updateStripeUser({
     where: { id: userId },
     data: {
       subscriptionStatus: "ACTIVE",
@@ -172,6 +217,6 @@ export async function syncCheckoutSubscription(
       ...(customerId && !user.stripeCustomerId ? { stripeCustomerId: customerId } : {}),
       ...(renewsAt ? { subscriptionRenewsAt: renewsAt } : {}),
     },
-  });
-  return "ACTIVE";
+  }, kept.id);
+  return applied ? "ACTIVE" : null;
 }

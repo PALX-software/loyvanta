@@ -26,6 +26,9 @@ export default function BrandProfilePage() {
   const [loadFailed, setLoadFailed] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const logoInputRef = useRef<HTMLInputElement>(null);
+  // Imágenes tal como están guardadas: solo se envían si cambian, para que un valor antiguo
+  // que ya no pasa la validación no impida guardar el tagline o los perks.
+  const savedImages = useRef({ logoUrl: "", coverUrl: "" });
 
   function retry() {
     setLoadFailed(false);
@@ -40,6 +43,7 @@ export default function BrandProfilePage() {
         setPerks(store.perks ?? "");
         setLogoUrl(store.logoUrl ?? "");
         setCoverUrl(store.coverUrl ?? "");
+        savedImages.current = { logoUrl: store.logoUrl ?? "", coverUrl: store.coverUrl ?? "" };
       })
       .catch(() => setLoadFailed(true));
   }
@@ -66,10 +70,14 @@ export default function BrandProfilePage() {
     setSaved(false);
     setActionError(null);
     try {
+      const body: Record<string, string> = { tagline, perks };
+      if (logoUrl !== savedImages.current.logoUrl) body.logoUrl = logoUrl;
+      if (coverUrl !== savedImages.current.coverUrl) body.coverUrl = coverUrl;
       await apiFetch("/retailer/store", RETAILER_TOKEN_KEY, {
         method: "PATCH",
-        body: JSON.stringify({ tagline, perks, logoUrl, coverUrl }),
+        body: JSON.stringify(body),
       });
+      savedImages.current = { logoUrl, coverUrl };
       setSaved(true);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : "No se pudieron guardar los cambios.");
@@ -86,7 +94,7 @@ export default function BrandProfilePage() {
     <div className="mx-auto max-w-3xl px-8 py-10">
       <h1 className="text-xl font-bold uppercase tracking-wide">Brand Profile</h1>
       <p className="mt-1 text-sm text-black/50">
-        Así se verá tu marca para los miembros de Loyvanta. {store.name} · {store.category}
+        Así se verá tu marca para los socios de Loyvanta. {store.name} · {store.category}
       </p>
 
       <div className="mt-8 rounded-2xl bg-white p-6 shadow-sm">
@@ -124,7 +132,7 @@ export default function BrandProfilePage() {
           <input
             value={tagline}
             onChange={(e) => setTagline(e.target.value)}
-            placeholder="Ej. Elevando cada detalle cotidiano a una experiencia de lujo."
+            placeholder="Ej. Bienestar cotidiano, a tu ritmo y cerca de ti."
             className="mt-1.5 w-full rounded-lg border border-black/10 px-3.5 py-2.5 text-sm outline-none focus:border-black"
           />
         </label>
@@ -134,7 +142,7 @@ export default function BrandProfilePage() {
           <input
             value={perks}
             onChange={(e) => setPerks(e.target.value)}
-            placeholder="Membresía Gold, Envío Prioritario"
+            placeholder="Envío a domicilio, Pago con tarjeta"
             className="mt-1.5 w-full rounded-lg border border-black/10 px-3.5 py-2.5 text-sm outline-none focus:border-black"
           />
         </label>
