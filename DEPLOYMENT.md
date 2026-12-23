@@ -110,7 +110,42 @@ Configurar el proyecto Pages conectado al repositorio **PALX-software/loyvanta**
 
 La compilación falla si el origen HTTPS no está configurado. El build convencional de Next.js sigue disponible sin `LOYVANTA_STATIC_EXPORT`. No añadir secretos al entorno público del frontend. Los portales estáticos no contienen información privada de los usuarios; los datos se solicitan al API, que debe seguir verificando autorización por rol y plaza. Restringir el acceso al ambiente de prueba antes de usar usuarios reales.
 
-La API dispone de un contenedor Node.js 22 / Prisma que se puede construir desde `server` con `docker build -t loyvanta-api .`. La imagen no incluye credenciales y ejecuta un usuario no privilegiado. Necesita variables de producción y configurar `IMAGE_STORAGE=supabase` o `IMAGE_STORAGE=disabled` para alojamiento con disco efímero. Solo se admite `IMAGE_STORAGE=local` en producción si se declara `LOCAL_UPLOADS_PERSISTENT=true` y se monta realmente el volumen en `/app/uploads`. Para el primer lanzamiento en Cloudflare Containers se usará `IMAGE_STORAGE=disabled`: la API arranca sin almacenamiento de imágenes, `POST /admin/plaza/upload` y `POST /retailer/upload` responden 503 ("La carga de imágenes aún no está disponible") antes de leer el archivo, `/uploads/*` responde 404 y `/health` devuelve `imageUploads: false`. Los comercios y la plaza se pueden guardar sin logo ni portada. Las imágenes se activarán después con Supabase Storage según `infra/supabase/storage-setup.md`. Si `IMAGE_STORAGE` falta o tiene un valor desconocido, el arranque en producción falla; `disabled` nunca es el valor por omisión. El endpoint `/health` comprueba el proceso y `/ready` la conexión a PostgreSQL. CI comprueba únicamente el arranque de la imagen, sin conectarse a Supabase. No se ha contratado Cloudflare Containers (requiere Workers Paid). El Blueprint no crea recursos por sí solo ni demuestra que la API esté desplegada.
+La API dispone de un contenedor Node.js 22 / Prisma que se puede construir desde `server` con `docker build -t loyvanta-api .`. La imagen no incluye credenciales y ejecuta un usuario no privilegiado. Necesita variables de producción y configurar `IMAGE_STORAGE=supabase` o `IMAGE_STORAGE=disabled` para alojamiento con disco efímero. Solo se admite `IMAGE_STORAGE=local` en producción si se declara `LOCAL_UPLOADS_PERSISTENT=true` y se monta realmente el volumen en `/app/uploads`. Para el primer lanzamiento en Cloudflare Containers se usará `IMAGE_STORAGE=disabled`: la API arranca sin almacenamiento de imágenes, `POST /admin/plaza/upload` y `POST /retailer/upload` responden 503 ("La carga de imágenes aún no está disponible") antes de leer el archivo, `/uploads/*` responde 404 y `/health` devuelve `imageUploads: false`. Los comercios y la plaza se pueden guardar sin logo ni portada. Las imágenes se activarán después con Supabase Storage según `infra/supabase/storage-setup.md`. Si `IMAGE_STORAGE` falta o tiene un valor desconocido, el arranque en producción falla; `disabled` nunca es el valor por omisión. El endpoint `/health` comprueba el proceso y `/ready` la conexión a PostgreSQL. CI comprueba únicamente el arranque de la imagen, sin conectarse a Supabase. No se ha contratado Cloudflare Containers (requiere Workers Paid); la configuración está lista en la sección siguiente. El Blueprint no crea recursos por sí solo ni demuestra que la API esté desplegada.
+
+## API en Cloudflare Containers
+
+El Worker de [infra/cloudflare-api](infra/cloudflare-api/README.md) (`loyvanta-api`) arranca la imagen de `server/Dockerfile` en Cloudflare Containers (política `durable_object`, dos instancias `basic`) y le reenvía el tráfico. No cambia el código de la API. Nada de esto está desplegado todavía.
+
+**Requisito:** plan Workers Paid en la cuenta de Cloudflare de Loyvanta (Containers no está en el plan gratuito). La zona `loyvanta.com.mx` debe estar en la misma cuenta para el dominio propio.
+
+**Workers Builds** (Workers & Pages → crear Worker desde Git → PALX-software/loyvanta):
+
+| Ajuste | Valor |
+|---|---|
+| Nombre del Worker | `loyvanta-api` (debe coincidir con `wrangler.jsonc`) |
+| Rama de producción | `master` |
+| Directorio raíz | `infra/cloudflare-api` |
+| Comando de compilación | vacío (Workers Builds instala las dependencias del `package.json`) |
+| Comando de despliegue | `npx wrangler deploy` |
+| Builds de ramas que no son de producción | desactivados (`wrangler versions upload` no actualiza contenedores ni da URL de versión con Durable Objects) |
+| Rutas a vigilar | `infra/cloudflare-api/*` y `server/*` |
+
+El Dockerfile está fuera del directorio raíz (`../../server/Dockerfile`). Si Workers Builds no pudiera leerlo, usar directorio raíz `/`, comando de compilación `npm ci --prefix infra/cloudflare-api` y despliegue `cd infra/cloudflare-api && npx wrangler deploy`.
+
+**Secretos** (solo nombres; se cargan en Settings → Variables and Secrets del Worker o con `npx wrangler secret put <NOMBRE>`, nunca en el repositorio ni en chats):
+
+- Requeridos: `DATABASE_URL`, `JWT_SECRET`. `wrangler deploy` falla mientras falten (`secrets.required`); si el primer build falla por eso, cargarlos y reintentar.
+- Opcionales, solo se pasan al contenedor si existen: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `ANTHROPIC_API_KEY`, y los de Storage (`LOYVANTA_STORAGE_EMAIL`, `LOYVANTA_STORAGE_PASSWORD`) cuando se use `IMAGE_STORAGE=supabase`.
+- Variables no secretas en `wrangler.jsonc`: `NODE_ENV=production`, `CLIENT_URL=https://loyvanta.zeqhora.com`, `IMAGE_STORAGE=disabled`. Opcionales (como variable en el panel): `CORS_ALLOWED_ORIGINS`, los límites `ASSISTANT_*`, `AUTH_RATE_WINDOW_MS`, `LOGIN_MAX_*`, `REGISTER_MAX_PER_IP`, `PURCHASE*`, `FRAUD_ALERT_*` y `LOYVANTA_STORAGE_URL/PUBLISHABLE_KEY/USER_ID`. El Worker solo pasa las claves de esa lista; `LOCAL_UPLOADS_PERSISTENT` nunca se pasa porque el disco del contenedor es efímero.
+
+**`DATABASE_URL`**: pooler de sesión de Supabase (puerto 5432, no el 6543 de transacciones), usuario `loyvanta_api.<project-ref>`, `schema=loyvanta` y `sslmode=require`:
+`postgresql://loyvanta_api.<project-ref>:<contraseña>@<host-del-pooler>:5432/postgres?schema=loyvanta&sslmode=require`. La API rechaza cualquier otro login en producción. El límite de 5 conexiones de `loyvanta_api` se reparte entre las dos instancias: añadir `&connection_limit=2` a la URL para que Prisma no abra más de 2 por instancia (4 en total, una libre para diagnóstico).
+
+**Dominio:** `api.loyvanta.com.mx` como dominio personalizado del Worker (descomentar `routes` en `wrangler.jsonc`; Cloudflare crea el registro DNS y el certificado). Después, desactivar `workers_dev` y apuntar `NEXT_PUBLIC_API_URL`, `EXPO_PUBLIC_API_URL` y el webhook de Stripe a ese origen. Comprobar `/health` y `/ready`.
+
+**IP del cliente:** el Worker reemplaza `X-Forwarded-For` por `CF-Connecting-IP`; con el `trust proxy` = 1 actual de la API, `req.ip` es la IP real del cliente y los límites de inicio de sesión funcionan. Los límites en memoria son por instancia (detalle y cifras en el README del Worker).
+
+**Reversión:** en Workers & Pages → `loyvanta-api` → Deployments, elegir la versión anterior y «Rollback» (o `npx wrangler rollback`). La versión restaurada usa la referencia de imagen con la que se desplegó, y cada instancia reemplaza su contenedor en la siguiente petición. Para retirar el tráfico por completo, quitar el dominio personalizado o revertir el commit en `master`. Las migraciones de base de datos no se revierten con esto.
 
 ## Variables de producción
 

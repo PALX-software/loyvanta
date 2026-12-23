@@ -1,0 +1,185 @@
+// Funciones puras del proxy: no dependen del runtime de Cloudflare para poder
+// probarlas con Node. No registran valores de variables ni secretos.
+
+export const CONTAINER_PORT = 4000;
+
+/** Variables que el contenedor necesita siempre. */
+export const REQUIRED_KEYS = ["DATABASE_URL", "JWT_SECRET", "CLIENT_URL", "IMAGE_STORAGE"] as const;
+
+/**
+ * Variables opcionales que lee server/src. Solo se pasan si están definidas y no vacías.
+ * Secretos: STRIPE_*, ANTHROPIC_API_KEY, LOYVANTA_STORAGE_EMAIL y LOYVANTA_STORAGE_PASSWORD.
+ * El resto es configuración. LOCAL_UPLOADS_PERSISTENT se excluye a propósito: el disco
+ * del contenedor es efímero. PORT y NODE_ENV se fijan aquí.
+ */
+export const OPTIONAL_KEYS = [
+  "STRIPE_SECRET_KEY",
+  "STRIPE_WEBHOOK_SECRET",
+  "ANTHROPIC_API_KEY",
+  "LOYVANTA_STORAGE_EMAIL",
+  "LOYVANTA_STORAGE_PASSWORD",
+  "CORS_ALLOWED_ORIGINS",
+  "ASSISTANT_MODEL",
+  "ASSISTANT_EFFORT",
+  "ASSISTANT_MAX_STEPS",
+  "ASSISTANT_RATE_LIMIT",
+  "AUTH_RATE_WINDOW_MS",
+  "LOGIN_MAX_FAILURES_PER_EMAIL",
+  "LOGIN_MAX_FAILURES_PER_IP",
+  "REGISTER_MAX_PER_IP",
+  "PURCHASE_MXN_DAILY_LIMIT_PER_STORE",
+  "PURCHASE_MXN_DAILY_LIMIT_PER_MEMBER",
+  "PURCHASES_DAILY_LIMIT_PER_STORE",
+  "FRAUD_ALERT_BURST_COUNT",
+  "FRAUD_ALERT_BURST_WINDOW_MINUTES",
+  "FRAUD_ALERT_LARGE_TICKET_MXN",
+  "LOYVANTA_STORAGE_URL",
+  "LOYVANTA_STORAGE_PUBLISHABLE_KEY",
+  "LOYVANTA_STORAGE_USER_ID",
+] as const;
+
+export class ConfigError extends Error {}
+
+/**
+ * Construye el entorno del contenedor solo con las claves permitidas. Los errores
+ * mencionan nombres de variables, nunca sus valores.
+ */
+export function buildContainerEnv(source: Record<string, unknown>): Record<string, string> {
+  if (source.NODE_ENV !== undefined && source.NODE_ENV !== "production") {
+    throw new ConfigError("NODE_ENV debe ser production");
+  }
+  const missing = REQUIRED_KEYS.filter((key) => !isNonEmptyString(source[key]));
+  if (missing.length > 0) {
+    throw new ConfigError(`Faltan variables requeridas: ${missing.join(", ")}`);
+  }
+  const env: Record<string, string> = { NODE_ENV: "production", PORT: String(CONTAINER_PORT) };
+  for (const key of [...REQUIRED_KEYS, ...OPTIONAL_KEYS]) {
+    const value = source[key];
+    if (isNonEmptyString(value)) env[key] = value;
+  }
+  return env;
+}
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === "string" && value.trim() !== "";
+}
+
+const HOP_BY_HOP = new Set([
+  "connection",
+  "keep-alive",
+  "proxy-authenticate",
+  "proxy-authorization",
+  "proxy-connection",
+  "te",
+  "trailer",
+  "transfer-encoding",
+  "upgrade",
+]);
+
+// Encabezados que solo el proxy puede fijar: si los envía el cliente, se descartan
+// para que no pueda falsificar su IP ante los límites de intentos de la API.
+const CLIENT_CONTROLLED = new Set(["host", "forwarded", "x-forwarded-for", "x-forwarded-proto", "x-forwarded-host", "x-real-ip"]);
+
+const IP_PATTERN = /^[0-9A-Fa-f:.]{2,45}$/;
+
+/** Devuelve la IP del cliente que fija Cloudflare, o null si falta o no parece una IP. */
+export function clientIp(headers: Headers): string | null {
+  const value = headers.get("cf-connecting-ip")?.trim() ?? "";
+  return IP_PATTERN.test(value) ? value : null;
+}
+
+/** Quita encabezados hop-by-hop, incluidos los que nombra Connection. */
+export function stripHopByHop(headers: Headers): Headers {
+  const result = new Headers(headers);
+  const named = (headers.get("connection") ?? "")
+    .split(",")
+    .map((name) => name.trim().toLowerCase())
+    .filter(Boolean);
+  for (const name of [...HOP_BY_HOP, ...named]) result.delete(name);
+  return result;
+}
+
+/**
+ * Encabezados para la petición al contenedor. La API usa `trust proxy` = 1, así que
+ * req.ip es la última entrada de X-Forwarded-For: se reemplaza por la IP de
+ * CF-Connecting-IP (una sola entrada) en vez de añadirla a la que mande el cliente.
+ */
+export function forwardRequestHeaders(incoming: Headers, protocol: string): Headers {
+  const headers = stripHopByHop(incoming);
+  for (const name of [...headers.keys()]) {
+    if (CLIENT_CONTROLLED.has(name) || name.startsWith("cf-")) headers.delete(name);
+  }
+  const ip = clientIp(incoming);
+  if (ip) headers.set("x-forwarded-for", ip);
+  headers.set("x-forwarded-proto", protocol === "https:" ? "https" : "http");
+  return headers;
+}
+
+/** Encabezados de la respuesta del contenedor hacia el cliente. */
+export function forwardResponseHeaders(incoming: Headers): Headers {
+  return stripHopByHop(incoming);
+}
+
+/**
+ * Elige una instancia del grupo fijo. Con IP, la misma IP va siempre a la misma
+ * instancia (FNV-1a), así los límites en memoria por IP no se reparten.
+ */
+export function pickInstance(ip: string | null, poolSize: number, random: () => number = Math.random): number {
+  if (poolSize <= 1) return 0;
+  if (!ip) return Math.floor(random() * poolSize) % poolSize;
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < ip.length; i++) {
+    hash ^= ip.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash % poolSize;
+}
+
+/**
+ * URL hacia el contenedor con la misma ruta y consulta. Se cambia solo el origen del URL
+ * ya analizado, así una ruta como "//otro.host" no puede cambiar el destino.
+ */
+export function containerUrl(requestUrl: string): URL {
+  const url = new URL(requestUrl);
+  url.protocol = "http:";
+  url.host = "container";
+  url.username = "";
+  url.password = "";
+  url.hash = "";
+  return url;
+}
+
+export function jsonError(status: number, error: string): Response {
+  return new Response(JSON.stringify({ error }), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+  });
+}
+
+export interface HealthOptions {
+  /** Hace una petición a /health; debe rechazar o devolver ok=false si no está listo. */
+  probe: () => Promise<{ ok: boolean }>;
+  /** false si el contenedor se detuvo: se deja de esperar. */
+  isRunning: () => boolean;
+  deadlineMs: number;
+  intervalMs: number;
+  now?: () => number;
+  sleep?: (ms: number) => Promise<void>;
+}
+
+/** Espera a que /health responda 2xx con reintentos acotados. Devuelve true si quedó listo. */
+export async function waitForHealthy(options: HealthOptions): Promise<boolean> {
+  const now = options.now ?? Date.now;
+  const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const deadline = now() + options.deadlineMs;
+  while (now() < deadline) {
+    if (!options.isRunning()) return false;
+    try {
+      if ((await options.probe()).ok) return true;
+    } catch {
+      // El puerto aún no acepta conexiones.
+    }
+    await sleep(options.intervalMs);
+  }
+  return false;
+}
