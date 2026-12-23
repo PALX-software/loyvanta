@@ -117,9 +117,15 @@ Configurar el proyecto Pages conectado al repositorio **PALX-software/loyvanta**
 | Node | 22 (`NODE_VERSION=22`) |
 | `LOYVANTA_STATIC_EXPORT` | `1` |
 | `NEXT_PUBLIC_API_URL` | Origen HTTPS del API real, sin barra final |
-| `LOYVANTA_PUBLIC_RELEASE` | `1` solo en el entorno **Production**, y solo después de completar el correo de privacidad y el domicilio en `web/app/aviso-de-privacidad/pending.ts`. Aún **no** está definida. |
+| `LOYVANTA_PUBLIC_RELEASE` | Opcional. En Cloudflare Pages no hace falta: la rama `master` ya se trata como producción. Sirve para marcar como producción un build fuera de Pages. |
+| `LOYVANTA_ALLOW_PENDING_PRIVACY` | **No definir.** `1` permite publicar a propósito con datos pendientes en el Aviso de privacidad; solo con autorización expresa del responsable. |
 
-Con `LOYVANTA_PUBLIC_RELEASE=1`, `scripts/verify-static-export.mjs` falla si la exportación contiene «[correo de privacidad pendiente]» o «[domicilio pendiente]»; así no se publica en producción un Aviso de privacidad incompleto. Las vistas previas no la definen.
+**El Aviso de privacidad bloquea la publicación por omisión.** `scripts/verify-static-export.mjs` falla si la exportación contiene «[correo de privacidad pendiente]» o «[domicilio pendiente]» cuando el build es de producción:
+
+- en Cloudflare Pages, cuando `CF_PAGES` está definida y `CF_PAGES_BRANCH` es `master` (Pages define ambas variables solo);
+- en cualquier entorno, con `LOYVANTA_PUBLIC_RELEASE=1`.
+
+Por eso **un despliegue de `master` va a FALLAR hasta que se completen el correo de privacidad y el domicilio** en `web/app/aviso-de-privacidad/pending.ts`. Es intencional: así no se publica un Aviso de privacidad incompleto. La landing que ya está publicada no cambia: Pages conserva el último despliegue correcto mientras los nuevos fallen. Las vistas previas (otras ramas) y CI siguen compilando con los marcadores. La única forma de saltarse el bloqueo es `LOYVANTA_ALLOW_PENDING_PRIVACY=1`, que no debe definirse.
 
 La compilación falla si el origen HTTPS no está configurado. El build convencional de Next.js sigue disponible sin `LOYVANTA_STATIC_EXPORT`. No añadir secretos al entorno público del frontend. Los portales estáticos no contienen información privada de los usuarios; los datos se solicitan al API, que debe seguir verificando autorización por rol y plaza. Restringir el acceso al ambiente de prueba antes de usar usuarios reales.
 
@@ -174,7 +180,8 @@ El Dockerfile está fuera del directorio raíz (`../../server/Dockerfile`). Si W
 | API | `PORT` | Puerto del servicio. |
 | Web | `NEXT_PUBLIC_API_URL` | Origen HTTPS público del API, sin barra final para Pages. |
 | Web | `LOYVANTA_STATIC_EXPORT=1` | Activa la exportación estática para Cloudflare Pages. |
-| Web | `LOYVANTA_PUBLIC_RELEASE=1` | Solo producción, cuando el Aviso de privacidad esté completo: bloquea la publicación si quedan datos pendientes. |
+| Web | `LOYVANTA_PUBLIC_RELEASE=1` | Opcional: marca como producción un build fuera de Cloudflare Pages (en Pages, `master` ya lo es). Con datos pendientes en el Aviso de privacidad, la publicación falla. |
+| Web | `LOYVANTA_ALLOW_PENDING_PRIVACY` | No definir. `1` desactiva el bloqueo del Aviso de privacidad incompleto. |
 | Móvil | `EXPO_PUBLIC_API_URL` | URL HTTPS pública del API. |
 | API | `MERCADOPAGO_ACCESS_TOKEN` | Access token de producción de Mercado Pago (opcional; activa Mercado Pago). Secreto. |
 | API | `MERCADOPAGO_WEBHOOK_SECRET` | Clave secreta de las notificaciones (webhooks) de Mercado Pago; obligatoria si hay access token. Secreto. |

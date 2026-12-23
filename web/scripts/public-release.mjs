@@ -1,6 +1,9 @@
 // Bloquea la publicación en producción mientras el Aviso de privacidad tenga datos pendientes.
-// Se activa con LOYVANTA_PUBLIC_RELEASE=1 (variable del entorno de producción de Cloudflare
-// Pages, que se define solo cuando el responsable confirme el correo y el domicilio).
+// Es una publicación de producción, y por lo tanto se revisa, por omisión:
+// - en Cloudflare Pages (CF_PAGES definida) compilando la rama `master`, o
+// - con LOYVANTA_PUBLIC_RELEASE=1 (por ejemplo, en otro proveedor).
+// Solo LOYVANTA_ALLOW_PENDING_PRIVACY=1 permite, a propósito, publicar con datos pendientes.
+// Pruebas: scripts/public-release.test.mjs.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -23,14 +26,21 @@ export function findPendingPlaceholders(dir) {
   return found;
 }
 
+/** True si el entorno es una publicación de producción. */
+export function isProductionRelease(env = process.env) {
+  if (env.LOYVANTA_PUBLIC_RELEASE === "1") return true;
+  return Boolean(env.CF_PAGES) && env.CF_PAGES_BRANCH === "master";
+}
+
 /** Lanza un error si es una publicación de producción y quedan marcadores pendientes. */
 export function assertPublicReleaseReady(dir, env = process.env) {
-  if (env.LOYVANTA_PUBLIC_RELEASE !== "1") return;
+  if (!isProductionRelease(env)) return;
+  if (env.LOYVANTA_ALLOW_PENDING_PRIVACY === "1") return;
   const found = findPendingPlaceholders(dir);
   if (found.length > 0) {
     throw new Error(
-      `LOYVANTA_PUBLIC_RELEASE=1 pero el Aviso de privacidad tiene datos pendientes:\n${found.join("\n")}\n` +
-        "Completa app/aviso-de-privacidad/pending.ts antes de publicar.",
+      `Publicación de producción con datos pendientes en el Aviso de privacidad:\n${found.join("\n")}\n` +
+        "Completa app/aviso-de-privacidad/pending.ts antes de publicar (ver DEPLOYMENT.md).",
     );
   }
 }
