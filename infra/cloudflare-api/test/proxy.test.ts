@@ -5,6 +5,7 @@ import {
   REQUIRED_KEYS,
   buildContainerEnv,
   clientIp,
+  envFingerprint,
   containerUrl,
   forwardRequestHeaders,
   forwardResponseHeaders,
@@ -111,6 +112,33 @@ describe("buildContainerEnv", () => {
         const run = () => buildContainerEnv({ ...base, DATABASE_URL: value });
         expect(run).toThrow(ConfigError);
         try { run(); } catch (error) { expect(String(error)).not.toContain("fixture-pass"); }
+      }
+    });
+    it.each([
+      ["salto de línea final", "\n"],
+      ["retorno de carro final", "\r\n"],
+      ["espacio final", " "],
+      ["tabulador final", "\t"],
+    ])("rechaza DATABASE_URL con %s sin mostrar la URL", (_name, suffix) => {
+      for (const value of [`${url("?schema=loyvanta")}${suffix}`, `${suffix}${url("?schema=loyvanta")}`]) {
+        const run = () => buildContainerEnv({ ...base, DATABASE_URL: value });
+        expect(run).toThrow(ConfigError);
+        try { run(); } catch (error) {
+          expect(String(error)).toContain("DATABASE_URL");
+          expect(String(error)).not.toContain("fixture-pass");
+        }
+      }
+    });
+
+    it("rechaza DATABASE_URL con espacios o caracteres de control internos", () => {
+      for (const value of [
+        url("?schema=loyvanta&sslmode=require\n"),
+        url("?schema=loy\tvanta"),
+        url("?schema=loyvanta &sslmode=require"),
+        url("?schema=loyvanta\u0000"),
+        url("?schema=loyvanta\u007f"),
+      ]) {
+        expect(() => buildContainerEnv({ ...base, DATABASE_URL: value })).toThrow(ConfigError);
       }
     });
   });
@@ -271,5 +299,15 @@ describe("waitForHealthy", () => {
     probe.mockImplementationOnce(async () => { running = false; return { ok: false }; });
     expect(await waitForHealthy({ probe, isRunning: () => running, deadlineMs: 60_000, intervalMs: 500, ...c })).toBe(false);
     expect(probe).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("envFingerprint", () => {
+  it("es estable ante el orden de las claves y cambia si cambia un valor", async () => {
+    const a = await envFingerprint({ A: "1", B: "2" });
+    expect(a).toMatch(/^[0-9a-f]{64}$/);
+    expect(await envFingerprint({ B: "2", A: "1" })).toBe(a);
+    expect(await envFingerprint({ A: "1", B: "3" })).not.toBe(a);
+    expect(await envFingerprint({ A: "1", B: "2", C: "" })).not.toBe(a);
   });
 });

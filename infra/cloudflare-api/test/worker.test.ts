@@ -71,9 +71,20 @@ class FakeContainer {
   }
 }
 
-function makeObject(container: FakeContainer | undefined, env: Record<string, unknown> = { ...vars, ...secrets }) {
+class FakeStorage {
+  data = new Map<string, unknown>();
+  async get<T>(key: string) { return this.data.get(key) as T | undefined; }
+  async put(key: string, value: unknown) { this.data.set(key, value); }
+}
+
+function makeObject(
+  container: FakeContainer | undefined,
+  env: Record<string, unknown> = { ...vars, ...secrets },
+  storage: FakeStorage = new FakeStorage(),
+) {
   const ctx = {
     container,
+    storage,
     blockConcurrencyWhile: async <T>(fn: () => Promise<T>) => fn(),
   } as unknown as DurableObjectState;
   return new ApiContainer(ctx, env as unknown as Env);
@@ -188,12 +199,36 @@ describe("ApiContainer (Durable Object)", () => {
     expect(container.started.map((s) => s.image)).toEqual([IMAGE]);
   });
 
-  it("no reemplaza un contenedor vivo con la misma imagen", async () => {
-    const container = new FakeContainer({ running: true, currentImage: IMAGE });
-    const object = makeObject(container);
-    expect((await object.fetch(req())).status).toBe(200);
+  it("no reemplaza un contenedor vivo con la misma imagen y el mismo entorno", async () => {
+    const storage = new FakeStorage();
+    // Primer Durable Object: arranca el contenedor y guarda la huella del entorno.
+    const container = new FakeContainer();
+    expect((await makeObject(container, undefined, storage).fetch(req())).status).toBe(200);
+    expect(container.started).toHaveLength(1);
+    // Un Durable Object nuevo (reinicio) con el mismo entorno conserva el contenedor vivo.
+    expect((await makeObject(container, undefined, storage).fetch(req())).status).toBe(200);
     expect(container.signals).toEqual([]);
-    expect(container.started).toHaveLength(0);
+    expect(container.started).toHaveLength(1);
+    const stored = [...storage.data.values()].join(" ");
+    expect(stored).not.toContain("fixture");
+  });
+
+  it("reemplaza el contenedor vivo cuando cambia un secreto", async () => {
+    const storage = new FakeStorage();
+    const container = new FakeContainer();
+    expect((await makeObject(container, undefined, storage).fetch(req())).status).toBe(200);
+    const rotated = { ...vars, ...secrets, JWT_SECRET: "fixture-jwt-secret-rotated-0123456789abcdef" };
+    expect((await makeObject(container, rotated, storage).fetch(req())).status).toBe(200);
+    expect(container.signals).toEqual([15]);
+    expect(container.started).toHaveLength(2);
+    expect(container.started[1].env.JWT_SECRET).toBe(rotated.JWT_SECRET);
+  });
+
+  it("reemplaza un contenedor vivo sin huella guardada (entorno desconocido)", async () => {
+    const container = new FakeContainer({ running: true, currentImage: IMAGE });
+    expect((await makeObject(container).fetch(req())).status).toBe(200);
+    expect(container.signals).toEqual([15]);
+    expect(container.started).toHaveLength(1);
   });
 
   it("sin contenedor responde 503", async () => {
@@ -224,18 +259,25 @@ describe("Worker", () => {
     expect(stub.fetch).not.toHaveBeenCalled();
   });
 
-  it("con secretos requeridos ausentes responde 503 sin nombres ni valores", async () => {
+  it("con secretos requeridos ausentes o inválidos responde 503 genérico sin nombres ni valores", async () => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
-    for (const overrides of [{ DATABASE_URL: undefined }, { JWT_SECRET: "" }, { DATABASE_URL: `${secrets.DATABASE_URL}&connection_limit=5` }]) {
+    for (const overrides of [
+      { DATABASE_URL: undefined },
+      { JWT_SECRET: "" },
+      { DATABASE_URL: `${secrets.DATABASE_URL}&connection_limit=5` },
+      { DATABASE_URL: `${secrets.DATABASE_URL}\n` },
+    ]) {
       const { env, stub } = envWith(overrides);
       const response = await call(req(), env);
       expect(response.status).toBe(503);
       const text = await response.text();
-      expect(JSON.parse(text)).toEqual({ error: "La API no está disponible: configuración incompleta." });
-      expect(text).not.toMatch(/DATABASE_URL|JWT_SECRET|fixture/);
+      expect(JSON.parse(text)).toEqual({ error: UNAVAILABLE });
+      expect(text).not.toMatch(/DATABASE_URL|JWT_SECRET|fixture|configuraci/);
       expect(stub.fetch).not.toHaveBeenCalled();
     }
     for (const c of errors.mock.calls) expect(c.join(" ")).not.toContain("fixture");
+    // El nombre de la variable queda solo en el registro del Worker.
+    expect(errors.mock.calls.map((c) => c.join(" ")).join("\n")).toContain("DATABASE_URL");
   });
 
   it("enruta por IP a una instancia estable", async () => {

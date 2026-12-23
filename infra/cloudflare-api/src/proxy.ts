@@ -8,7 +8,8 @@ export const REQUIRED_KEYS = ["DATABASE_URL", "JWT_SECRET", "CLIENT_URL", "IMAGE
 
 /**
  * Variables opcionales que lee server/src. Solo se pasan si están definidas y no vacías.
- * Secretos: STRIPE_*, ANTHROPIC_API_KEY, LOYVANTA_STORAGE_EMAIL y LOYVANTA_STORAGE_PASSWORD.
+ * Secretos: STRIPE_*, ANTHROPIC_API_KEY, LEAD_IP_HASH_KEY, LOYVANTA_STORAGE_EMAIL y
+ * LOYVANTA_STORAGE_PASSWORD.
  * El resto es configuración. LOCAL_UPLOADS_PERSISTENT se excluye a propósito: el disco
  * del contenedor es efímero. PORT y NODE_ENV se fijan aquí.
  */
@@ -29,6 +30,9 @@ export const OPTIONAL_KEYS = [
   "REGISTER_MAX_PER_IP",
   "LEADS_MAX_PER_IP",
   "LEADS_RATE_WINDOW_MS",
+  "LEADS_MAX_GLOBAL_PER_HOUR",
+  "LEADS_MAX_PER_EMAIL_PER_DAY",
+  "LEAD_IP_HASH_KEY",
   "PURCHASE_MXN_DAILY_LIMIT_PER_STORE",
   "PURCHASE_MXN_DAILY_LIMIT_PER_MEMBER",
   "PURCHASES_DAILY_LIMIT_PER_STORE",
@@ -56,6 +60,11 @@ const MAX_POOL_TIMEOUT_S = 60;
  * errores nombran solo la variable, nunca su valor.
  */
 export function withConnectionBudget(raw: string): string {
+  // new URL() recorta espacios y descarta tabuladores o saltos de línea en silencio: un
+  // secreto pegado con un salto de línea final funcionaría distinto en el contenedor.
+  if (raw !== raw.trim() || /[\s\u0000-\u001f\u007f]/.test(raw)) {
+    throw new ConfigError("DATABASE_URL no debe incluir espacios ni caracteres de control");
+  }
   let url: URL;
   try {
     url = new URL(raw);
@@ -234,4 +243,15 @@ export async function waitForHealthy(options: HealthOptions): Promise<boolean> {
     await sleep(options.intervalMs);
   }
   return false;
+}
+
+/**
+ * Huella SHA-256 del entorno del contenedor (claves ordenadas). Se guarda en el Durable
+ * Object para detectar que un secreto o variable cambió y reemplazar el contenedor vivo,
+ * que conserva el entorno con el que arrancó. Nunca se registra.
+ */
+export async function envFingerprint(env: Record<string, string>): Promise<string> {
+  const canonical = JSON.stringify(Object.keys(env).sort().map((key) => [key, env[key]]));
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
