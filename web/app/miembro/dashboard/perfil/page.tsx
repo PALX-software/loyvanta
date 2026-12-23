@@ -1,7 +1,7 @@
 "use client";
 
 import { tierLabels } from "../../../lib/theme";
-import { clearMemberSession, LoadingState, useWallet } from "../memberData";
+import { clearMemberSession, LoadingState, memberSinceLabel, useWallet } from "../memberData";
 
 export default function MemberProfilePage() {
   // La billetera la carga el portal y se comparte con la cabecera.
@@ -34,12 +34,12 @@ export default function MemberProfilePage() {
             <p className="text-xs text-mp-navy/40">Puntos</p>
             <p className="mt-1 font-semibold text-mp-navy">{wallet.points.toLocaleString("es-MX")}</p>
           </div>
-          <div>
-            <p className="text-xs text-mp-navy/40">Vigencia</p>
-            <p className="mt-1 font-semibold text-mp-navy">
-              {new Date(wallet.validUntil).toLocaleDateString("es-MX", { month: "long", year: "numeric" })}
-            </p>
-          </div>
+          {memberSinceLabel(wallet.memberSince) && (
+            <div>
+              <p className="text-xs text-mp-navy/40">Socio desde</p>
+              <p className="mt-1 font-semibold text-mp-navy">{memberSinceLabel(wallet.memberSince)}</p>
+            </div>
+          )}
         </div>
 
         <button

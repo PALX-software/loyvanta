@@ -30,6 +30,9 @@ router.get("/", async (req: AuthedRequest, res) => {
     points: user.points,
     nextTier,
     pointsToNext: Math.max(pointsToNext, 0),
+    memberSince: user.memberSince,
+    // The membership does not expire: validUntil is no longer shown and stays only for
+    // app versions that still read it.
     validUntil: user.validUntil,
     // Points have no expiry process: no "points about to expire" warning. The fields stay
     // (always null) for app versions that still read them.

@@ -26,6 +26,8 @@ export interface WalletData {
   points: number;
   nextTier: Tier | null;
   pointsToNext: number;
+  // La membresía no vence: se muestra memberSince; validUntil ya no se muestra.
+  memberSince?: string | null;
   validUntil: string;
   isElite: boolean;
   activeCoupons: WalletCoupon[];

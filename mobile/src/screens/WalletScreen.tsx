@@ -241,7 +241,7 @@ export default function WalletScreen() {
         memberCode={wallet.memberCode}
         name={wallet.name}
         tier={wallet.tier}
-        validUntil={wallet.validUntil}
+        memberSince={wallet.memberSince}
       />
 
       <View style={styles.sectionHeader}>
