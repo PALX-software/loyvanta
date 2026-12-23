@@ -50,6 +50,8 @@ export async function seedEvalFixture(prisma: PrismaClient) {
         name, email, passwordHash, tier, points, validUntil,
         memberCode: `EV-${email.slice(0, 4).toUpperCase()}`,
         subscriptionStatus: sub,
+        // Elite needs a paid-through date that has not passed.
+        ...(sub === "ACTIVE" ? { subscriptionRenewsAt: new Date(Date.now() + 20 * 24 * 60 * 60 * 1000) } : {}),
         memberSince: daysAgo(ageDays),
         createdAt: daysAgo(ageDays),
       },

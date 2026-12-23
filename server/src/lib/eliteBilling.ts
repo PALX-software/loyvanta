@@ -1,6 +1,6 @@
 import Stripe from "stripe";
 import { prisma } from "./prisma";
-import { OPEN_STATUSES, updateStripeUser } from "./subscriptions";
+import { closeMercadoPagoPending, OPEN_STATUSES, updateStripeUser } from "./subscriptions";
 import {
   cancelStripeSubscription,
   isLiveStripeStatus,
@@ -140,23 +140,36 @@ export async function syncCheckoutSubscription(
   const local = toLocalSubscriptionStatus(sub?.status ?? "canceled");
 
   if (!sub || local !== "ACTIVE") {
-    // A late event for an old subscription must not replace the member's current one.
+    // A late event for an old subscription must not replace the member's current one;
+    // updateStripeUser also refuses it while another provider's subscription is open, or
+    // when no Stripe subscription is stored (the member switched to Mercado Pago).
     if (user.stripeSubscriptionId && user.stripeSubscriptionId !== subscriptionId) return null;
-    await updateStripeUser({
+    const applied = await updateStripeUser({
       where: { id: userId },
       data: { subscriptionStatus: local, stripeSubscriptionId: subscriptionId, subscriptionCancelAtPeriodEnd: false },
-    });
-    return local;
+    }, subscriptionId);
+    return applied ? local : null;
   }
 
-  // The member already has a Mercado Pago subscription open: this Stripe one is a
-  // duplicate across providers, so its charge is refunded and it is canceled.
+  // The member has a Mercado Pago subscription open. If it is only a pending checkout,
+  // the Stripe payment wins: the pending one is canceled in Mercado Pago and closed. If it
+  // is active (or was just paid), this Stripe one is a duplicate across providers, so its
+  // charge is refunded and it is canceled.
   const otherProvider = await prisma.subscription.findFirst({
     where: { userId, provider: { not: "STRIPE" }, status: { in: OPEN_STATUSES } },
   });
   if (otherProvider) {
-    await retireDuplicate(stripe, sub.id, `${otherProvider.provider.toLowerCase()}:${otherProvider.id}`);
-    return null;
+    const closed = otherProvider.status === "PENDING" && otherProvider.provider === "MERCADOPAGO"
+      ? (await closeMercadoPagoPending(otherProvider.id)).result
+      : "active";
+    if (closed === "active") {
+      await retireDuplicate(stripe, sub.id, `${otherProvider.provider.toLowerCase()}:${otherProvider.id}`);
+      return null;
+    }
+    console.warn("[elite] Pago de Stripe completado con un checkout de Mercado Pago pendiente; se cierra el pendiente", {
+      user: userId,
+      closed: otherProvider.id,
+    });
   }
 
   const customerId = idOf(sub.customer as string | { id: string });
@@ -174,7 +187,7 @@ export async function syncCheckoutSubscription(
   }
 
   const renewsAt = periodEndOf(kept);
-  await updateStripeUser({
+  const applied = await updateStripeUser({
     where: { id: userId },
     data: {
       subscriptionStatus: "ACTIVE",
@@ -183,6 +196,6 @@ export async function syncCheckoutSubscription(
       ...(customerId && !user.stripeCustomerId ? { stripeCustomerId: customerId } : {}),
       ...(renewsAt ? { subscriptionRenewsAt: renewsAt } : {}),
     },
-  });
-  return "ACTIVE";
+  }, kept.id);
+  return applied ? "ACTIVE" : null;
 }

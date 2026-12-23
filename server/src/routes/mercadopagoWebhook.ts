@@ -45,6 +45,8 @@ export async function handleMercadoPagoWebhook(req: Request, res: Response) {
     });
     if (!row) return res.json({ received: true, ignored: true });
     const result = await syncMercadoPagoSubscription(row.id);
+    // Concurrent updates kept winning: Mercado Pago retries the notification later.
+    if (result.ignored === "busy") return res.status(500).json({ error: "Intenta de nuevo" });
     return res.json({ received: true, ...(result.ignored ? { ignored: true } : {}) });
   }
 
@@ -56,7 +58,11 @@ export async function handleMercadoPagoWebhook(req: Request, res: Response) {
       where: { provider_providerSubscriptionId: { provider: "MERCADOPAGO", providerSubscriptionId: preapprovalId } },
     });
     if (!row) return res.json({ received: true, ignored: true });
-    const result = await syncMercadoPagoSubscription(row.id, { approvedPayment: payment?.payment?.status === "approved" });
+    const result = await syncMercadoPagoSubscription(row.id, {
+      approvedPayment: payment?.payment?.status === "approved",
+      paymentId: asId(payment?.payment?.id),
+    });
+    if (result.ignored === "busy") return res.status(500).json({ error: "Intenta de nuevo" });
     return res.json({ received: true, ...(result.ignored ? { ignored: true } : {}) });
   }
 

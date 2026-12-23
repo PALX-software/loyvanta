@@ -1,14 +1,19 @@
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { eliteWhere, isEliteNow, notEliteWhere } from "../src/lib/elite";
 import { prisma } from "../src/lib/prisma";
-import { MAX_POINTS } from "../src/lib/points";
+import { awardPoints, MAX_POINTS } from "../src/lib/points";
 import { api, bearer, createRetailer, createStore, registerUser, resetDb } from "./helpers";
+
+const DAY = 24 * 60 * 60 * 1000;
+// Elite needs a paid-through date that has not passed.
+const paidThrough = () => new Date(Date.now() + 30 * DAY);
 
 beforeEach(resetDb);
 afterAll(() => prisma.$disconnect());
 
 async function setup(subscriptionStatus = "ACTIVE", pointsPerUnit = 1) {
   const member = await registerUser();
-  const user = await prisma.user.update({ where: { id: member.userId }, data: { subscriptionStatus } });
+  const user = await prisma.user.update({ where: { id: member.userId }, data: { subscriptionStatus, subscriptionRenewsAt: paidThrough() } });
   const store = await createStore({ pointsPerUnit });
   const retailerToken = await createRetailer(store.id);
   const award = (body: Record<string, unknown>) =>
@@ -108,6 +113,58 @@ describe("Loyvanta Elite 2x on purchases", () => {
     expect(await prisma.pointsTransaction.count()).toBe(0);
     await award({ amountSpent: 7, ticketReference: "L-1" }).expect(200);
     expect((await prisma.user.findUniqueOrThrow({ where: { id: userId } })).points).toBe(MAX_POINTS - 1);
+  });
+});
+
+describe("Elite needs a paid-through date that has not passed", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("stops the 2x when no renewal is confirmed: 60 days without any webhook credits 1x", async () => {
+    const { userId } = await setup("ACTIVE");
+    const purchase = () => awardPoints(userId, 100, "Compra en tienda", { purchase: true });
+    expect((await purchase()).pointsEarned).toBe(200);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 60 * DAY);
+    expect((await purchase()).pointsEarned).toBe(100);
+    const txs = await prisma.pointsTransaction.findMany({ where: { userId }, orderBy: { createdAt: "asc" } });
+    expect(txs.map((t) => t.multiplier)).toEqual([2, 1]);
+  });
+
+  it("keeps the 2x during a 3-day grace after the renewal date, then ends it", async () => {
+    const { userId, award } = await setup("ACTIVE");
+    const renewsAt = new Date(Date.now() + DAY);
+    await prisma.user.update({ where: { id: userId }, data: { subscriptionRenewsAt: renewsAt } });
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(renewsAt.getTime() + 2 * DAY);
+    expect((await award({ amountSpent: 10, ticketReference: "G-1" }).expect(200)).body.pointsEarned).toBe(20);
+    vi.setSystemTime(renewsAt.getTime() + 3 * DAY + 1000);
+    expect((await award({ amountSpent: 10, ticketReference: "G-2" }).expect(200)).body.pointsEarned).toBe(10);
+  });
+
+  it("an ACTIVE status without any paid-through date is not Elite", async () => {
+    const { userId, award } = await setup("ACTIVE");
+    await prisma.user.update({ where: { id: userId }, data: { subscriptionRenewsAt: null } });
+    expect((await award({ amountSpent: 10 }).expect(200)).body.pointsEarned).toBe(10);
+  });
+
+  it("isEliteNow, eliteWhere and notEliteWhere agree on every case", async () => {
+    const { userId } = await setup("ACTIVE");
+    const now = new Date();
+    const cases = [
+      ["ACTIVE", false, null], ["ACTIVE", false, 10 * DAY], ["ACTIVE", false, -2 * DAY], ["ACTIVE", false, -4 * DAY],
+      ["ACTIVE", true, DAY], ["ACTIVE", true, -DAY], ["ACTIVE", true, null], ["PAST_DUE", false, 10 * DAY], ["CANCELED", true, DAY],
+    ] as const;
+    for (const [status, cancel, offset] of cases) {
+      const fields = {
+        subscriptionStatus: status,
+        subscriptionCancelAtPeriodEnd: cancel,
+        subscriptionRenewsAt: offset === null ? null : new Date(now.getTime() + offset),
+      };
+      await prisma.user.update({ where: { id: userId }, data: fields });
+      const elite = await prisma.user.count({ where: { id: userId, ...eliteWhere(now) } });
+      const notElite = await prisma.user.count({ where: { id: userId, ...notEliteWhere(now) } });
+      expect([elite, notElite]).toEqual(isEliteNow(fields, now) ? [1, 0] : [0, 1]);
+    }
   });
 });
 

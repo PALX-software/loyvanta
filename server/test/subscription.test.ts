@@ -35,7 +35,11 @@ vi.mock("../src/lib/stripe", async (importOriginal) => {
     return result(...args);
   };
   const subscription = (id: string) =>
-    fake.subs[id] ?? { id, status: fake.subscriptionStatus, customer: "cus_test_1", created: 1_700_000_000, latest_invoice: null };
+    fake.subs[id] ?? {
+      id, status: fake.subscriptionStatus, customer: "cus_test_1", created: 1_700_000_000, latest_invoice: null,
+      // Stripe always reports the paid-through date of the current period.
+      items: { data: [{ current_period_end: Math.floor((Date.now() + 30 * 86_400_000) / 1000) }] },
+    };
   let customerCount = 0;
   const client = {
     customers: {
@@ -49,12 +53,13 @@ vi.mock("../src/lib/stripe", async (importOriginal) => {
       sessions: {
         create: record("checkout.sessions.create", () => {
           if (fake.sessionCreateError) throw fake.sessionCreateError;
-          return { id: "cs_test_new", url: "https://checkout.stripe.test/cs_test_new" };
+          return { id: "cs_test_new", url: "https://checkout.stripe.com/c/pay/cs_test_new" };
         }),
         retrieve: async (id: string) => ({
           id, payment_status: "paid", subscription: "sub_test_1", customer: "cus_test_1", metadata: { userId: fake.userId },
         }),
         list: record("checkout.sessions.list", () => ({ data: fake.openSessions })),
+        expire: record("checkout.sessions.expire", (id: string) => ({ id, status: "expired" })),
       },
     },
     subscriptions: {
@@ -167,7 +172,10 @@ async function eliteMember(email = "ana@test.com", subscriptionId = "sub_test_1"
   const member = await registerUser(email);
   await prisma.user.update({
     where: { id: member.userId },
-    data: { subscriptionStatus: "ACTIVE", stripeSubscriptionId: subscriptionId, stripeCustomerId: `cus_${subscriptionId}` },
+    data: {
+      subscriptionStatus: "ACTIVE", stripeSubscriptionId: subscriptionId, stripeCustomerId: `cus_${subscriptionId}`,
+      subscriptionRenewsAt: new Date(Date.now() + 30 * 86_400_000),
+    },
   });
   return member;
 }
@@ -277,7 +285,7 @@ describe("POST /subscription/checkout", () => {
 
     const res = await api().post("/subscription/checkout").set(bearer(token));
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ url: "https://checkout.stripe.test/cs_test_new" });
+    expect(res.body).toEqual({ url: "https://checkout.stripe.com/c/pay/cs_test_new" });
     expect(methods()).toEqual(["customers.create", "subscriptions.list", "checkout.sessions.list", "checkout.sessions.create"]);
     expect(fake.calls[0].args[0]).toMatchObject({ email: "ana@test.com", metadata: { userId } });
     expect(fake.calls[0].args[1]).toEqual({ idempotencyKey: `elite-customer:${userId}` });
@@ -318,7 +326,7 @@ describe("POST /subscription/checkout", () => {
     fake.subscriptionStatus = "canceled";
     const res = await api().post("/subscription/checkout").set(bearer(token));
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ url: "https://checkout.stripe.test/cs_test_new" });
+    expect(res.body).toEqual({ url: "https://checkout.stripe.com/c/pay/cs_test_new" });
     expect(methods()).toEqual(["subscriptions.retrieve", "subscriptions.list", "checkout.sessions.list", "checkout.sessions.create"]);
     expect((await prisma.user.findUniqueOrThrow({ where: { id: userId } })).subscriptionStatus).toBe("CANCELED");
   });
@@ -387,12 +395,12 @@ describe("POST /subscription/checkout", () => {
     const { token, userId } = await registerUser();
     await prisma.user.update({ where: { id: userId }, data: { stripeCustomerId: "cus_test_1" } });
     fake.openSessions = [
-      { id: "cs_other", mode: "subscription", url: "https://checkout.stripe.test/cs_other", metadata: { userId: "someone-else" } },
-      { id: "cs_open", mode: "subscription", url: "https://checkout.stripe.test/cs_open", metadata: { userId } },
+      { id: "cs_other", mode: "subscription", url: "https://checkout.stripe.com/c/pay/cs_other", metadata: { userId: "someone-else" } },
+      { id: "cs_open", mode: "subscription", url: "https://checkout.stripe.com/c/pay/cs_open", metadata: { userId } },
     ];
     const res = await api().post("/subscription/checkout").set(bearer(token));
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ url: "https://checkout.stripe.test/cs_open" });
+    expect(res.body).toEqual({ url: "https://checkout.stripe.com/c/pay/cs_open" });
     expect(methods()).toEqual(["subscriptions.list", "checkout.sessions.list"]);
   });
 
@@ -408,7 +416,9 @@ describe("POST /subscription/checkout", () => {
     ]);
     const keys = fake.calls.filter((c) => c.method === "checkout.sessions.create").map((c) => (c.args[1] as any)?.idempotencyKey);
     expect(keys).toHaveLength(2);
-    expect(keys[0]).toMatch(new RegExp(`^elite-checkout:${userId}:cus_test_1:none:\\d+$`));
+    // Includes our pending Subscription row (the checkout attempt) both requests share.
+    const pending = await prisma.subscription.findFirstOrThrow({ where: { userId, status: "PENDING" } });
+    expect(keys[0]).toMatch(new RegExp(`^elite-checkout:${userId}:cus_test_1:none:${pending.id}:\\d+$`));
     expect(keys[1]).toBe(keys[0]);
   });
 });
@@ -651,7 +661,10 @@ const paidInvoice = (id: string, payment: Record<string, string>) => ({
 });
 
 function stripeSub(id: string, status: string, created: number, latestInvoice: unknown = null) {
-  return { id, status, customer: "cus_test_1", created, latest_invoice: latestInvoice, items: { data: [] } };
+  return {
+    id, status, customer: "cus_test_1", created, latest_invoice: latestInvoice,
+    items: { data: [{ current_period_end: Math.floor((Date.now() + 30 * 86_400_000) / 1000) }] },
+  };
 }
 
 async function memberWithCustomer(email = "ana@test.com") {
