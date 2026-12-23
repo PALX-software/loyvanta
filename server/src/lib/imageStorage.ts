@@ -7,8 +7,13 @@ export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const BUCKET = "loyvanta-stores";
 const KEY_PATTERN = "(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9]{13}-[0-9]{1,10})\\.(?:jpg|jpeg|png|webp)";
 const KEY = new RegExp(`^${KEY_PATTERN}$`, "i");
-/** Ruta que devuelve el endpoint de carga ("/uploads/<clave>"); no admite consulta ni otro origen. */
-const UPLOAD_PATH = new RegExp(`^/uploads/${KEY_PATTERN}$`, "i");
+/**
+ * Ruta que devuelve el endpoint de carga ("/uploads/<clave>"); no admite consulta ni otro origen.
+ * Sensible a mayúsculas: save() genera "/uploads/<uuid en minúsculas>.<jpg|png|webp>". Las
+ * claves antiguas ("<13 dígitos>-<dígitos>.<ext>") solo admiten la extensión en mayúsculas.
+ */
+const UPLOAD_PATH =
+  /^\/uploads\/(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:jpg|jpeg|png|webp)|[0-9]{13}-[0-9]{1,10}\.(?:[jJ][pP][eE]?[gG]|[pP][nN][gG]|[wW][eE][bB][pP]))$/;
 
 /**
  * Campos de imagen de perfiles (logo, portada, fachada): solo vacío, null o una ruta devuelta

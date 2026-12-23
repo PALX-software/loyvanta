@@ -21,6 +21,11 @@ const rejected = [
   "/uploads/cde93a2b-5bc5-44d1-92d0-7d4c7747a5c1.png/x",
   " /uploads/cde93a2b-5bc5-44d1-92d0-7d4c7747a5c1.png",
   "/uploads/logo.png",
+  // La ruta y la clave UUID son sensibles a mayúsculas, como las genera save().
+  "/UPLOADS/cde93a2b-5bc5-44d1-92d0-7d4c7747a5c1.png",
+  "/Uploads/cde93a2b-5bc5-44d1-92d0-7d4c7747a5c1.png",
+  "/uploads/CDE93A2B-5BC5-44D1-92D0-7D4C7747A5C1.png",
+  "/uploads/cde93a2b-5bc5-44d1-92d0-7d4c7747a5c1.PNG",
 ];
 
 describe("URLs de imagen en perfiles", () => {
