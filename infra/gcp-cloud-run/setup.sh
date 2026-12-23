@@ -61,7 +61,8 @@ Opciones:
                          desplegar con ella (revisión candidata, /ready y luego tráfico).
   --rotate QUÉ           Genera un valor nuevo aunque el secreto ya exista.
                          QUÉ: db (contraseña de la base), jwt (cierra todas las sesiones),
-                         lead-ip, all.
+                         lead-ip, all (todas menos la llave TOTP, que nunca se
+                         regenera aquí).
   --secrets-only         Solo prepara APIs, secretos y cuentas de servicio; no despliega.
   -h, --help             Muestra esta ayuda.
 
@@ -272,8 +273,10 @@ prepare_other_secrets() {
   else
     log "$SECRET_LEAD ya tiene valor; no se regenera (usa --rotate lead-ip para cambiarlo)."
   fi
-  # Solo si no existe: no forma parte de --rotate (ver SECRET_TOTP).
-  if needs_value "$SECRET_TOTP" never-rotated; then
+  # Solo si no tiene ninguna versión: ni --rotate all la regenera (ver SECRET_TOTP).
+  local totp_latest
+  totp_latest="$(latest_enabled_version "$SECRET_TOTP")" || exit 1
+  if [[ -z "$totp_latest" ]]; then
     generate_totp_key | add_secret_version_from_stdin "$SECRET_TOTP" >/dev/null
     log "Nueva versión de $SECRET_TOTP guardada en Secret Manager."
   else
