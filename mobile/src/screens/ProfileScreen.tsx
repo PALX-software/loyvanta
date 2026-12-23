@@ -7,6 +7,21 @@ import { useAuth } from "../context/AuthContext";
 import { confirmAsync, notify } from "../lib/dialogs";
 import { colors, radius, spacing, typography } from "../theme";
 
+// Mismos textos que la web (web/app/miembro/dashboard/elite/page.tsx).
+const PROVIDER_LABEL: Record<PaymentProvider, string> = {
+  mercadopago: "Mercado Pago (tarjeta o saldo)",
+  stripe: "Tarjeta de crédito o débito",
+};
+const SUBSCRIBE_LABEL: Record<PaymentProvider, string> = {
+  mercadopago: "Suscribirme con Mercado Pago",
+  stripe: "Suscribirme con tarjeta",
+};
+const PENDING_LABEL: Record<PaymentProvider, string> = { mercadopago: "Mercado Pago", stripe: "tarjeta" };
+const CANCEL_CONFIRM =
+  "Ya no se te volverá a cobrar. Conservas Elite y el doble de puntos hasta el fin del periodo que ya pagaste.";
+const CANCEL_CONFIRM_MP =
+  "Con Mercado Pago la cancelación es definitiva: no podrás reanudarla, pero podrás suscribirte de nuevo cuando termine el periodo.";
+
 export default function ProfileScreen() {
   const { user, logout } = useAuth();
   const [history, setHistory] = useState<HistoryItem[]>([]);
@@ -16,6 +31,8 @@ export default function ProfileScreen() {
   const [historyError, setHistoryError] = useState(false);
   const cancelInFlight = useRef(false);
   const [choice, setChoice] = useState<PaymentProvider | null>(null);
+  // «Elegir otra forma de pago» con un pago pendiente: el siguiente checkout lo reemplaza.
+  const [replacing, setReplacing] = useState(false);
 
   const loadSubscription = useCallback(async () => {
     try {
@@ -58,7 +75,9 @@ export default function ProfileScreen() {
     if (!selected) return;
     setSubLoading(true);
     try {
-      const { data } = await api.post<{ url: string }>("/member/elite/checkout", { provider: selected });
+      const body = subscription?.pendingCheckout ? { provider: selected, replacePending: true } : { provider: selected };
+      const { data } = await api.post<{ url: string }>("/member/elite/checkout", body);
+      setReplacing(false);
       await Linking.openURL(data.url);
     } catch (e) {
       if (isUnauthorized(e)) return;
@@ -75,10 +94,7 @@ export default function ProfileScreen() {
     try {
       const confirmed = await confirmAsync({
         title: "¿Cancelar Loyvanta Elite?",
-        message:
-          subscription?.provider === "mercadopago"
-            ? "Ya no se te volverá a cobrar. Conservas los beneficios Elite hasta el fin del periodo que ya pagaste. Con Mercado Pago la cancelación no se puede deshacer."
-            : "Ya no se te volverá a cobrar. Conservas los beneficios Elite hasta el fin del periodo que ya pagaste, y puedes reanudar antes de esa fecha.",
+        message: subscription?.provider === "mercadopago" ? `${CANCEL_CONFIRM}\n\n${CANCEL_CONFIRM_MP}` : CANCEL_CONFIRM,
         confirmText: "Cancelar suscripción",
         cancelText: "Mantener Elite",
         destructive: true,
@@ -158,26 +174,44 @@ export default function ProfileScreen() {
                   <Text style={styles.eliteButtonText}>{subLoading ? "..." : "Reanudar Elite"}</Text>
                 </Pressable>
               ) : (
-                <Pressable style={styles.eliteButtonOutline} onPress={handleCancel} disabled={subLoading} accessibilityRole="button">
-                  <Text style={styles.eliteButtonOutlineText}>{subLoading ? "..." : "Cancelar suscripción"}</Text>
-                </Pressable>
+                <>
+                  <Pressable style={styles.eliteButtonOutline} onPress={handleCancel} disabled={subLoading} accessibilityRole="button">
+                    <Text style={styles.eliteButtonOutlineText}>{subLoading ? "..." : "Cancelar suscripción"}</Text>
+                  </Pressable>
+                  <Text style={styles.eliteNote}>
+                    {subscription.provider === "mercadopago"
+                      ? "Al cancelar conservas Elite hasta el fin del periodo pagado. Con Mercado Pago la cancelación es definitiva; después podrás suscribirte de nuevo."
+                      : "Al cancelar conservas Elite hasta el fin del periodo pagado y ya no se renueva."}
+                  </Text>
+                </>
               )}
             </>
           ) : (
             <>
               <Text style={styles.eliteBadge}>★ LOYVANTA ELITE</Text>
               <Text style={styles.eliteText}>
-                Duplica tus puntos y desbloquea beneficios VIP al instante por ${subscription.priceMxn.toLocaleString("es-MX")} MXN al mes.
+                Gana el doble de puntos en tus compras por ${subscription.priceMxn.toLocaleString("es-MX")} MXN al mes, IVA incluido.
               </Text>
               <Text style={styles.eliteText}>Se renueva cada mes. Si cancelas, conservas Elite hasta el fin del periodo pagado.</Text>
-              {subscription.pendingCheckout ? (
-                <Pressable
-                  style={styles.eliteButton}
-                  onPress={() => subscription.pendingCheckout && Linking.openURL(subscription.pendingCheckout.url)}
-                  accessibilityRole="button"
-                >
-                  <Text style={styles.eliteButtonText}>Continuar pago pendiente</Text>
-                </Pressable>
+              {subscription.pendingCheckout && (
+                <Text style={styles.eliteText}>
+                  Tienes un pago con {PENDING_LABEL[subscription.pendingCheckout.provider]} sin terminar.
+                  {replacing ? " Al continuar, cerramos el pago pendiente y abrimos uno nuevo con la forma de pago que elijas." : ""}
+                </Text>
+              )}
+              {subscription.pendingCheckout && !replacing ? (
+                <>
+                  <Pressable
+                    style={styles.eliteButton}
+                    onPress={() => subscription.pendingCheckout && Linking.openURL(subscription.pendingCheckout.url)}
+                    accessibilityRole="button"
+                  >
+                    <Text style={styles.eliteButtonText}>Continuar pago</Text>
+                  </Pressable>
+                  <Pressable style={styles.eliteButtonOutline} onPress={() => setReplacing(true)} accessibilityRole="button">
+                    <Text style={styles.eliteButtonOutlineText}>Elegir otra forma de pago</Text>
+                  </Pressable>
+                </>
               ) : (
                 <>
                   {available.length > 1 && (
@@ -191,7 +225,7 @@ export default function ProfileScreen() {
                           accessibilityState={{ checked: selected === p }}
                         >
                           <Text style={[styles.providerText, selected === p && styles.providerTextSelected]}>
-                            {p === "mercadopago" ? "Mercado Pago" : "Tarjeta (Stripe)"}
+                            {PROVIDER_LABEL[p]}
                           </Text>
                         </Pressable>
                       ))}
@@ -204,7 +238,7 @@ export default function ProfileScreen() {
                     accessibilityRole="button"
                   >
                     <Text style={styles.eliteButtonText}>
-                      {subLoading ? "Abriendo pago..." : selected ? "Suscribirme" : "Próximamente"}
+                      {subLoading ? "Abriendo pago..." : selected ? SUBSCRIBE_LABEL[selected] : "Próximamente"}
                     </Text>
                   </Pressable>
                 </>
@@ -272,6 +306,7 @@ const styles = StyleSheet.create({
   },
   eliteBadge: { color: colors.secondary, fontWeight: "800", fontSize: 12, letterSpacing: 0.5 },
   eliteText: { color: colors.textMuted, fontSize: 12, marginTop: spacing.xs },
+  eliteNote: { color: colors.textMuted, fontSize: 11, marginTop: spacing.xs, textAlign: "center" },
   eliteButton: {
     marginTop: spacing.sm,
     backgroundColor: colors.secondary,

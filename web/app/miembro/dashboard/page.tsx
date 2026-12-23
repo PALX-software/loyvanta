@@ -59,7 +59,7 @@ export default function MemberHomePage() {
         >
           <div>
             <p className="text-xs font-bold tracking-wide text-mp-gold-dark">★ LOYVANTA ELITE</p>
-            <p className="mt-1 text-sm text-mp-navy/70">Duplica tus puntos y desbloquea beneficios VIP al instante.</p>
+            <p className="mt-1 text-sm text-mp-navy/70">Gana el doble de puntos en tus compras por $199 MXN al mes, IVA incluido.</p>
           </div>
           <span className="rounded-full bg-mp-navy px-4 py-2 text-xs font-bold text-white">Conocer más</span>
         </a>
