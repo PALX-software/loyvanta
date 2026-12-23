@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import { prisma } from "../lib/prisma";
-import { getStripe } from "../lib/stripe";
+import { getStripe, toLocalSubscriptionStatus } from "../lib/stripe";
+import { currentSubscription, syncCheckoutSubscription } from "../lib/eliteBilling";
 import Stripe from "stripe";
 
 export async function handleStripeWebhook(req: Request, res: Response) {
@@ -19,39 +20,35 @@ export async function handleStripeWebhook(req: Request, res: Response) {
     return res.status(400).send(`Webhook Error: ${message}`);
   }
 
+  // Events can arrive late, twice or out of order, so their payload is only a hint: each
+  // handler reads the subscription's current status from Stripe before changing Elite.
+  // A Stripe error answers 500 and Stripe redelivers the event later.
   switch (event.type) {
     case "checkout.session.completed": {
       const session = event.data.object as Stripe.Checkout.Session;
       const userId = session.metadata?.userId;
-      if (userId && session.subscription) {
-        await prisma.user.update({
-          where: { id: userId },
-          data: {
-            subscriptionStatus: "ACTIVE",
-            stripeSubscriptionId: session.subscription as string,
-          },
-        });
+      const subscriptionId = typeof session.subscription === "string" ? session.subscription : session.subscription?.id;
+      if (userId && subscriptionId) {
+        await syncCheckoutSubscription(stripe, userId, subscriptionId);
       }
       break;
     }
-    case "customer.subscription.updated": {
-      const sub = event.data.object as Stripe.Subscription;
-      const status = sub.status === "active" ? "ACTIVE" : sub.status === "past_due" ? "PAST_DUE" : "CANCELED";
-      const periodEnd = sub.items.data[0]?.current_period_end;
+    case "customer.subscription.updated":
+    case "customer.subscription.deleted": {
+      const { id } = event.data.object as Stripe.Subscription;
+      const tracked = await prisma.user.count({ where: { stripeSubscriptionId: id } });
+      if (!tracked) break;
+      const current = await currentSubscription(stripe, id);
+      const status = toLocalSubscriptionStatus(current?.status ?? "canceled");
+      const periodEnd = current?.items?.data?.[0]?.current_period_end;
       await prisma.user.updateMany({
-        where: { stripeSubscriptionId: sub.id },
+        where: { stripeSubscriptionId: id },
         data: {
           subscriptionStatus: status,
+          // Pending cancellation is only meaningful while Stripe still bills the period.
+          subscriptionCancelAtPeriodEnd: status === "ACTIVE" && Boolean(current?.cancel_at_period_end),
           ...(periodEnd ? { subscriptionRenewsAt: new Date(periodEnd * 1000) } : {}),
         },
-      });
-      break;
-    }
-    case "customer.subscription.deleted": {
-      const sub = event.data.object as Stripe.Subscription;
-      await prisma.user.updateMany({
-        where: { stripeSubscriptionId: sub.id },
-        data: { subscriptionStatus: "CANCELED" },
       });
       break;
     }

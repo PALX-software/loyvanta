@@ -4,7 +4,8 @@ import "dotenv/config";
 import { assertLocalDatabaseUrl } from "../src/lib/databaseSafety";
 
 if (process.env.NODE_ENV === "production") throw new Error("Demo seed is disabled in production.");
-assertLocalDatabaseUrl(process.env.DATABASE_URL, "loyvanta");
+// The web e2e suite (web/e2e) seeds its own isolated database with the same demo data.
+assertLocalDatabaseUrl(process.env.DATABASE_URL, process.env.LOYVANTA_E2E === "1" ? "loyvanta_e2e" : "loyvanta");
 
 const prisma = new PrismaClient();
 
@@ -19,6 +20,9 @@ function offset(metersNorth: number, metersEast: number) {
 }
 
 async function main() {
+  // Alerts reference stores, members and admins: remove them first so a reseed never fails.
+  await prisma.fraudAlertEvent.deleteMany();
+  await prisma.fraudAlert.deleteMany();
   await prisma.promotionRedemption.deleteMany();
   await prisma.promotion.deleteMany();
   await prisma.retailer.deleteMany();

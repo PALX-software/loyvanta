@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useRef, useState } from "react";
 import { useFocusEffect } from "@react-navigation/native";
 import {
   ActivityIndicator,
@@ -9,9 +9,10 @@ import {
   Text,
   View,
 } from "react-native";
-import { api } from "../api/client";
-import { HistoryItem, WalletData } from "../api/types";
+import { api, isNoResponse, isUnauthorized, serverMessage } from "../api/client";
+import { ClaimRewardResult, HistoryItem, Reward, WalletCoupon, WalletData } from "../api/types";
 import MembershipCard from "../components/MembershipCard";
+import { confirmAsync, notify } from "../lib/dialogs";
 import { colors, radius, spacing, typography } from "../theme";
 
 function daysUntil(iso: string) {
@@ -23,6 +24,28 @@ function daysUntil(iso: string) {
   return new Date(iso).toLocaleDateString("es-MX", { day: "numeric", month: "short" });
 }
 
+function pts(n: number) {
+  return `${n.toLocaleString("es-MX")} pts`;
+}
+
+function httpStatus(err: unknown) {
+  return (err as { response?: { status?: number } }).response?.status;
+}
+
+/** Friendly Spanish message for a failed reward claim (401 and no-response are handled by the caller). */
+function claimErrorMessage(err: unknown) {
+  const status = httpStatus(err);
+  if (status === 409) {
+    // The server sends specific Spanish reasons: insufficient points, price changed, already claimed.
+    return serverMessage(err) ?? "Tu saldo, el costo o la disponibilidad cambiaron. Actualizamos tu billetera.";
+  }
+  if (status === 404) return "Esta recompensa venció o ya no está disponible.";
+  if (status === 400) return "No pudimos confirmar el costo de la recompensa. Actualizamos el catálogo; inténtalo de nuevo.";
+  if (status === 403) return "Esta sesión no permite obtener recompensas. Inicia sesión como miembro.";
+  if (status === 429) return "Hay demasiadas solicitudes. Espera un momento y revisa tu billetera.";
+  return "Ocurrió un problema al obtener la recompensa. Revisa tu billetera antes de volver a intentarlo.";
+}
+
 export default function WalletScreen() {
   const [wallet, setWallet] = useState<WalletData | null>(null);
   const [history, setHistory] = useState<HistoryItem[]>([]);
@@ -30,21 +53,40 @@ export default function WalletScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [redeemingId, setRedeemingId] = useState<string | null>(null);
+  const [rewards, setRewards] = useState<Reward[] | null>(null);
+  const [rewardsError, setRewardsError] = useState(false);
+  const [claimingId, setClaimingId] = useState<string | null>(null);
+
+  // Focus and post-action reloads can overlap: only the latest one may write state.
+  const loadSeq = useRef(0);
 
   const load = useCallback(async () => {
+    const seq = ++loadSeq.current;
+    // The catalog is optional: if it fails, the wallet still renders with a retry for rewards.
+    const rewardsReq = api.get<Reward[]>("/wallet/rewards").then(
+      (res) => res.data,
+      () => null
+    );
     try {
       setError(null);
-      const [walletRes, historyRes] = await Promise.all([
+      const [walletRes, historyRes, rewardsData] = await Promise.all([
         api.get<WalletData>("/wallet"),
         api.get<HistoryItem[]>("/wallet/history"),
+        rewardsReq,
       ]);
+      if (seq !== loadSeq.current) return;
       setWallet(walletRes.data);
       setHistory(historyRes.data.slice(0, 5));
+      setRewards(rewardsData);
+      setRewardsError(rewardsData === null);
     } catch {
+      if (seq !== loadSeq.current) return;
       setError("No se pudo cargar tu billetera. Verifica tu conexión.");
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (seq === loadSeq.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, []);
 
@@ -54,13 +96,104 @@ export default function WalletScreen() {
     }, [load])
   );
 
-  async function handleRedeem(userCouponId: string) {
-    setRedeemingId(userCouponId);
+  // Ref-based guard shared by redeem and claim: React state updates are async, so a fast
+  // double tap could otherwise open two confirmations or send two requests.
+  const actionInFlight = useRef(false);
+
+  // One reload at a time from the catalog's retry link.
+  const retrying = useRef(false);
+  async function retryLoad() {
+    if (retrying.current) return;
+    retrying.current = true;
     try {
-      await api.post(`/coupons/${userCouponId}/redeem`);
+      await load();
+    } finally {
+      retrying.current = false;
+    }
+  }
+
+  async function handleRedeem(coupon: WalletCoupon) {
+    if (actionInFlight.current) return;
+    actionInFlight.current = true;
+    try {
+      const confirmed = await confirmAsync({
+        title: `¿Canjear "${coupon.title}"?`,
+        message:
+          "Hazlo frente al personal de caja: muestra esto en caja al confirmar. El canje no se puede deshacer y el cupón dejará de estar disponible.",
+        confirmText: "Canjear ahora",
+      });
+      if (!confirmed) return;
+
+      setRedeemingId(coupon.id);
+      try {
+        await api.post(`/coupons/${coupon.id}/redeem`);
+        const time = new Date().toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" });
+        notify("Cupón canjeado", `${coupon.title} (${coupon.value}) · ${time} · Muestra este mensaje en caja.`);
+      } catch (err) {
+        if (isUnauthorized(err)) return; // Session expired: the interceptor already returns to login.
+        if (isNoResponse(err)) {
+          notify(
+            "No pudimos confirmar el canje",
+            "Revisa tu conexión. Actualizamos tu billetera: si el cupón ya no aparece, sí se canjeó."
+          );
+        } else {
+          const status = (err as { response?: { status?: number } }).response?.status;
+          notify(
+            "No se pudo canjear",
+            status === 400 || status === 404
+              ? "Este cupón ya fue canjeado o venció."
+              : "Ocurrió un problema al canjear el cupón. Intenta de nuevo en un momento."
+          );
+        }
+      }
+      // Refresh after success, failure or an uncertain result so the list reflects the server.
       await load();
     } finally {
       setRedeemingId(null);
+      actionInFlight.current = false;
+    }
+  }
+
+  async function handleClaim(reward: Reward, balance: number) {
+    if (actionInFlight.current || balance < reward.pointsCost) return;
+    actionInFlight.current = true;
+    try {
+      const cost = pts(reward.pointsCost);
+      const confirmed = await confirmAsync({
+        title: `¿Obtener "${reward.title}"?`,
+        message: `Se descontarán ${cost} de tu saldo y tu nivel puede cambiar. El cupón se guardará en tu billetera para usarlo después.`,
+        confirmText: `Confirmar por ${cost}`,
+      });
+      if (!confirmed) return;
+
+      setClaimingId(reward.id);
+      try {
+        // pointsCost confirms the price the member saw; the server rejects it with 409 if it changed.
+        // Identity comes only from the session token added by the API client.
+        const { data } = await api.post<ClaimRewardResult>(
+          `/wallet/rewards/${encodeURIComponent(reward.id)}/claim`,
+          { pointsCost: reward.pointsCost }
+        );
+        notify(
+          "Recompensa obtenida",
+          `Guardamos "${reward.title}" en tus cupones activos. Tu saldo es de ${pts(data.points)}.`
+        );
+      } catch (err) {
+        if (isUnauthorized(err)) return; // Session expired: the interceptor already returns to login.
+        if (isNoResponse(err)) {
+          notify(
+            "No pudimos confirmar la recompensa",
+            "Revisa tu conexión. Actualizamos tu billetera: si el cupón aparece en tus cupones activos, sí se obtuvo y se descontaron los puntos."
+          );
+        } else {
+          notify("No se pudo obtener la recompensa", claimErrorMessage(err));
+        }
+      }
+      // Refresh balance, coupons and catalog after success, failure or an uncertain result.
+      await load();
+    } finally {
+      setClaimingId(null);
+      actionInFlight.current = false;
     }
   }
 
@@ -83,6 +216,7 @@ export default function WalletScreen() {
     );
   }
 
+  const busy = redeemingId !== null || claimingId !== null;
   const perks = wallet.activeCoupons.filter((c) => c.type === "PERK" && !c.store);
   const coupons = wallet.activeCoupons.filter((c) => !(c.type === "PERK" && !c.store));
 
@@ -130,14 +264,67 @@ export default function WalletScreen() {
             <Text style={styles.couponExpiry}>Expira {daysUntil(c.expiresAt)}</Text>
             <Pressable
               style={styles.couponButton}
-              onPress={() => handleRedeem(c.id)}
-              disabled={redeemingId === c.id}
+              onPress={() => handleRedeem(c)}
+              disabled={busy}
+              accessibilityRole="button"
+              accessibilityLabel={`Canjear ${c.title}`}
             >
               <Text style={styles.couponButtonText}>{redeemingId === c.id ? "..." : "CANJEAR"}</Text>
             </Pressable>
           </View>
         ))}
       </ScrollView>
+
+      <View style={styles.sectionHeader}>
+        <Text style={styles.sectionTitle}>Recompensas con puntos</Text>
+      </View>
+      {rewards === null ? (
+        rewardsError ? (
+          <View style={styles.rewardsNotice}>
+            <Text style={styles.emptyText}>No pudimos cargar las recompensas.</Text>
+            <Pressable onPress={retryLoad} accessibilityRole="button" accessibilityLabel="Reintentar cargar recompensas">
+              <Text style={styles.sectionLink}>REINTENTAR</Text>
+            </Pressable>
+          </View>
+        ) : (
+          <ActivityIndicator color={colors.primary} />
+        )
+      ) : rewards.length === 0 ? (
+        <Text style={styles.emptyText}>No hay nuevas recompensas por ahora.</Text>
+      ) : (
+        rewards.map((r) => {
+          const affordable = wallet.points >= r.pointsCost;
+          const missing = r.pointsCost - wallet.points;
+          return (
+            <View key={r.id} style={styles.rewardCard}>
+              <View style={styles.rewardHeader}>
+                <Text style={styles.rewardStore}>{(r.store ?? "Loyvanta").toUpperCase()}</Text>
+                <Text style={styles.rewardCost}>{pts(r.pointsCost)}</Text>
+              </View>
+              <Text style={styles.rewardTitle}>{r.title}</Text>
+              {!!r.description && <Text style={styles.rewardDescription}>{r.description}</Text>}
+              <Text style={styles.rewardExpiry}>Vence {daysUntil(r.expiresAt)}</Text>
+              {affordable ? (
+                <Pressable
+                  style={[styles.rewardButton, busy && styles.rewardButtonDisabled]}
+                  onPress={() => handleClaim(r, wallet.points)}
+                  disabled={busy}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Obtener ${r.title} por ${pts(r.pointsCost)}`}
+                >
+                  <Text style={styles.rewardButtonText}>
+                    {claimingId === r.id ? "Procesando…" : `OBTENER POR ${pts(r.pointsCost).toUpperCase()}`}
+                  </Text>
+                </Pressable>
+              ) : (
+                <View style={styles.rewardLocked} accessible accessibilityRole="text" accessibilityLabel={`Te faltan ${pts(missing)} para ${r.title}`}>
+                  <Text style={styles.rewardLockedText}>Te faltan {pts(missing)}</Text>
+                </View>
+              )}
+            </View>
+          );
+        })
+      )}
 
       {perks.length > 0 && (
         <>
@@ -221,6 +408,38 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   couponButtonText: { color: colors.primary, fontWeight: "800", fontSize: 12 },
+  rewardsNotice: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  rewardCard: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    padding: spacing.md,
+    marginBottom: spacing.sm,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  rewardHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  rewardStore: { ...typography.label, color: colors.textSecondary, letterSpacing: 0.5, flexShrink: 1 },
+  rewardCost: { ...typography.label, color: colors.secondaryDark },
+  rewardTitle: { fontWeight: "700", fontSize: 15, color: colors.textPrimary, marginTop: spacing.xs },
+  rewardDescription: { ...typography.caption, color: colors.textSecondary, marginTop: 2 },
+  rewardExpiry: { fontSize: 11, color: colors.textMuted, marginTop: spacing.xs },
+  rewardButton: {
+    marginTop: spacing.sm,
+    backgroundColor: colors.primary,
+    borderRadius: radius.sm,
+    paddingVertical: 10,
+    alignItems: "center",
+  },
+  rewardButtonDisabled: { opacity: 0.6 },
+  rewardButtonText: { color: colors.textOnPrimary, fontWeight: "800", fontSize: 12 },
+  rewardLocked: {
+    marginTop: spacing.sm,
+    backgroundColor: colors.background,
+    borderRadius: radius.sm,
+    paddingVertical: 10,
+    alignItems: "center",
+  },
+  rewardLockedText: { color: colors.textSecondary, fontWeight: "700", fontSize: 12 },
   perksRow: { flexDirection: "row", gap: spacing.sm },
   perkCard: {
     flex: 1,

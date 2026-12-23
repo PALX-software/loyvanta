@@ -37,13 +37,18 @@ export default function NuevoLocatarioPage() {
   const coverInputRef = useRef<HTMLInputElement>(null);
 
   async function uploadFile(setUrl: (url: string) => void, file: File) {
+    setError(null);
     const form = new FormData();
     form.append("file", file);
-    const result = await apiFetch<{ url: string }>("/admin/plaza/upload", ADMIN_TOKEN_KEY, {
-      method: "POST",
-      body: form,
-    });
-    setUrl(result.url);
+    try {
+      const result = await apiFetch<{ url: string }>("/admin/plaza/upload", ADMIN_TOKEN_KEY, {
+        method: "POST",
+        body: form,
+      });
+      setUrl(result.url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo subir la imagen");
+    }
   }
 
   async function handleSubmit(e: React.FormEvent) {

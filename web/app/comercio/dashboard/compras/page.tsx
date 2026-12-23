@@ -16,6 +16,15 @@ interface Purchase {
   amountSpent: number;
   storeName: string;
   ticketReference?: string;
+  // One key per submit attempt; retries of that attempt reuse it so the server
+  // never credits the same purchase twice.
+  idempotencyKey: string;
+}
+
+function newIdempotencyKey() {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  // randomUUID needs a secure context; fall back for plain-HTTP local networks.
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 type Checkout =
@@ -23,8 +32,10 @@ type Checkout =
   | { step: "login"; checkAward?: boolean }
   | { step: "inactive" }
   | { step: "review"; purchase: Purchase; estimated: number }
-  | { step: "rejected"; purchase: Purchase; reason: "duplicate" | "balance" }
-  | { step: "uncertain"; purchase: Purchase }
+  | { step: "rejected"; purchase: Purchase; reason: "duplicate" | "balance" | "key" }
+  | { step: "rejected"; purchase: Purchase; reason: "limit"; message: string }
+  // error: why the last retry failed; the purchase and its idempotencyKey are kept.
+  | { step: "uncertain"; purchase: Purchase; error?: string }
   | { step: "success"; purchase: Purchase; result: AwardResult };
 
 const MAX_AMOUNT = 100000;
@@ -124,7 +135,10 @@ export default function RegistrarCompraPage() {
       }
       setCheckout({
         step: "review",
-        purchase: { memberCode: code, amountSpent, storeName: store.name, ticketReference: reference || undefined },
+        purchase: {
+          memberCode: code, amountSpent, storeName: store.name, ticketReference: reference || undefined,
+          idempotencyKey: newIdempotencyKey(),
+        },
         estimated,
       });
     } catch (err) {
@@ -143,28 +157,48 @@ export default function RegistrarCompraPage() {
   }
 
   async function confirmPurchase() {
-    if (pending.current || checkout.step !== "review" || !sameSession()) return;
+    if (pending.current || (checkout.step !== "review" && checkout.step !== "uncertain") || !sameSession()) return;
     const { purchase } = checkout;
+    // The first attempt may have landed: only a definitive answer may drop this purchase and its key.
+    const retrying = checkout.step === "uncertain";
     pending.current = "award";
     setBusy(true);
     try {
       const result = await apiFetch<AwardResult>("/retailer/points/award", RETAILER_TOKEN_KEY, {
         method: "POST",
+        headers: { "Idempotency-Key": purchase.idempotencyKey },
         body: JSON.stringify({
           memberCode: purchase.memberCode,
           amountSpent: purchase.amountSpent,
           ticketReference: purchase.ticketReference,
         }),
         signal: AbortSignal.timeout(60000),
+        outcomeUnknown: retrying,
       });
       if (sameSession()) setCheckout({ step: "success", purchase, result });
     } catch (err) {
       if (!sameSession()) return;
       const status = err instanceof ApiError ? err.status : null;
-      if (err instanceof ApiError && status === 403 && err.message === "Comercio inactivo") {
+      const message = err instanceof ApiError ? err.message : "";
+      if (status === 409 && message === "Esta clave de idempotencia ya se usó para otra compra") {
+        setCheckout({ step: "rejected", purchase, reason: "key" });
+      } else if (status === 409 && err instanceof ApiError && err.code === "DAILY_LIMIT") {
+        // Definitive: a retry of an attempt that already landed is replayed before any limit check.
+        setCheckout({ step: "rejected", purchase, reason: "limit", message });
+      } else if (retrying && !(status === 401 || (status === 403 && message !== "Comercio inactivo"))) {
+        // Inactive store, member not found, rate limit or network: none of them says whether
+        // the first attempt was credited. Stay here so a retry reuses the same key.
+        setCheckout({
+          step: "uncertain",
+          purchase,
+          error: status === 429
+            ? "Hay demasiadas solicitudes. Espera un momento y vuelve a reintentar."
+            : "El reintento no se pudo completar. Vuelve a intentarlo en unos momentos.",
+        });
+      } else if (status === 403 && message === "Comercio inactivo") {
         setCheckout({ step: "inactive" });
       } else if (status === 401 || status === 403) {
-        endSession(false);
+        endSession(retrying);
       } else if (err instanceof ApiError && status === 409 && err.message === "Ticket ya registrado") {
         setCheckout({ step: "rejected", purchase, reason: "duplicate" });
       } else if (err instanceof ApiError && status === 409 && err.message === "El saldo excedería el límite permitido") {
@@ -282,15 +316,31 @@ export default function RegistrarCompraPage() {
             )}
             {checkout.step === "rejected" && (
               <p role="alert" className="rounded-lg bg-amber-50 p-4 text-sm text-amber-950">
-                {checkout.reason === "duplicate"
+                {checkout.reason === "limit"
+                  ? checkout.message
+                  : checkout.reason === "duplicate"
                   ? "Ticket ya registrado. Este folio ya se usó en tu tienda. No registres el mismo ticket con otro folio."
-                  : "El saldo excedería el límite permitido. Consulta a la administración de la plaza."}
+                  : checkout.reason === "key"
+                    ? "Este registro coincide con otra compra ya guardada y no se acreditaron puntos con él. Revisa los movimientos del miembro antes de registrar la compra de nuevo."
+                    : "El saldo excedería el límite permitido. Consulta a la administración de la plaza."}
               </p>
             )}
             {checkout.step === "uncertain" && (
               <p role="alert" className="rounded-lg bg-amber-50 p-4 text-sm text-amber-950">
-                No pudimos confirmar el registro. Pide al cliente que revise sus movimientos y evita duplicar el ticket.
+                {checkout.purchase.ticketReference
+                  ? "No pudimos confirmar el registro. Pide al cliente que revise sus movimientos y evita duplicar el ticket."
+                  : "No pudimos confirmar el registro. Puedes reintentar: si la compra ya se registró, no se acreditará dos veces."}
               </p>
+            )}
+            {checkout.step === "uncertain" && checkout.error && (
+              <p role="alert" className="mt-3 text-sm font-semibold text-red-700">{checkout.error}</p>
+            )}
+            {/* Retrying reuses this attempt's Idempotency-Key. With a folio, a retry after a
+                lost success would read as "Ticket ya registrado", so it is not offered. */}
+            {checkout.step === "uncertain" && !checkout.purchase.ticketReference && (
+              <button disabled={busy} onClick={confirmPurchase} className={`mt-5 mr-3 ${primary}`}>
+                {busy ? "Reintentando…" : "Reintentar registro"}
+              </button>
             )}
             {checkout.step === "success" && (
               <div role="status">
@@ -301,7 +351,7 @@ export default function RegistrarCompraPage() {
               </div>
             )}
             {checkout.step !== "review" && (
-              <button onClick={reset} className={`mt-5 ${primary}`}>Nueva compra</button>
+              <button onClick={reset} disabled={busy} className={`mt-5 ${primary}`}>Nueva compra</button>
             )}
           </>
         )}

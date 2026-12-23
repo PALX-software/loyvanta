@@ -1,7 +1,8 @@
 import { Prisma } from "@prisma/client";
-import { Router } from "express";
+import { Response, Router } from "express";
 import { z } from "zod";
-import { awardPoints, BalanceLimitError, InactiveStoreError, MAX_POINTS } from "../lib/points";
+import { DAILY_LIMIT_MESSAGE, DailyLimitError, recordLimitAlert } from "../lib/fraud";
+import { awardLedgerId, awardPoints, BalanceLimitError, InactiveStoreError, MAX_POINTS } from "../lib/points";
 import { prisma } from "../lib/prisma";
 import { saveUpload, upload } from "../lib/upload";
 import { AuthedRequest, requireRole } from "../middleware/auth";
@@ -106,8 +107,14 @@ router.get("/promotions", async (req: AuthedRequest, res) => {
 const createPromotionSchema = z.object({
   title: z.string().min(2),
   description: z.string().min(2),
-  pointsCost: z.number().int().positive(),
-  expiresAt: z.string(),
+  pointsCost: z.number().int().positive().max(1_000_000),
+  // Today or later. The web sends the chosen day as UTC midnight, so allow one day
+  // of time-zone lag before "today" in UTC.
+  expiresAt: z.string().refine((value) => {
+    const time = new Date(value).getTime();
+    const startOfUtcDay = new Date(new Date().toISOString().slice(0, 10)).getTime();
+    return Number.isFinite(time) && time >= startOfUtcDay - 24 * 60 * 60 * 1000;
+  }, "La vigencia debe ser una fecha válida a partir de hoy"),
 });
 
 router.post("/promotions", async (req: AuthedRequest, res) => {
@@ -146,8 +153,11 @@ router.patch("/promotions/:id", async (req: AuthedRequest, res) => {
 });
 
 router.patch("/store", async (req: AuthedRequest, res) => {
+  // The points rate is a plaza-wide business rule: only the admin may set it.
+  if (req.body && typeof req.body === "object" && "pointsPerUnit" in req.body) {
+    return res.status(400).json({ error: "Solo la administración de la plaza puede cambiar la tasa de puntos" });
+  }
   const schema = z.object({
-    pointsPerUnit: z.number().positive().optional(),
     tagline: z.string().optional(),
     perks: z.string().optional(),
     logoUrl: z.string().optional(),
@@ -164,7 +174,8 @@ router.patch("/store", async (req: AuthedRequest, res) => {
   res.json(updated);
 });
 
-const MAX_AMOUNT_SPENT = 100000;
+// Keep the daily MXN limit per store (lib/fraud.ts) at or above this amount.
+export const MAX_AMOUNT_SPENT = 100000;
 
 const awardSchema = z.object({
   memberCode: z.string().trim().min(1),
@@ -175,14 +186,63 @@ const awardSchema = z.object({
 // Registers a purchase at the retailer's own store: the cashier enters the member's
 // code (shown as QR in the member app) and the ticket amount; points are computed
 // from the store's pointsPerUnit. This is how members earn points for purchases.
+// Optional Idempotency-Key header: one key per submit attempt, reused on its retries.
+// Without a receipt number, a repeated key for the same member and amount replays the
+// original result (200, `replayed: true`) without crediting again; a repeated key for
+// a different purchase is rejected with 409. A receipt number, when given, takes
+// precedence and keeps its own "Ticket ya registrado" 409.
+const idempotencyKeySchema = z.string().regex(/^[A-Za-z0-9_-]{8,128}$/);
+
+// Answers a repeated Idempotency-Key: the original result for the same member and
+// amount, or 409 when the key belongs to a different purchase.
+async function replayPurchase(
+  res: Response,
+  storeId: string,
+  idempotencyKey: string,
+  member: { id: string; name: string; memberCode: string },
+  amountSpent: number
+) {
+  const id = awardLedgerId({ storeId, idempotencyKey }) as string;
+  const previous = await prisma.pointsTransaction.findUnique({ where: { id } });
+  if (!previous || previous.userId !== member.id || previous.amountSpent !== amountSpent) {
+    return res.status(409).json({ error: "Esta clave de idempotencia ya se usó para otra compra" });
+  }
+  const current = await prisma.user.findUniqueOrThrow({ where: { id: member.id }, select: { points: true, tier: true } });
+  return res.json({
+    member: { name: member.name, memberCode: member.memberCode, tier: current.tier },
+    pointsEarned: previous.amount,
+    totalPoints: current.points,
+    tier: current.tier,
+    replayed: true,
+  });
+}
+
 router.post("/points/award", async (req: AuthedRequest, res) => {
   const parsed = awardSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
   const { memberCode, amountSpent, ticketReference } = parsed.data;
+  const rawKey = req.get("Idempotency-Key");
+  const parsedKey = rawKey === undefined ? undefined : idempotencyKeySchema.safeParse(rawKey);
+  if (parsedKey && !parsedKey.success) {
+    return res.status(400).json({ error: "Idempotency-Key no válida: usa de 8 a 128 letras, números, guiones o guiones bajos" });
+  }
+  const idempotencyKey = ticketReference ? undefined : parsedKey?.data;
   const store = await getOwnStore(req.userId as string);
-  if (!store.active) return res.status(403).json({ error: "Comercio inactivo" });
-
   const member = await prisma.user.findUnique({ where: { memberCode: memberCode.toUpperCase() } });
+
+  // A retry of a purchase that already landed must replay it even if the store was
+  // deactivated or the balance changed since, so the cashier's attempt can resolve.
+  if (idempotencyKey && member) {
+    const id = awardLedgerId({ storeId: store.id, idempotencyKey }) as string;
+    const landed = await prisma.pointsTransaction.findUnique({ where: { id }, select: { userId: true, amountSpent: true } });
+    // Only an exact retry (same member and amount) replays early; anything else follows the
+    // normal checks, so an inactive store cannot probe which member codes exist.
+    if (landed && landed.userId === member.id && landed.amountSpent === amountSpent) {
+      return replayPurchase(res, store.id, idempotencyKey, member, amountSpent);
+    }
+  }
+
+  if (!store.active) return res.status(403).json({ error: "Comercio inactivo" });
   if (!member) return res.status(404).json({ error: "Miembro no encontrado" });
 
   const pointsEarned = Math.round(amountSpent * store.pointsPerUnit);
@@ -194,24 +254,36 @@ router.post("/points/award", async (req: AuthedRequest, res) => {
   }
 
   try {
-    const { points: totalPoints, tier } = await awardPoints(member.id, pointsEarned, "Compra en tienda", {
+    // pointsEarned is what was actually credited (includes the Elite 2x when it applied).
+    const { points: totalPoints, tier, pointsEarned: credited } = await awardPoints(member.id, pointsEarned, "Compra en tienda", {
       storeId: store.id,
       amountSpent,
       ticketReference,
+      idempotencyKey,
+      purchase: true,
     });
     res.json({
       member: { name: member.name, memberCode: member.memberCode, tier },
-      pointsEarned,
+      pointsEarned: credited,
       totalPoints,
       tier,
     });
   } catch (err) {
     if (err instanceof InactiveStoreError) return res.status(403).json({ error: "Comercio inactivo" });
+    if (err instanceof DailyLimitError) {
+      // Nothing was credited; leave a trace for the plaza's review (ids only).
+      // A failure to record the alert must not hide the limit from the cashier.
+      await recordLimitAlert(member.id, store.id, err).catch((alertErr) => console.error(alertErr));
+      return res.status(409).json({ error: DAILY_LIMIT_MESSAGE, code: "DAILY_LIMIT" });
+    }
     if (err instanceof BalanceLimitError) {
       return res.status(409).json({ error: "El saldo excedería el límite permitido" });
     }
     if (ticketReference && err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
       return res.status(409).json({ error: "Ticket ya registrado" });
+    }
+    if (idempotencyKey && err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+      return replayPurchase(res, store.id, idempotencyKey, member, amountSpent);
     }
     throw err;
   }

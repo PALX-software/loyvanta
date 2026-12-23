@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { apiFetch, RETAILER_TOKEN_KEY } from "../../../lib/api";
+import { LoadingState } from "../../../lib/resource";
 
 interface Promotion {
   id: string;
@@ -13,6 +14,12 @@ interface Promotion {
   redemptions: number;
 }
 
+// The API accepts promotions that expire today or later.
+function localToday() {
+  const now = new Date();
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
+
 const emptyForm = { title: "", description: "", pointsCost: "", expiresAt: "" };
 
 export default function PromotionsPage() {
@@ -20,36 +27,59 @@ export default function PromotionsPage() {
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   function load() {
     apiFetch<Promotion[]>("/retailer/promotions", RETAILER_TOKEN_KEY)
-      .then(setPromotions)
+      .then((rows) => {
+        setPromotions(rows);
+        setLoadFailed(false);
+      })
+      .catch(() => setLoadFailed(true))
       .finally(() => setLoading(false));
+  }
+
+  function retry() {
+    setLoading(true);
+    setLoadFailed(false);
+    load();
   }
 
   useEffect(load, []);
 
   async function createPromotion(e: React.FormEvent) {
     e.preventDefault();
-    await apiFetch("/retailer/promotions", RETAILER_TOKEN_KEY, {
-      method: "POST",
-      body: JSON.stringify({
-        title: form.title,
-        description: form.description,
-        pointsCost: Number(form.pointsCost),
-        expiresAt: new Date(form.expiresAt).toISOString(),
-      }),
-    });
+    setActionError(null);
+    try {
+      await apiFetch("/retailer/promotions", RETAILER_TOKEN_KEY, {
+        method: "POST",
+        body: JSON.stringify({
+          title: form.title,
+          description: form.description,
+          pointsCost: Number(form.pointsCost),
+          expiresAt: new Date(form.expiresAt).toISOString(),
+        }),
+      });
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "No se pudo publicar la oferta.");
+      return;
+    }
     setForm(emptyForm);
     setShowForm(false);
     load();
   }
 
   async function toggleActive(promo: Promotion) {
-    await apiFetch(`/retailer/promotions/${promo.id}`, RETAILER_TOKEN_KEY, {
-      method: "PATCH",
-      body: JSON.stringify({ active: !promo.active }),
-    });
+    setActionError(null);
+    try {
+      await apiFetch(`/retailer/promotions/${promo.id}`, RETAILER_TOKEN_KEY, {
+        method: "PATCH",
+        body: JSON.stringify({ active: !promo.active }),
+      });
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "No se pudo actualizar la oferta.");
+    }
     load();
   }
 
@@ -71,11 +101,11 @@ export default function PromotionsPage() {
       {showForm && (
         <form onSubmit={createPromotion} className="mt-6 grid gap-4 rounded-2xl bg-white p-6 shadow-sm sm:grid-cols-2">
           <Input label="Título de la oferta" value={form.title} onChange={(v) => setForm((f) => ({ ...f, title: v }))} required />
-          <Input label="Costo en puntos" type="number" value={form.pointsCost} onChange={(v) => setForm((f) => ({ ...f, pointsCost: v }))} required />
+          <Input label="Costo en puntos" type="number" min="1" max="1000000" value={form.pointsCost} onChange={(v) => setForm((f) => ({ ...f, pointsCost: v }))} required />
           <div className="sm:col-span-2">
             <Input label="Descripción" value={form.description} onChange={(v) => setForm((f) => ({ ...f, description: v }))} required />
           </div>
-          <Input label="Vigencia hasta" type="date" value={form.expiresAt} onChange={(v) => setForm((f) => ({ ...f, expiresAt: v }))} required />
+          <Input label="Vigencia hasta" type="date" min={localToday()} value={form.expiresAt} onChange={(v) => setForm((f) => ({ ...f, expiresAt: v }))} required />
           <div className="self-end">
             <button type="submit" className="rounded-lg bg-black px-6 py-2.5 text-xs font-bold tracking-wide text-white hover:bg-black/80">
               Publicar oferta
@@ -84,9 +114,11 @@ export default function PromotionsPage() {
         </form>
       )}
 
+      {actionError && <p role="alert" className="mt-4 text-xs font-semibold text-red-600">{actionError}</p>}
+
       <div className="mt-6 rounded-2xl bg-white p-6 shadow-sm">
-        {loading ? (
-          <p className="text-sm text-black/40">Cargando...</p>
+        {loading || loadFailed ? (
+          <LoadingState resource={{ failed: !loading && loadFailed, reload: retry }} label="tus campañas" className="text-black" />
         ) : (
           <table className="w-full text-left text-sm">
             <thead>
@@ -137,12 +169,16 @@ function Input({
   onChange,
   type = "text",
   required,
+  min,
+  max,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
   type?: string;
   required?: boolean;
+  min?: string;
+  max?: string;
 }) {
   return (
     <label className="block text-sm">
@@ -151,6 +187,8 @@ function Input({
         type={type}
         value={value}
         required={required}
+        min={min}
+        max={max}
         onChange={(e) => onChange(e.target.value)}
         className="mt-1.5 w-full rounded-lg border border-black/10 bg-white px-3 py-2 text-sm outline-none focus:border-black"
       />

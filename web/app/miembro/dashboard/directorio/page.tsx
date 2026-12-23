@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { apiFetch, MEMBER_TOKEN_KEY } from "../../../lib/api";
+import { useMemo, useState } from "react";
+import { LoadingState, useMemberResource } from "../memberData";
 
 interface Store {
   id: string;
@@ -21,12 +21,9 @@ const GRADIENTS = [
 ];
 
 export default function MemberDirectoryPage() {
-  const [stores, setStores] = useState<Store[]>([]);
+  const resource = useMemberResource<Store[]>("/stores");
+  const stores = useMemo(() => resource.data ?? [], [resource.data]);
   const [category, setCategory] = useState("Todos");
-
-  useEffect(() => {
-    apiFetch<Store[]>("/stores", MEMBER_TOKEN_KEY).then(setStores);
-  }, []);
 
   const categories = useMemo(() => {
     const counts = new Map<string, number>();
@@ -68,9 +65,13 @@ export default function MemberDirectoryPage() {
         </div>
 
         <div>
-          <p className="mb-4 text-sm text-mp-navy/50">
-            Mostrando <span className="font-bold text-mp-navy">{filtered.length}</span> de {stores.length} comercios
-          </p>
+          {resource.data ? (
+            <p className="mb-4 text-sm text-mp-navy/50">
+              Mostrando <span className="font-bold text-mp-navy">{filtered.length}</span> de {stores.length} comercios
+            </p>
+          ) : (
+            <div className="mb-4"><LoadingState resource={resource} label="los comercios" /></div>
+          )}
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {filtered.map((s, i) => (
               <div key={s.id} className="overflow-hidden rounded-2xl bg-white shadow-sm">

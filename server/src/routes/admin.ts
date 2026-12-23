@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { Router } from "express";
 import { z } from "zod";
@@ -8,6 +9,7 @@ const router = Router();
 router.use(requireRole("admin"));
 
 const POINTS_PER_MXN = 10;
+const pointsPerUnitSchema = z.number().finite().positive().max(10);
 
 router.get("/metrics", async (_req, res) => {
   const [totalMembers, totalStores, activeStores, earnAgg, redeemAgg, storeGroups, earnTimestamps, pendingStores] =
@@ -97,7 +99,7 @@ const createStoreSchema = z.object({
   logoUrl: z.string().optional(),
   coverUrl: z.string().optional(),
   independent: z.boolean().optional(),
-  pointsPerUnit: z.number().positive().optional(),
+  pointsPerUnit: pointsPerUnitSchema.optional(),
   retailer: z
     .object({
       name: z.string().min(2),
@@ -113,30 +115,36 @@ router.post("/stores", async (req, res) => {
   const { name, legalName, taxId, category, location, logoUrl, coverUrl, independent, pointsPerUnit, retailer } =
     parsed.data;
 
-  const store = await prisma.store.create({
-    data: {
-      name,
-      legalName,
-      taxId,
-      category,
-      location,
-      logoUrl,
-      coverUrl,
-      independent: independent ?? false,
-      pointsPerUnit: pointsPerUnit ?? 1,
-    },
-  });
-
-  if (retailer) {
-    const passwordHash = await bcrypt.hash(retailer.password, 10);
-    await prisma.retailer.create({
-      data: {
-        name: retailer.name,
-        email: retailer.email,
-        passwordHash,
-        storeId: store.id,
-      },
+  // Create the store and its retailer together so a taken e-mail leaves no orphan store.
+  const passwordHash = retailer ? await bcrypt.hash(retailer.password, 10) : null;
+  let store;
+  try {
+    store = await prisma.$transaction(async (tx) => {
+      const store = await tx.store.create({
+        data: {
+          name,
+          legalName,
+          taxId,
+          category,
+          location,
+          logoUrl,
+          coverUrl,
+          independent: independent ?? false,
+          pointsPerUnit: pointsPerUnit ?? 1,
+        },
+      });
+      if (retailer && passwordHash) {
+        await tx.retailer.create({
+          data: { name: retailer.name, email: retailer.email, passwordHash, storeId: store.id },
+        });
+      }
+      return store;
     });
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+      return res.status(409).json({ error: "Ya existe un comercio con ese correo" });
+    }
+    throw err;
   }
 
   const created = await prisma.store.findUnique({
@@ -148,7 +156,7 @@ router.post("/stores", async (req, res) => {
 
 router.patch("/stores/:id", async (req, res) => {
   const { id } = req.params;
-  const schema = z.object({ active: z.boolean().optional(), pointsPerUnit: z.number().positive().optional() });
+  const schema = z.object({ active: z.boolean().optional(), pointsPerUnit: pointsPerUnitSchema.optional() });
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
 

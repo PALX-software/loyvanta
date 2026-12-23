@@ -31,10 +31,13 @@ model User {
   stripeCustomerId         String?   @unique
   stripeSubscriptionId     String?   @unique
   subscriptionRenewsAt     DateTime?
+  // Member asked to cancel: Elite stays until subscriptionRenewsAt (end of the paid period).
+  subscriptionCancelAtPeriodEnd Boolean @default(false)
 
   transactions          PointsTransaction[]
   userCoupons           UserCoupon[]
   promotionRedemptions  PromotionRedemption[]
+  fraudAlerts           FraudAlert[]
 }
 
 model Admin {
@@ -45,6 +48,8 @@ model Admin {
   createdAt    DateTime @default(now())
 
   plaza Plaza?
+  reviewedFraudAlerts FraudAlert[]
+  fraudAlertEvents    FraudAlertEvent[]
 }
 
 model Plaza {
@@ -116,6 +121,7 @@ model Store {
   transactions PointsTransaction[]
   retailer     Retailer?
   promotions   Promotion[]
+  fraudAlerts  FraudAlert[]
 }
 
 model Coupon {
@@ -160,6 +166,8 @@ model PointsTransaction {
   type        String
   description String
   amountSpent Float?
+  // Multiplier applied to the base points when credited (2 = Loyvanta Elite on a purchase).
+  multiplier  Int      @default(1)
   storeId     String?
   store       Store?   @relation(fields: [storeId], references: [id])
   createdAt   DateTime @default(now())
@@ -224,4 +232,44 @@ model AssistantRun {
 
   @@index([createdAt])
   @@index([role, createdAt])
+}
+
+// Suspicious purchase activity for the plaza admin to review (see src/lib/fraud.ts).
+// Only ids and numbers: no names, e-mails or receipt numbers.
+// kind: STORE_DAILY_MXN | PLAZA_DAILY_MXN | STORE_DAILY_PURCHASES | BURST | LARGE_TICKET
+model FraudAlert {
+  id           String    @id @default(cuid())
+  storeId      String
+  store        Store     @relation(fields: [storeId], references: [id])
+  userId       String
+  user         User      @relation(fields: [userId], references: [id])
+  kind         String
+  detail       Json
+  createdAt    DateTime  @default(now())
+  reviewedAt   DateTime?
+  reviewedById String?
+  reviewedBy   Admin?    @relation(fields: [reviewedById], references: [id])
+  events       FraudAlertEvent[]
+
+  @@index([createdAt])
+  @@index([reviewedAt, createdAt])
+  @@index([userId, storeId, kind, createdAt])
+  @@index([storeId])
+  @@index([reviewedById])
+}
+
+// Audit trail of an alert's review: every "revisada" and every reopening, with the admin
+// who did it. Rows are only inserted, never updated or deleted.
+// action: REVIEWED | REOPENED
+model FraudAlertEvent {
+  id        String     @id @default(cuid())
+  alertId   String
+  alert     FraudAlert @relation(fields: [alertId], references: [id])
+  action    String
+  adminId   String
+  admin     Admin      @relation(fields: [adminId], references: [id])
+  createdAt DateTime   @default(now())
+
+  @@index([alertId, createdAt])
+  @@index([adminId])
 }

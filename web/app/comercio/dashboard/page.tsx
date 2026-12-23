@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { apiFetch, fileUrl, RETAILER_TOKEN_KEY } from "../../lib/api";
+import { fileUrl } from "../../lib/api";
+import { LoadingState, useApiResource } from "../../lib/resource";
 
 interface Analytics {
   storeName: string;
@@ -34,16 +34,13 @@ interface Promotion {
 }
 
 export default function ComercioAnalyticsPage() {
-  const [analytics, setAnalytics] = useState<Analytics | null>(null);
-  const [promotions, setPromotions] = useState<Promotion[]>([]);
-
-  useEffect(() => {
-    apiFetch<Analytics>("/retailer/analytics", RETAILER_TOKEN_KEY).then(setAnalytics);
-    apiFetch<Promotion[]>("/retailer/promotions", RETAILER_TOKEN_KEY).then(setPromotions);
-  }, []);
+  const resource = useApiResource<Analytics>("retailer", "/retailer/analytics");
+  const promotionsResource = useApiResource<Promotion[]>("retailer", "/retailer/promotions");
+  const analytics = resource.data;
+  const promotions = promotionsResource.data ?? [];
 
   if (!analytics) {
-    return <div className="p-10 text-black/50">Cargando...</div>;
+    return <div className="p-10"><LoadingState resource={resource} label="tus analíticas" className="text-black" /></div>;
   }
 
   const maxWeekly = Math.max(...analytics.weeklyVisits.map((d) => d.visits), 1);
@@ -149,7 +146,8 @@ export default function ComercioAnalyticsPage() {
           </div>
 
           <div className="mt-5 space-y-3">
-            {promotions.length === 0 && <p className="text-sm text-black/40">Aún no has creado campañas.</p>}
+            {!promotionsResource.data && <LoadingState resource={promotionsResource} label="tus campañas" className="text-black" />}
+            {promotionsResource.data?.length === 0 && <p className="text-sm text-black/40">Aún no has creado campañas.</p>}
             {promotions.slice(0, 3).map((p) => (
               <div key={p.id} className={`border-l-4 ${p.active ? "border-mp-gold" : "border-black"} rounded-r-lg bg-mp-surface p-4`}>
                 <p className="font-semibold">{p.title}</p>

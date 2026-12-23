@@ -37,6 +37,7 @@ export interface SubscriptionData {
   status: "NONE" | "ACTIVE" | "CANCELED" | "PAST_DUE";
   isElite: boolean;
   renewsAt: string | null;
+  cancelAtPeriodEnd?: boolean;
   priceMxn: number;
   configured: boolean;
 }
@@ -84,4 +85,23 @@ export interface CatalogCoupon {
   value: string;
   store: string | null;
   expiresAt: string;
+}
+
+/** Points-for-coupon reward from GET /wallet/rewards (only rewards the member has not claimed). */
+export interface Reward {
+  id: string;
+  title: string;
+  description: string;
+  expiresAt: string;
+  store: string | null;
+  pointsCost: number;
+  pointsToUnlock: number;
+  unlocked: boolean;
+}
+
+export interface ClaimRewardResult {
+  id: string;
+  couponId: string;
+  points: number;
+  tier: Tier;
 }
