@@ -67,7 +67,7 @@ router.post("/checkin", requireRole("user"), async (req: AuthedRequest, res) => 
     });
   } catch (err) {
     if (err instanceof BalanceLimitError) {
-      return res.status(409).json({ error: "El saldo excedería el límite permitido" });
+      return res.status(409).json({ error: "El saldo excedería el límite permitido", code: "BALANCE_LIMIT" });
     }
     throw err;
   }

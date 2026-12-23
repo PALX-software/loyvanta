@@ -143,7 +143,7 @@ export default function RegistrarCompraPage() {
       });
     } catch (err) {
       if (!sameSession()) return;
-      if (err instanceof ApiError && err.status === 403 && err.message === "Comercio inactivo") {
+      if (err instanceof ApiError && err.status === 403 && err.code === "STORE_INACTIVE") {
         setCheckout({ step: "inactive" });
       } else if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
         endSession(false);
@@ -180,12 +180,14 @@ export default function RegistrarCompraPage() {
       if (!sameSession()) return;
       const status = err instanceof ApiError ? err.status : null;
       const message = err instanceof ApiError ? err.message : "";
-      if (status === 409 && message === "Esta clave de idempotencia ya se usó para otra compra") {
+      // Los casos se distinguen por `code` (estable), no por el texto del mensaje.
+      const code = err instanceof ApiError ? err.code : undefined;
+      if (status === 409 && code === "IDEMPOTENCY_MISMATCH") {
         setCheckout({ step: "rejected", purchase, reason: "key" });
-      } else if (status === 409 && err instanceof ApiError && err.code === "DAILY_LIMIT") {
+      } else if (status === 409 && code === "DAILY_LIMIT") {
         // Definitive: a retry of an attempt that already landed is replayed before any limit check.
         setCheckout({ step: "rejected", purchase, reason: "limit", message });
-      } else if (retrying && !(status === 401 || (status === 403 && message !== "Comercio inactivo"))) {
+      } else if (retrying && !(status === 401 || (status === 403 && code !== "STORE_INACTIVE"))) {
         // Inactive store, member not found, rate limit or network: none of them says whether
         // the first attempt was credited. Stay here so a retry reuses the same key.
         setCheckout({
@@ -195,13 +197,13 @@ export default function RegistrarCompraPage() {
             ? "Hay demasiadas solicitudes. Espera un momento y vuelve a reintentar."
             : "El reintento no se pudo completar. Vuelve a intentarlo en unos momentos.",
         });
-      } else if (status === 403 && message === "Comercio inactivo") {
+      } else if (status === 403 && code === "STORE_INACTIVE") {
         setCheckout({ step: "inactive" });
       } else if (status === 401 || status === 403) {
         endSession(retrying);
-      } else if (err instanceof ApiError && status === 409 && err.message === "Ticket ya registrado") {
+      } else if (status === 409 && code === "TICKET_DUPLICATE") {
         setCheckout({ step: "rejected", purchase, reason: "duplicate" });
-      } else if (err instanceof ApiError && status === 409 && err.message === "El saldo excedería el límite permitido") {
+      } else if (status === 409 && code === "BALANCE_LIMIT") {
         setCheckout({ step: "rejected", purchase, reason: "balance" });
       } else if (status === 404) {
         setCheckout({ step: "edit", error: "No encontramos al socio. Verifica el código con el cliente." });
