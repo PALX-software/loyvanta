@@ -9,7 +9,11 @@ Cloudflare Containers y le reenvía las peticiones. No modifica el código de `s
   peticiones concurrentes, reenvía método, ruta, consulta, encabezados y cuerpo, y transmite
   la respuesta sin almacenarla (el asistente puede usar streaming). Si no arranca responde 503
   en JSON sin detalles internos. El contenedor se apaga tras 15 min sin tráfico.
-- `src/proxy.ts`: funciones puras (entorno permitido, encabezados, elección de instancia).
+- `src/proxy.ts`: funciones puras (entorno permitido, presupuesto de conexiones de
+  `DATABASE_URL`, encabezados, elección de instancia).
+- Sin `CF-Connecting-IP` válida el Worker responde 400. Si faltan `DATABASE_URL` o
+  `JWT_SECRET`, o la configuración es inválida (p. ej. `connection_limit` distinto de 1 o 2),
+  responde 503 «configuración incompleta» y el contenedor nunca arranca.
 - Tras desplegar una imagen nueva, cada instancia reemplaza su contenedor anterior en la
   primera petición (SIGTERM, hasta 10 s de espera y luego `destroy`).
 
@@ -22,10 +26,21 @@ entrada de `X-Forwarded-For`. El Worker borra cualquier `X-Forwarded-For`, `X-Re
 hace falta cambiar la API. Si algún día hubiera otro proxy entre el Worker y Express que
 añadiera su IP, habría que subir el valor a 2.
 
+## Configuración y primer despliegue
+
+- `keep_vars: true`: `wrangler deploy` conserva las variables creadas en el panel. Las de
+  `vars` en `wrangler.jsonc` (no secretas) se reaplican en cada despliegue.
+- No se usa `secrets.required`: haría fallar el primer despliegue, porque los secretos solo
+  se pueden cargar en un Worker que ya existe. Se despliega primero (responde 503 mientras
+  falten secretos) y luego se cargan `DATABASE_URL` y `JWT_SECRET` en el panel o con
+  `npx wrangler secret put <NOMBRE>`.
+- `DATABASE_URL`: si no trae `connection_limit` se fija en 2 y `pool_timeout` en 10 s. El
+  rol `loyvanta_api` admite 5 conexiones: 2 instancias × 2 = 4, una libre.
+
 ## Instancias y límites en memoria
 
 Hay dos instancias con nombre (`api-0`, `api-1`). Cada IP va siempre a la misma instancia
-(hash FNV-1a de `CF-Connecting-IP`); sin IP se elige al azar. Los contadores de
+(hash FNV-1a de `CF-Connecting-IP`); sin IP la petición se rechaza con 400. Los contadores de
 `server/src/lib/authRateLimit.ts` y `server/src/assistant/rateLimit.ts` viven en memoria de
 cada instancia y se pierden al apagarse el contenedor:
 

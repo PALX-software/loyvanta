@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  ConfigError,
   OPTIONAL_KEYS,
   REQUIRED_KEYS,
   buildContainerEnv,
@@ -33,6 +34,7 @@ describe("buildContainerEnv", () => {
     });
     expect(env).toEqual({
       ...base,
+      DATABASE_URL: `${base.DATABASE_URL}&connection_limit=2&pool_timeout=10`,
       PORT: "4000",
       STRIPE_SECRET_KEY: "sk_test_fixture",
       CORS_ALLOWED_ORIGINS: "https://admin.example.invalid",
@@ -61,6 +63,56 @@ describe("buildContainerEnv", () => {
     buildContainerEnv({ ...base, ANTHROPIC_API_KEY: "fixture" });
     try { buildContainerEnv({}); } catch { /* esperado */ }
     for (const spy of spies) { expect(spy).not.toHaveBeenCalled(); spy.mockRestore(); }
+  });
+
+  describe("presupuesto de conexiones de DATABASE_URL", () => {
+    const url = (query: string) => `postgresql://loyvanta_api.ref:fixture-pass@pooler.example.invalid:5432/postgres${query}`;
+    const dbUrl = (query: string) => buildContainerEnv({ ...base, DATABASE_URL: url(query) }).DATABASE_URL;
+
+    it("fija connection_limit=2 y pool_timeout=10 si faltan", () => {
+      const result = new URL(dbUrl("?schema=loyvanta&sslmode=require"));
+      expect(result.searchParams.get("connection_limit")).toBe("2");
+      expect(result.searchParams.get("pool_timeout")).toBe("10");
+      expect(result.searchParams.get("schema")).toBe("loyvanta");
+      expect(result.searchParams.get("sslmode")).toBe("require");
+      expect(result.username).toBe("loyvanta_api.ref");
+      expect(result.password).toBe("fixture-pass");
+    });
+
+    it("funciona sin consulta previa y no recodifica los parámetros existentes", () => {
+      expect(dbUrl("")).toBe(url("?connection_limit=2&pool_timeout=10"));
+      expect(dbUrl("?schema=loyvanta&options=-c%20x%3Dy")).toBe(url("?schema=loyvanta&options=-c%20x%3Dy&connection_limit=2&pool_timeout=10"));
+    });
+
+    it("respeta connection_limit 1 o 2 y un pool_timeout propio", () => {
+      expect(dbUrl("?schema=loyvanta&connection_limit=1&pool_timeout=20")).toBe(url("?schema=loyvanta&connection_limit=1&pool_timeout=20"));
+      expect(dbUrl("?connection_limit=2")).toBe(url("?connection_limit=2&pool_timeout=10"));
+    });
+
+    it.each(["3", "5", "0", "-1", "1.5", "dos", "", "2abc"])("rechaza connection_limit=%s sin mostrar la URL", (value) => {
+      const run = () => buildContainerEnv({ ...base, DATABASE_URL: url(`?schema=loyvanta&connection_limit=${value}`) });
+      expect(run).toThrow(ConfigError);
+      try { run(); } catch (error) {
+        expect(String(error)).toContain("DATABASE_URL");
+        expect(String(error)).not.toContain("fixture-pass");
+        expect(String(error)).not.toContain("pooler.example.invalid");
+      }
+    });
+
+    it("rechaza connection_limit repetido, pool_timeout inválido y URL no válida", () => {
+      for (const value of [
+        url("?connection_limit=1&connection_limit=5"),
+        url("?pool_timeout=abc"),
+        url("?pool_timeout=0"),
+        "no es una url fixture-pass",
+        "https://pooler.example.invalid/postgres",
+        url("?schema=loyvanta#frag"),
+      ]) {
+        const run = () => buildContainerEnv({ ...base, DATABASE_URL: value });
+        expect(run).toThrow(ConfigError);
+        try { run(); } catch (error) { expect(String(error)).not.toContain("fixture-pass"); }
+      }
+    });
   });
 
   it("la lista permitida no repite claves ni incluye las fijas o peligrosas", () => {

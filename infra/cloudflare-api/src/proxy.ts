@@ -41,6 +41,55 @@ export const OPTIONAL_KEYS = [
 export class ConfigError extends Error {}
 
 /**
+ * Presupuesto de conexiones: `loyvanta_api` tiene CONNECTION LIMIT 5 en el pooler de sesión
+ * y hay POOL_SIZE = 2 instancias, así que cada una abre como máximo 2 (4 en total, una libre).
+ */
+export const MAX_CONNECTION_LIMIT = 2;
+export const DEFAULT_POOL_TIMEOUT_S = 10;
+const MAX_POOL_TIMEOUT_S = 60;
+
+/**
+ * Valida DATABASE_URL y fija `connection_limit` y `pool_timeout` si faltan. Los parámetros
+ * nuevos se añaden al final del texto original para no recodificar los existentes. Los
+ * errores nombran solo la variable, nunca su valor.
+ */
+export function withConnectionBudget(raw: string): string {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new ConfigError("DATABASE_URL no es una URL válida");
+  }
+  if (url.protocol !== "postgresql:" && url.protocol !== "postgres:") {
+    throw new ConfigError("DATABASE_URL debe usar el protocolo postgresql");
+  }
+  if (raw.includes("#")) throw new ConfigError("DATABASE_URL no debe incluir un fragmento (#)");
+
+  const additions: string[] = [];
+  const limits = url.searchParams.getAll("connection_limit");
+  if (limits.length === 0) {
+    additions.push(`connection_limit=${MAX_CONNECTION_LIMIT}`);
+  } else if (limits.length > 1 || !isIntegerInRange(limits[0], 1, MAX_CONNECTION_LIMIT)) {
+    throw new ConfigError(`DATABASE_URL: connection_limit debe ser un entero entre 1 y ${MAX_CONNECTION_LIMIT}`);
+  }
+  const timeouts = url.searchParams.getAll("pool_timeout");
+  if (timeouts.length === 0) {
+    additions.push(`pool_timeout=${DEFAULT_POOL_TIMEOUT_S}`);
+  } else if (timeouts.length > 1 || !isIntegerInRange(timeouts[0], 1, MAX_POOL_TIMEOUT_S)) {
+    throw new ConfigError(`DATABASE_URL: pool_timeout debe ser un entero entre 1 y ${MAX_POOL_TIMEOUT_S}`);
+  }
+  if (additions.length === 0) return raw;
+  const separator = !raw.includes("?") ? "?" : raw.endsWith("?") || raw.endsWith("&") ? "" : "&";
+  return `${raw}${separator}${additions.join("&")}`;
+}
+
+function isIntegerInRange(value: string, min: number, max: number): boolean {
+  if (!/^[0-9]{1,3}$/.test(value)) return false;
+  const n = Number(value);
+  return n >= min && n <= max;
+}
+
+/**
  * Construye el entorno del contenedor solo con las claves permitidas. Los errores
  * mencionan nombres de variables, nunca sus valores.
  */
@@ -57,6 +106,7 @@ export function buildContainerEnv(source: Record<string, unknown>): Record<strin
     const value = source[key];
     if (isNonEmptyString(value)) env[key] = value;
   }
+  env.DATABASE_URL = withConnectionBudget(env.DATABASE_URL);
   return env;
 }
 

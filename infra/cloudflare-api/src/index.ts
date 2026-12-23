@@ -34,6 +34,8 @@ const FAILURE_COOLDOWN_MS = 10_000;
 const SIGTERM = 15;
 
 const UNAVAILABLE = "La API no está disponible en este momento. Intenta de nuevo en unos minutos.";
+const MISCONFIGURED = "La API no está disponible: configuración incompleta.";
+const BAD_REQUEST = "Solicitud no válida.";
 
 export class ApiContainer extends DurableObject<Env> {
   private starting: Promise<void> | undefined;
@@ -162,8 +164,22 @@ function errorName(error: unknown): string {
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    const index = pickInstance(clientIp(request.headers), POOL_SIZE);
-    const stub = env.API.getByName(`api-${index}`);
+    // Cloudflare fija CF-Connecting-IP en todo el tráfico de Internet. Sin ella no se puede
+    // aplicar un límite por IP, así que se rechaza en vez de compartir un solo contador.
+    const ip = clientIp(request.headers);
+    if (!ip) return jsonError(400, BAD_REQUEST);
+
+    // Sin `secrets.required` en wrangler.jsonc el primer despliegue funciona antes de cargar
+    // los secretos; mientras falten (o la configuración sea inválida) se responde 503 y el
+    // contenedor nunca arranca. El registro nombra variables, nunca valores.
+    try {
+      buildContainerEnv(env);
+    } catch (error) {
+      console.error("Configuración incompleta del Worker:", errorName(error));
+      return jsonError(503, MISCONFIGURED);
+    }
+
+    const stub = env.API.getByName(`api-${pickInstance(ip, POOL_SIZE)}`);
     try {
       return await stub.fetch(request);
     } catch (error) {
