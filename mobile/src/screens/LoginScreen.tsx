@@ -22,7 +22,7 @@ import { colors, radius, spacing, typography } from "../theme";
 type Props = NativeStackScreenProps<AuthStackParamList, "Login">;
 
 export default function LoginScreen({ navigation }: Props) {
-  const { login } = useAuth();
+  const { login, signedOutReason } = useAuth();
   const [plazaSlug, setPlazaSlug] = useState<string | null>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -67,6 +67,12 @@ export default function LoginScreen({ navigation }: Props) {
           <View style={styles.form}>
             <Text style={styles.formTitle}>Bienvenido de nuevo</Text>
 
+            {signedOutReason && !error ? (
+              <Text style={styles.notice} accessibilityRole="alert" accessibilityLiveRegion="polite">
+                {signedOutReason}
+              </Text>
+            ) : null}
+
             <PlazaPicker value={plazaSlug} onChange={setPlazaSlug} />
 
             <Text style={styles.label}>CORREO ELECTRÓNICO</Text>
@@ -90,7 +96,11 @@ export default function LoginScreen({ navigation }: Props) {
               placeholderTextColor={colors.textMuted}
             />
 
-            {error && <Text style={styles.error}>{error}</Text>}
+            {error && (
+              <Text style={styles.error} accessibilityRole="alert" accessibilityLiveRegion="polite">
+                {error}
+              </Text>
+            )}
 
             <Pressable style={styles.button} onPress={handleLogin} disabled={loading}>
               {loading ? (
@@ -145,6 +155,15 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
   },
   error: { color: colors.danger, marginTop: spacing.md, fontSize: 13 },
+  notice: {
+    color: colors.danger,
+    backgroundColor: colors.surfaceContainerLow,
+    borderRadius: radius.sm,
+    padding: spacing.sm,
+    marginTop: spacing.sm,
+    fontSize: 13,
+    fontWeight: "600",
+  },
   button: {
     backgroundColor: colors.primary,
     borderRadius: radius.sm,

@@ -1,6 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { api, isUnauthorized, setUnauthorizedHandler } from "../api/client";
+import { api, isUnauthorized, sessionClosedReason, setUnauthorizedHandler } from "../api/client";
 import { AuthUser } from "../api/types";
 import { savePlaza } from "../lib/plazaStorage";
 import { clearToken, getToken, migrateLegacyToken, setToken } from "../lib/tokenStorage";
@@ -11,6 +11,8 @@ interface AuthContextValue {
   login: (plazaSlug: string, email: string, password: string) => Promise<void>;
   register: (plazaSlug: string, name: string, email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
+  /** Why the server closed the last session (e.g. plaza suspended), shown on the login screen. */
+  signedOutReason: string | null;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -34,15 +36,20 @@ function parseUser(raw: string | null): AuthUser | null {
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [signedOutReason, setSignedOutReason] = useState<string | null>(null);
 
-  const logout = useCallback(async () => {
+  const endSession = useCallback(async (reason: string | null) => {
+    setSignedOutReason(reason);
     setUser(null);
     await clearToken();
     await AsyncStorage.removeItem(USER_KEY).catch(() => undefined);
   }, []);
 
-  // Any authenticated request answered with 401 (expired/revoked token) clears the session.
-  useEffect(() => setUnauthorizedHandler(() => void logout()), [logout]);
+  const logout = useCallback(() => endSession(null), [endSession]);
+
+  // Any authenticated request answered with 401 (expired/revoked token) or 403 because the
+  // plaza was suspended clears the session; the login screen shows the server's reason.
+  useEffect(() => setUnauthorizedHandler((reason) => void endSession(reason)), [endSession]);
 
   useEffect(() => {
     (async () => {
@@ -60,7 +67,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setUser(cachedUser);
         } catch (err) {
           if (isUnauthorized(err)) {
-            await logout();
+            await endSession(sessionClosedReason(err));
           } else {
             // Offline / server down: keep the user signed in; screens show their own retry states.
             setUser(cachedUser);
@@ -73,11 +80,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setIsLoading(false);
       }
     })();
-  }, [logout]);
+  }, [logout, endSession]);
 
   async function persistSession(token: string, authUser: AuthUser) {
     await setToken(token);
     await AsyncStorage.setItem(USER_KEY, JSON.stringify(authUser));
+    setSignedOutReason(null);
     setUser(authUser);
   }
 
@@ -94,7 +102,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, isLoading, login, register, logout }}>
+    <AuthContext.Provider value={{ user, isLoading, login, register, logout, signedOutReason }}>
       {children}
     </AuthContext.Provider>
   );
