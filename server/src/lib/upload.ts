@@ -1,11 +1,20 @@
 import multer from "multer";
-import { Request, Response } from "express";
-import { imageStore, MAX_IMAGE_BYTES } from "./imageStorage";
+import { NextFunction, Request, Response } from "express";
+import { imageStore, MAX_IMAGE_BYTES, UPLOADS_DISABLED_MESSAGE } from "./imageStorage";
 
 export const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: MAX_IMAGE_BYTES, files: 1, fields: 0, parts: 2 },
 });
+
+/**
+ * Refuses the request before multer reads the body when image storage is disabled,
+ * so no bytes are buffered and no URL is ever issued.
+ */
+export function requireImageUploads(_req: Request, res: Response, next: NextFunction) {
+  if (!imageStore().uploadsEnabled) return res.status(503).json({ error: UPLOADS_DISABLED_MESSAGE });
+  next();
+}
 
 export async function saveUpload(req: Request, res: Response) {
   if (!req.file) return res.status(400).json({ error: "No file uploaded" });

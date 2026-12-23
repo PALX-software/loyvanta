@@ -3,7 +3,7 @@
 import { QRCodeSVG } from "qrcode.react";
 import { tierLabels } from "../../../lib/theme";
 import CouponAction from "../CouponAction";
-import { LoadingState, useWallet } from "../memberData";
+import { LoadingState, memberSinceLabel, useWallet } from "../memberData";
 
 export default function MemberWalletPage() {
   const resource = useWallet();
@@ -35,9 +35,9 @@ export default function MemberWalletPage() {
           <p className="mt-5 text-base font-bold">{wallet.name}</p>
           <p className="text-xs font-semibold text-mp-gold">Escanea para puntos</p>
           <p className="mt-1 text-center text-[11px] text-white/40">Muestra este código en caja al pagar</p>
-          <p className="mt-4 text-[11px] text-white/40">
-            Válido hasta {new Date(wallet.validUntil).toLocaleDateString("es-MX", { month: "long", year: "numeric" })}
-          </p>
+          {memberSinceLabel(wallet.memberSince) && (
+            <p className="mt-4 text-[11px] text-white/70">Socio desde {memberSinceLabel(wallet.memberSince)}</p>
+          )}
         </div>
 
         <div>

@@ -81,7 +81,7 @@ async function retailerStore(ctx: ToolContext) {
 const searchKnowledgeBase = defineTool({
   name: "search_knowledge_base",
   description:
-    "Busca en la documentación oficial del programa Loyvanta: niveles, cómo se ganan y vencen los puntos, check-in, " +
+    "Busca en la documentación oficial del programa Loyvanta: niveles, cómo se ganan y se canjean los puntos, check-in, " +
     "Loyvanta Elite (precio y beneficios), cupones, promociones, guías de los paneles y preguntas frecuentes. " +
     "Úsala para cualquier pregunta sobre reglas o funcionamiento del programa. Devuelve pasajes con su fuente.",
   roles: ["user", "admin", "retailer"],
@@ -108,8 +108,8 @@ const searchKnowledgeBase = defineTool({
 const getMyWalletSummary = defineTool({
   name: "get_my_wallet_summary",
   description:
-    "Resumen de la cuenta del socio que pregunta: puntos, nivel, puntos para el siguiente nivel, si tiene Elite, " +
-    "cupones activos y puntos por vencer.",
+    "Resumen de la cuenta del socio que pregunta: puntos, nivel, puntos para el siguiente nivel, si tiene Elite " +
+    "y cupones activos.",
   roles: ["user"],
   schema: z.object({}),
   jsonSchema: { type: "object", properties: {}, required: [], additionalProperties: false },

@@ -4,12 +4,14 @@ title: Niveles y puntos
 roles: user, admin, retailer
 ---
 # Niveles de membresía
-Loyvanta tiene tres niveles según los puntos acumulados del socio:
+Loyvanta tiene tres niveles según el saldo de puntos del socio:
 - Silver: desde 0 puntos. Es el nivel inicial de todo socio nuevo.
 - Gold: desde 5,000 puntos.
-- Platinum: desde 15,000 puntos. Incluye acceso libre al VIP Lounge y preventas exclusivas.
+- Platinum: desde 15,000 puntos.
 
-El nivel se actualiza automáticamente cada vez que el socio gana puntos. Platinum es el nivel más alto; un socio Platinum no tiene un siguiente nivel.
+Los niveles reflejan el saldo de puntos del socio; no dan beneficios propios ni multiplican los puntos. El único beneficio que duplica puntos es la suscripción Loyvanta Elite.
+
+Tu nivel depende de tu saldo de puntos: Gold desde 5,000 y Platinum desde 15,000. Si canjeas y tu saldo baja del mínimo, tu nivel también baja. El nivel se actualiza automáticamente cada vez que el socio gana o canjea puntos. Platinum es el nivel más alto; un socio Platinum no tiene un siguiente nivel.
 
 # Cómo se ganan puntos
 - Compras en tienda: el socio muestra su código de miembro (QR) en caja y la tienda registra la compra. Se gana 1 punto por cada peso (MXN) gastado, multiplicado por el factor de puntos de la tienda (pointsPerUnit, normalmente 1).
@@ -17,4 +19,4 @@ El nivel se actualiza automáticamente cada vez que el socio gana puntos. Platin
 
 # Valor y vigencia de los puntos
 - 10 puntos equivalen aproximadamente a 1 peso mexicano (MXN) de valor.
-- Los puntos tienen vigencia de 365 días desde que se ganan. La app avisa cuando hay puntos que vencen en los próximos 30 días.
+- Hoy los puntos no tienen fecha de vencimiento: se conservan en el saldo hasta que el socio los canjea.

@@ -19,26 +19,36 @@ export function assertProductionEnvironment(env: NodeJS.ProcessEnv = process.env
     throw new Error("Set a strong JWT_SECRET (at least 32 characters).");
   }
   let db: URL;
+  let dbUser = "";
   try {
     db = new URL(env.DATABASE_URL ?? "");
+    dbUser = decodeURIComponent(db.username);
   } catch {
     throw new Error("Set DATABASE_URL for the isolated Loyvanta schema.");
   }
   if (!["postgresql:", "postgres:"].includes(db.protocol) || db.searchParams.get("schema") !== "loyvanta"
     || db.searchParams.get("sslmode") !== "require"
-    || !db.username || ["postgres", "supabase_admin", "service_role"].includes(db.username.split(".")[0])) {
-    throw new Error("Production DATABASE_URL must use a restricted database login, SSL, and schema=loyvanta.");
+    // Only the restricted API login (member of loyvanta_runtime) is accepted;
+    // on the Supabase pooler the user name is "loyvanta_api.<project-ref>".
+    || dbUser.split(".")[0] !== "loyvanta_api") {
+    throw new Error("Production DATABASE_URL must use the restricted loyvanta_api login, SSL, and schema=loyvanta.");
   }
   // The shared Zeqhora project has PUBLIC-executable SECURITY DEFINER
   // functions. An external SQL login must not be enabled there until its
   // effective privileges (including those functions) have been remediated.
   const sharedProjectRef = "xbdowxyqbukfeewmimgo";
   if (db.hostname.toLowerCase().split(".").includes(sharedProjectRef)
-      || decodeURIComponent(db.username).toLowerCase().split(".").includes(sharedProjectRef)) {
+      || dbUser.toLowerCase().split(".").includes(sharedProjectRef)) {
     throw new Error("Loyvanta production must not connect to the shared Zeqhora database until its effective privileges have been reviewed.");
   }
   if (!env.CLIENT_URL || allowedOrigins(env).length === 0) {
     throw new Error("Set CLIENT_URL to the verified HTTPS front-end origin.");
+  }
+  // Mercado Pago is optional; once its access token is set, the webhook secret is required.
+  if (env.MERCADOPAGO_ACCESS_TOKEN || env.MERCADOPAGO_WEBHOOK_SECRET) {
+    if (!env.MERCADOPAGO_ACCESS_TOKEN || !env.MERCADOPAGO_WEBHOOK_SECRET || env.MERCADOPAGO_WEBHOOK_SECRET.length < 16) {
+      throw new Error("Set both MERCADOPAGO_ACCESS_TOKEN and MERCADOPAGO_WEBHOOK_SECRET (at least 16 characters) to enable Mercado Pago.");
+    }
   }
   const storage = imageStorageSettings(env);
   if (storage.provider === "supabase" && new URL(storage.origin).hostname === sharedProjectRef + ".supabase.co") {

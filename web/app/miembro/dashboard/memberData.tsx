@@ -34,11 +34,21 @@ export interface WalletData {
   name: string;
   tier: string;
   points: number;
+  // La membresía no vence: se muestra desde cuándo es socio. validUntil ya no se muestra.
+  memberSince?: string | null;
   validUntil: string;
   nextTier: string | null;
   pointsToNext: number;
   isElite: boolean;
   activeCoupons: WalletCoupon[];
+}
+
+// «marzo de 2025»: mes y año desde los que la persona es socia, o null si no se conoce.
+export function memberSinceLabel(iso: string | null | undefined) {
+  if (!iso) return null;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toLocaleDateString("es-MX", { month: "long", year: "numeric" });
 }
 
 export function useMemberResource<T>(path: string, view = path): Resource<T> {

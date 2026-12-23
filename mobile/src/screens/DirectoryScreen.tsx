@@ -13,6 +13,7 @@ import {
 } from "react-native";
 import { api } from "../api/client";
 import { Store } from "../api/types";
+import { multiplierBadge } from "../lib/multiplier";
 import { colors, radius, spacing, typography } from "../theme";
 
 const CARD_GRADIENTS: [string, string][] = [
@@ -133,9 +134,9 @@ export default function DirectoryScreen() {
               <LinearGradient colors={CARD_GRADIENTS[index % CARD_GRADIENTS.length]} style={styles.cardImage}>
                 <Text style={styles.cardImageInitial}>{item.name.charAt(0)}</Text>
               </LinearGradient>
-              {item.pointsPerUnit >= 2 && (
-                <View style={styles.premiumBadge}>
-                  <Text style={styles.premiumBadgeText}>★ PREMIUM</Text>
+              {multiplierBadge(item.pointsPerUnit) && (
+                <View style={styles.multiplierBadge}>
+                  <Text style={styles.multiplierBadgeText}>{multiplierBadge(item.pointsPerUnit)}</Text>
                 </View>
               )}
               <View style={styles.cardBody}>
@@ -146,11 +147,6 @@ export default function DirectoryScreen() {
                     {item.location ?? "Ubicación no disponible"}
                     {formatDistance(item.distanceMeters) ? ` · ${formatDistance(item.distanceMeters)}` : ""}
                   </Text>
-                </View>
-                <View style={{ alignItems: "flex-end" }}>
-                  <Text style={styles.gana}>GANA</Text>
-                  <Text style={styles.ganaValue}>{item.pointsPerUnit}x</Text>
-                  <Text style={styles.ganaCaption}>en puntos</Text>
                 </View>
               </View>
             </View>
@@ -212,7 +208,7 @@ const styles = StyleSheet.create({
   },
   cardImage: { width: "100%", height: 140, alignItems: "center", justifyContent: "center" },
   cardImageInitial: { fontSize: 32, fontWeight: "800", color: "rgba(255,255,255,0.5)" },
-  premiumBadge: {
+  multiplierBadge: {
     position: "absolute",
     top: spacing.sm,
     right: spacing.sm,
@@ -221,12 +217,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.sm,
     paddingVertical: 4,
   },
-  premiumBadgeText: { fontSize: 10, fontWeight: "700", color: colors.primary },
+  multiplierBadgeText: { fontSize: 10, fontWeight: "700", color: colors.primary },
   cardBody: { flexDirection: "row", padding: spacing.md },
   cardCategory: { fontSize: 10, fontWeight: "700", color: colors.secondaryDark, letterSpacing: 0.5 },
   cardName: { fontSize: 15, fontWeight: "700", color: colors.textPrimary, marginTop: 2 },
   cardMeta: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
-  gana: { fontSize: 10, fontWeight: "700", color: colors.textPrimary },
-  ganaValue: { fontSize: 18, fontWeight: "800", color: colors.textPrimary },
-  ganaCaption: { fontSize: 10, color: colors.textMuted },
 });

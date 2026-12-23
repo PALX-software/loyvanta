@@ -157,7 +157,7 @@ describe("daily purchase limits (/retailer/points/award)", () => {
   it("never exceeds the plaza MXN limit under concurrent awards from different stores", async () => {
     setLimits({ PURCHASE_MXN_DAILY_LIMIT_PER_MEMBER: 1000, PURCHASES_DAILY_LIMIT_PER_STORE: 100 });
     const { userId, memberCode } = await member();
-    await prisma.user.update({ where: { id: userId }, data: { subscriptionStatus: "ACTIVE" } });
+    await prisma.user.update({ where: { id: userId }, data: { subscriptionStatus: "ACTIVE", subscriptionRenewsAt: new Date(Date.now() + 30 * 86_400_000) } });
     const a = await store("a@test.com");
     const b = await store("b@test.com");
 
@@ -198,7 +198,7 @@ describe("daily purchase limits (/retailer/points/award)", () => {
   it("measures the cap in MXN spent, not in points after the Elite 2x", async () => {
     setLimits({ PURCHASE_MXN_DAILY_LIMIT_PER_STORE: 1000 });
     const elite = await member();
-    await prisma.user.update({ where: { id: elite.userId }, data: { subscriptionStatus: "ACTIVE" } });
+    await prisma.user.update({ where: { id: elite.userId }, data: { subscriptionStatus: "ACTIVE", subscriptionRenewsAt: new Date(Date.now() + 30 * 86_400_000) } });
     const { token } = await store();
 
     // $1,000 spent is 2,000 points for Elite: still within the $1,000 cap.
@@ -252,7 +252,7 @@ describe("daily purchase limits (/retailer/points/award)", () => {
   describe("with the default limits, legitimate shoppers are never rejected", () => {
     it("credits an Elite member's $30,000 ticket at 1 pt/MXN", async () => {
       const elite = await member();
-      await prisma.user.update({ where: { id: elite.userId }, data: { subscriptionStatus: "ACTIVE" } });
+      await prisma.user.update({ where: { id: elite.userId }, data: { subscriptionStatus: "ACTIVE", subscriptionRenewsAt: new Date(Date.now() + 30 * 86_400_000) } });
       const { token } = await store();
       const res = await award(token, { memberCode: elite.memberCode, amountSpent: 30_000 });
       expect(res.status).toBe(200);
@@ -262,7 +262,7 @@ describe("daily purchase limits (/retailer/points/award)", () => {
     it("credits a $6,000 ticket at a 10 pts/MXN store, also for Elite", async () => {
       const regular = await member();
       const elite = await member("elite@test.com");
-      await prisma.user.update({ where: { id: elite.userId }, data: { subscriptionStatus: "ACTIVE" } });
+      await prisma.user.update({ where: { id: elite.userId }, data: { subscriptionStatus: "ACTIVE", subscriptionRenewsAt: new Date(Date.now() + 30 * 86_400_000) } });
       const { token } = await store("shop@test.com", 10);
       expect((await award(token, { memberCode: regular.memberCode, amountSpent: 6_000 })).body.pointsEarned).toBe(60_000);
       expect((await award(token, { memberCode: elite.memberCode, amountSpent: 6_000 })).body.pointsEarned).toBe(120_000);
@@ -271,7 +271,7 @@ describe("daily purchase limits (/retailer/points/award)", () => {
     it("credits a single $100,000 ticket (the cashier's maximum) and a $60,000 one, Elite at 10 pts/MXN included", async () => {
       const regular = await member();
       const elite = await member("elite@test.com");
-      await prisma.user.update({ where: { id: elite.userId }, data: { subscriptionStatus: "ACTIVE" } });
+      await prisma.user.update({ where: { id: elite.userId }, data: { subscriptionStatus: "ACTIVE", subscriptionRenewsAt: new Date(Date.now() + 30 * 86_400_000) } });
       const a = await store("a@test.com");
       const b = await store("b@test.com", 10);
       expect((await award(a.token, { memberCode: regular.memberCode, amountSpent: MAX_AMOUNT_SPENT })).status).toBe(200);

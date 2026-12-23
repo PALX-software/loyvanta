@@ -1,7 +1,8 @@
 import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
-import { saveUpload, upload } from "../lib/upload";
+import { imageUrlSchema } from "../lib/imageStorage";
+import { requireImageUploads, saveUpload, upload } from "../lib/upload";
 import { AuthedRequest, requireRole } from "../middleware/auth";
 
 const router = Router();
@@ -25,8 +26,8 @@ const plazaSchema = z.object({
   managerName: z.string().optional(),
   managerEmail: z.string().email().optional().or(z.literal("")),
   managerPhone: z.string().optional(),
-  logoUrl: z.string().optional(),
-  facadeUrl: z.string().optional(),
+  logoUrl: imageUrlSchema,
+  facadeUrl: imageUrlSchema,
   status: z.enum(["DRAFT", "COMPLETE"]).optional(),
 });
 
@@ -42,6 +43,6 @@ router.patch("/", async (req: AuthedRequest, res) => {
   res.json(plaza);
 });
 
-router.post("/upload", upload.single("file"), saveUpload);
+router.post("/upload", requireImageUploads, upload.single("file"), saveUpload);
 
 export default router;

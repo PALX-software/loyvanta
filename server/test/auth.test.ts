@@ -9,7 +9,7 @@ describe("auth", () => {
   it("health check responds", async () => {
     const res = await api().get("/health");
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ ok: true });
+    expect(res.body).toEqual({ ok: true, imageUploads: true });
   });
 
   it("registers a new member and logs in", async () => {

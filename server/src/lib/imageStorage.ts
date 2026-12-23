@@ -5,7 +5,24 @@ import { z } from "zod";
 
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const BUCKET = "loyvanta-stores";
-const KEY = /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9]{13}-[0-9]{1,10})\.(?:jpg|jpeg|png|webp)$/i;
+const KEY_PATTERN = "(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9]{13}-[0-9]{1,10})\\.(?:jpg|jpeg|png|webp)";
+const KEY = new RegExp(`^${KEY_PATTERN}$`, "i");
+/**
+ * Ruta que devuelve el endpoint de carga ("/uploads/<clave>"); no admite consulta ni otro origen.
+ * Sensible a mayúsculas: save() genera "/uploads/<uuid en minúsculas>.<jpg|png|webp>". Las
+ * claves antiguas ("<13 dígitos>-<dígitos>.<ext>") solo admiten la extensión en mayúsculas.
+ */
+const UPLOAD_PATH =
+  /^\/uploads\/(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:jpg|jpeg|png|webp)|[0-9]{13}-[0-9]{1,10}\.(?:[jJ][pP][eE]?[gG]|[pP][nN][gG]|[wW][eE][bB][pP]))$/;
+
+/**
+ * Campos de imagen de perfiles (logo, portada, fachada): solo vacío, null o una ruta devuelta
+ * por la carga. Evita URLs externas (rastreadores) y esquemas como javascript:.
+ */
+export const imageUrlSchema = z
+  .union([z.literal(""), z.string().regex(UPLOAD_PATH, "La imagen debe subirse con el botón de carga")])
+  .nullable()
+  .optional();
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const uploadsDir = path.join(__dirname, "..", "..", "uploads");
 
@@ -28,19 +45,22 @@ export function imageMime(bytes: Buffer): ImageMime {
   throw new ImageError(415, "Solo se permiten imágenes JPEG, PNG y WebP");
 }
 
-type Settings = { provider: "local" } | {
+type Settings = { provider: "local" } | { provider: "disabled" } | {
   provider: "supabase"; origin: string; publicKey: string; email: string; password: string; userId: string;
 };
 
 export function imageStorageSettings(env: NodeJS.ProcessEnv = process.env): Settings {
   const provider = env.IMAGE_STORAGE ?? (env.NODE_ENV === "production" ? "" : "local");
+  // Explicit opt-out for hosts without persistent image storage: uploads are refused
+  // and nothing is written to disk or sent over the network.
+  if (provider === "disabled") return { provider };
   if (provider === "local") {
     if (env.NODE_ENV === "production" && env.LOCAL_UPLOADS_PERSISTENT !== "true") {
       throw new Error("Production local images require a persistent volume; otherwise use Supabase Storage.");
     }
     return { provider };
   }
-  if (provider !== "supabase") throw new Error("Set IMAGE_STORAGE to supabase, or explicitly configure persistent local storage.");
+  if (provider !== "supabase") throw new Error("Set IMAGE_STORAGE to supabase or disabled, or explicitly configure persistent local storage.");
   let url: URL;
   try { url = new URL(env.LOYVANTA_STORAGE_URL ?? ""); }
   catch { throw new Error("Set LOYVANTA_STORAGE_URL to the Supabase HTTPS project origin."); }
@@ -57,11 +77,14 @@ export function imageStorageSettings(env: NodeJS.ProcessEnv = process.env): Sett
 }
 
 interface ImageStore {
+  readonly uploadsEnabled: boolean;
   save(bytes: Buffer, declaredMime: string): Promise<string>;
   read(key: string): Promise<{ bytes: Buffer; mime: ImageMime }>;
 }
 
 const unavailable = () => new ImageError(503, "Almacenamiento de imágenes temporalmente no disponible");
+export const UPLOADS_DISABLED_MESSAGE = "La carga de imágenes aún no está disponible";
+const disabled = () => new ImageError(503, UPLOADS_DISABLED_MESSAGE);
 const missing = () => new ImageError(404, "Imagen no encontrada");
 
 function validateKey(key: string) {
@@ -154,7 +177,16 @@ export function createImageStore(env: NodeJS.ProcessEnv = process.env, fetcher: 
     throw unavailable();
   }
 
+  if (config.provider === "disabled") {
+    return {
+      uploadsEnabled: false,
+      async save() { throw disabled(); },
+      async read() { throw missing(); },
+    };
+  }
+
   return {
+    uploadsEnabled: true,
     async save(bytes, declaredMime) {
       const mime = imageMime(bytes);
       if (mime !== declaredMime) throw new ImageError(415, "El contenido no coincide con el tipo de imagen indicado");
@@ -197,4 +229,9 @@ export function createImageStore(env: NodeJS.ProcessEnv = process.env, fetcher: 
 let shared: ImageStore | undefined;
 export function imageStore() {
   return shared ??= createImageStore();
+}
+
+/** Discards the cached store so the next call re-reads the environment (tests only). */
+export function resetImageStore() {
+  shared = undefined;
 }

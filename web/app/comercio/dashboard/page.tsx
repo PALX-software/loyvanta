@@ -8,8 +8,6 @@ interface Analytics {
   storeName: string;
   tagline: string | null;
   perks: string[];
-  rating: number | null;
-  reviewCount: number | null;
   logoUrl: string | null;
   visits: number;
   uniqueCustomers: number;
@@ -61,7 +59,7 @@ export default function ComercioAnalyticsPage() {
     {
       icon: "👥",
       title: "Analiza tu Audiencia",
-      description: `${Math.round(analytics.repeatRate)}% de tus clientes son recurrentes. Lánzales una promoción exclusiva de lealtad.`,
+      description: `${Math.round(analytics.repeatRate)}% de tus clientes son recurrentes. Lánzales una promoción de lealtad.`,
       show: true,
     },
   ].filter((s) => s.show);
@@ -73,25 +71,16 @@ export default function ComercioAnalyticsPage() {
         <span className="text-xs text-black/40">Histórico</span>
       </div>
 
-      <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
         <MetricCard label="Puntos Canjeados" value={analytics.pointsRedeemed.toLocaleString("es-MX")} progress={Math.min((analytics.pointsRedeemed / Math.max(analytics.pointsIssued, 1)) * 100, 100)} />
         <MetricCard label="Clientes Recurrentes" value={`${analytics.repeatRate.toFixed(1)}%`} progress={analytics.repeatRate} />
         <MetricCard label="Canjes de Promos" value={analytics.promotionRedemptions.toLocaleString("es-MX")} progress={Math.min(analytics.promotionRedemptions * 10, 100)} />
-        <div className="rounded-2xl bg-white p-5 shadow-sm">
-          <p className="text-xs font-semibold uppercase tracking-wide text-black/40">Rating de Marca</p>
-          <p className="mt-2 flex items-center gap-1.5 text-2xl font-bold">
-            {analytics.rating ? analytics.rating.toFixed(1) : "—"} <span className="text-mp-gold">★</span>
-          </p>
-          <p className="mt-1 text-[11px] text-black/40">
-            {analytics.reviewCount ? `Basado en ${analytics.reviewCount.toLocaleString("es-MX")} reseñas` : "Sin reseñas aún"}
-          </p>
-        </div>
       </div>
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[1.6fr_1fr]">
         <div className="rounded-2xl bg-white p-6 shadow-sm">
           <h2 className="text-sm font-bold uppercase tracking-wide">Insights de Audiencia</h2>
-          <p className="mt-1 text-xs text-black/40">Visitas registradas por día (últimos días con actividad).</p>
+          <p className="mt-1 text-xs text-black/40">Visitas registradas por día de la semana, de lunes a domingo (hora del centro de México).</p>
 
           <div className="mt-8 flex items-end justify-between gap-4" style={{ height: 160 }}>
             {analytics.weeklyVisits.map((d) => (

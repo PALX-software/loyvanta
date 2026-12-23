@@ -7,9 +7,9 @@ const DAY = 24 * 60 * 60 * 1000;
 const daysAgo = (d: number) => new Date(Date.now() - d * DAY - 60 * 60 * 1000);
 
 export const EVAL_PEOPLE = {
-  admin: "admin@eval.mx",
-  retailer: "starbucks@eval.mx",
-  member: "mariana@eval.mx",
+  admin: "admin@eval.example",
+  retailer: "cafe-brujula@eval.example",
+  member: "mariana@eval.example",
 };
 
 export async function seedEvalFixture(prisma: PrismaClient) {
@@ -22,12 +22,12 @@ export async function seedEvalFixture(prisma: PrismaClient) {
   const admin = await prisma.admin.create({ data: { name: "Admin Eval", email: EVAL_PEOPLE.admin, passwordHash } });
 
   const storeData = [
-    ["Zara", "Moda"],
-    ["Liverpool", "Departamental"],
-    ["Starbucks", "Restaurantes"],
-    ["Sanborns", "Restaurantes"],
-    ["Cinépolis", "Entretenimiento"],
-    ["Nike", "Deportes"],
+    ["Moda Alameda", "Moda"],
+    ["Almacenes Cordillera", "Departamental"],
+    ["Café Brújula", "Restaurantes"],
+    ["Fonda del Portal", "Restaurantes"],
+    ["Cine Lumbre", "Entretenimiento"],
+    ["Pista Deportes", "Deportes"],
   ] as const;
   const stores: Record<string, string> = {};
   for (const [name, category] of storeData) {
@@ -37,11 +37,11 @@ export async function seedEvalFixture(prisma: PrismaClient) {
 
   const people = [
     ["Mariana López", EVAL_PEOPLE.member, "GOLD", 7200, "ACTIVE", 200],
-    ["Carlos Ruiz", "carlos@eval.mx", "SILVER", 1200, "NONE", 150],
-    ["Sofía Herrera", "sofia@eval.mx", "PLATINUM", 16800, "ACTIVE", 120],
-    ["Diego Martín", "diego@eval.mx", "SILVER", 300, "NONE", 90],
-    ["Lucía Pérez", "lucia@eval.mx", "GOLD", 5100, "NONE", 80],
-    ["Pedro Gómez", "pedro@eval.mx", "SILVER", 0, "NONE", 2],
+    ["Carlos Ruiz", "carlos@eval.example", "SILVER", 1200, "NONE", 150],
+    ["Sofía Herrera", "sofia@eval.example", "PLATINUM", 16800, "ACTIVE", 120],
+    ["Diego Martín", "diego@eval.example", "SILVER", 300, "NONE", 90],
+    ["Lucía Pérez", "lucia@eval.example", "GOLD", 5100, "NONE", 80],
+    ["Pedro Gómez", "pedro@eval.example", "SILVER", 0, "NONE", 2],
   ] as const;
   const users: Record<string, string> = {};
   for (const [name, email, tier, points, sub, ageDays] of people) {
@@ -50,6 +50,8 @@ export async function seedEvalFixture(prisma: PrismaClient) {
         name, email, passwordHash, tier, points, validUntil,
         memberCode: `EV-${email.slice(0, 4).toUpperCase()}`,
         subscriptionStatus: sub,
+        // Elite needs a paid-through date that has not passed.
+        ...(sub === "ACTIVE" ? { subscriptionRenewsAt: new Date(Date.now() + 20 * 24 * 60 * 60 * 1000) } : {}),
         memberSince: daysAgo(ageDays),
         createdAt: daysAgo(ageDays),
       },
@@ -59,21 +61,21 @@ export async function seedEvalFixture(prisma: PrismaClient) {
 
   // [store, member, points, daysAgo]
   const earns: [string, string, number, number][] = [
-    // Last 30 days. Liverpool leads on points, Starbucks on visits and unique customers, Nike is last on visits.
-    ["Liverpool", "Mariana", 2500, 3], ["Liverpool", "Sofía", 2000, 10], ["Liverpool", "Mariana", 1000, 20], ["Liverpool", "Lucía", 500, 25],
-    ["Zara", "Mariana", 800, 2], ["Zara", "Carlos", 600, 5], ["Zara", "Sofía", 500, 8], ["Zara", "Lucía", 400, 12],
-    ["Zara", "Carlos", 400, 15], ["Zara", "Sofía", 400, 18], ["Zara", "Mariana", 400, 28],
-    ["Starbucks", "Mariana", 60, 1], ["Starbucks", "Mariana", 50, 4], ["Starbucks", "Carlos", 50, 6],
-    ["Starbucks", "Diego", 40, 7], ["Starbucks", "Sofía", 50, 9], ["Starbucks", "Lucía", 50, 11],
-    ["Starbucks", "Carlos", 50, 14], ["Starbucks", "Diego", 50, 19], ["Starbucks", "Mariana", 50, 22],
-    ["Sanborns", "Diego", 150, 6], ["Sanborns", "Lucía", 150, 16],
-    ["Cinépolis", "Sofía", 300, 4], ["Cinépolis", "Carlos", 300, 13], ["Cinépolis", "Sofía", 300, 24],
-    ["Nike", "Lucía", 800, 17],
+    // Last 30 days. Almacenes Cordillera leads on points, Café Brújula on visits and unique customers, Pista Deportes is last on visits.
+    ["Almacenes Cordillera", "Mariana", 2500, 3], ["Almacenes Cordillera", "Sofía", 2000, 10], ["Almacenes Cordillera", "Mariana", 1000, 20], ["Almacenes Cordillera", "Lucía", 500, 25],
+    ["Moda Alameda", "Mariana", 800, 2], ["Moda Alameda", "Carlos", 600, 5], ["Moda Alameda", "Sofía", 500, 8], ["Moda Alameda", "Lucía", 400, 12],
+    ["Moda Alameda", "Carlos", 400, 15], ["Moda Alameda", "Sofía", 400, 18], ["Moda Alameda", "Mariana", 400, 28],
+    ["Café Brújula", "Mariana", 60, 1], ["Café Brújula", "Mariana", 50, 4], ["Café Brújula", "Carlos", 50, 6],
+    ["Café Brújula", "Diego", 40, 7], ["Café Brújula", "Sofía", 50, 9], ["Café Brújula", "Lucía", 50, 11],
+    ["Café Brújula", "Carlos", 50, 14], ["Café Brújula", "Diego", 50, 19], ["Café Brújula", "Mariana", 50, 22],
+    ["Fonda del Portal", "Diego", 150, 6], ["Fonda del Portal", "Lucía", 150, 16],
+    ["Cine Lumbre", "Sofía", 300, 4], ["Cine Lumbre", "Carlos", 300, 13], ["Cine Lumbre", "Sofía", 300, 24],
+    ["Pista Deportes", "Lucía", 800, 17],
     // Previous period (31-60 days ago): fewer visits, so visits went up.
-    ["Liverpool", "Sofía", 3000, 35], ["Zara", "Mariana", 500, 40], ["Starbucks", "Carlos", 50, 45],
-    ["Nike", "Sofía", 1200, 50], ["Cinépolis", "Lucía", 300, 55],
+    ["Almacenes Cordillera", "Sofía", 3000, 35], ["Moda Alameda", "Mariana", 500, 40], ["Café Brújula", "Carlos", 50, 45],
+    ["Pista Deportes", "Sofía", 1200, 50], ["Cine Lumbre", "Lucía", 300, 55],
     // Older history outside both windows.
-    ["Liverpool", "Sofía", 5000, 100], ["Zara", "Mariana", 1000, 150],
+    ["Almacenes Cordillera", "Sofía", 5000, 100], ["Moda Alameda", "Mariana", 1000, 150],
   ];
   for (const [store, member, amount, ago] of earns) {
     await prisma.pointsTransaction.create({
@@ -89,17 +91,17 @@ export async function seedEvalFixture(prisma: PrismaClient) {
     });
   }
 
-  const starbucksRetailer = await prisma.retailer.create({
-    data: { name: "Gerente Starbucks", email: EVAL_PEOPLE.retailer, passwordHash, storeId: stores.Starbucks },
+  const cafeRetailer = await prisma.retailer.create({
+    data: { name: "Gerente Café Brújula", email: EVAL_PEOPLE.retailer, passwordHash, storeId: stores["Café Brújula"] },
   });
-  const zaraRetailer = await prisma.retailer.create({
-    data: { name: "Gerente Zara", email: "zara@eval.mx", passwordHash, storeId: stores.Zara },
+  const modaRetailer = await prisma.retailer.create({
+    data: { name: "Gerente Moda Alameda", email: "moda-alameda@eval.example", passwordHash, storeId: stores["Moda Alameda"] },
   });
-  const liverpoolRetailer = await prisma.retailer.create({
-    data: { name: "Gerente Liverpool", email: "liverpool@eval.mx", passwordHash, storeId: stores.Liverpool },
+  const cordilleraRetailer = await prisma.retailer.create({
+    data: { name: "Gerente Almacenes Cordillera", email: "cordillera@eval.example", passwordHash, storeId: stores["Almacenes Cordillera"] },
   });
-  const nikeRetailer = await prisma.retailer.create({
-    data: { name: "Gerente Nike", email: "nike@eval.mx", passwordHash, storeId: stores.Nike },
+  const pistaRetailer = await prisma.retailer.create({
+    data: { name: "Gerente Pista Deportes", email: "pista@eval.example", passwordHash, storeId: stores["Pista Deportes"] },
   });
 
   const promo = async (retailerId: string, storeId: string, title: string, cost: number, active: boolean, expiresInDays: number, redemptions: string[]) => {
@@ -111,20 +113,20 @@ export async function seedEvalFixture(prisma: PrismaClient) {
     });
     for (const m of redemptions) await prisma.promotionRedemption.create({ data: { promotionId: p.id, userId: users[m] } });
   };
-  await promo(starbucksRetailer.id, stores.Starbucks, "Café gratis", 300, true, 30, ["Mariana", "Carlos", "Diego", "Sofía", "Lucía"]);
-  await promo(starbucksRetailer.id, stores.Starbucks, "Pan dulce 2x1", 150, false, 30, ["Diego"]);
-  await promo(zaraRetailer.id, stores.Zara, "2x1 en jeans", 2000, true, 20, ["Mariana", "Sofía", "Lucía"]);
-  await promo(liverpoolRetailer.id, stores.Liverpool, "10% extra en electrónica", 1500, false, 10, ["Sofía"]);
-  await promo(nikeRetailer.id, stores.Nike, "Tenis de temporada", 3000, true, -5, []);
+  await promo(cafeRetailer.id, stores["Café Brújula"], "Café gratis", 300, true, 30, ["Mariana", "Carlos", "Diego", "Sofía", "Lucía"]);
+  await promo(cafeRetailer.id, stores["Café Brújula"], "Pan dulce 2x1", 150, false, 30, ["Diego"]);
+  await promo(modaRetailer.id, stores["Moda Alameda"], "2x1 en jeans", 2000, true, 20, ["Mariana", "Sofía", "Lucía"]);
+  await promo(cordilleraRetailer.id, stores["Almacenes Cordillera"], "10% extra en electrónica", 1500, false, 10, ["Sofía"]);
+  await promo(pistaRetailer.id, stores["Pista Deportes"], "Tenis de temporada", 3000, true, -5, []);
 
   const coupon = await prisma.coupon.create({
-    data: { title: "15% en Zara", description: "Descuento", type: "DISCOUNT", value: "15%", expiresAt: new Date(Date.now() + 14 * DAY), storeId: stores.Zara },
+    data: { title: "15% en Moda Alameda", description: "Descuento", type: "DISCOUNT", value: "15%", expiresAt: new Date(Date.now() + 14 * DAY), storeId: stores["Moda Alameda"] },
   });
   await prisma.userCoupon.create({ data: { userId: users.Mariana, couponId: coupon.id } });
 
   return {
     adminId: admin.id,
-    retailerId: starbucksRetailer.id,
+    retailerId: cafeRetailer.id,
     memberId: users.Mariana,
   };
 }

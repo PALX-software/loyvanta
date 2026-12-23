@@ -27,10 +27,12 @@ export const MapIcon = ({ className }: IconProps) => (
   </svg>
 );
 
-export const QrScanIcon = ({ className }: IconProps) => (
+// Ticket de compra (Material Symbols "receipt_long"): el locatario registra compras con el
+// código de socio; la app no escanea el QR.
+export const ReceiptIcon = ({ className }: IconProps) => (
   <svg {...base} className={className}>
-    <path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3" />
-    <path d="M4 12h16" />
+    <path d="M6 3h12v18l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 21V3Z" />
+    <path d="M9 8h6M9 12h6M9 16h3" />
   </svg>
 );
 

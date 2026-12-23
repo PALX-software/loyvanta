@@ -1,10 +1,11 @@
 import { Prisma } from "@prisma/client";
 import { Response, Router } from "express";
 import { z } from "zod";
-import { DAILY_LIMIT_MESSAGE, DailyLimitError, recordLimitAlert } from "../lib/fraud";
+import { DAILY_LIMIT_MESSAGE, DailyLimitError, plazaWeekdayAndHour, recordLimitAlert } from "../lib/fraud";
 import { awardLedgerId, awardPoints, BalanceLimitError, InactiveStoreError, MAX_POINTS } from "../lib/points";
 import { prisma } from "../lib/prisma";
-import { saveUpload, upload } from "../lib/upload";
+import { imageUrlSchema } from "../lib/imageStorage";
+import { requireImageUploads, saveUpload, upload } from "../lib/upload";
 import { AuthedRequest, requireRole } from "../middleware/auth";
 
 const router = Router();
@@ -26,7 +27,9 @@ router.get("/me", async (req: AuthedRequest, res) => {
   res.json({ id: retailer.id, name: retailer.name, email: retailer.email, store: retailer.store });
 });
 
-const WEEKDAY_LABELS = ["DOM", "LUN", "MAR", "MIE", "JUE", "VIE", "SAB"];
+const WEEKDAY_LABELS = ["DOM", "LUN", "MAR", "MIÉ", "JUE", "VIE", "SÁB"];
+/** Monday to Sunday, as indexes of Date#getDay(). */
+const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
 
 router.get("/analytics", async (req: AuthedRequest, res) => {
   const store = await getOwnStore(req.userId as string);
@@ -47,9 +50,10 @@ router.get("/analytics", async (req: AuthedRequest, res) => {
 
   const weekdayCounts = new Array(7).fill(0);
   for (const t of transactions) {
-    weekdayCounts[t.createdAt.getDay()] += 1;
+    // The plaza's calendar, not the server's (Cloudflare runs in UTC).
+    weekdayCounts[plazaWeekdayAndHour(t.createdAt).weekday] += 1;
   }
-  const weeklyVisits = [1, 2, 3, 4, 5].map((day) => ({ day: WEEKDAY_LABELS[day], visits: weekdayCounts[day] }));
+  const weeklyVisits = WEEK_ORDER.map((day) => ({ day: WEEKDAY_LABELS[day], visits: weekdayCounts[day] }));
 
   const redeemedPromotions = await prisma.promotionRedemption.findMany({
     where: { promotion: { storeId: store.id } },
@@ -160,8 +164,8 @@ router.patch("/store", async (req: AuthedRequest, res) => {
   const schema = z.object({
     tagline: z.string().optional(),
     perks: z.string().optional(),
-    logoUrl: z.string().optional(),
-    coverUrl: z.string().optional(),
+    logoUrl: imageUrlSchema,
+    coverUrl: imageUrlSchema,
   });
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
@@ -289,6 +293,6 @@ router.post("/points/award", async (req: AuthedRequest, res) => {
   }
 });
 
-router.post("/upload", upload.single("file"), saveUpload);
+router.post("/upload", requireImageUploads, upload.single("file"), saveUpload);
 
 export default router;

@@ -66,6 +66,9 @@ function PlazaRegistration() {
   const [activeSection, setActiveSection] = useState("informacion");
   const logoInputRef = useRef<HTMLInputElement>(null);
   const facadeInputRef = useRef<HTMLInputElement>(null);
+  // Imágenes tal como están guardadas: solo se envían si cambian, para que un valor antiguo
+  // que ya no pasa la validación no impida guardar el resto de la ficha.
+  const savedImages = useRef({ logoUrl: "", facadeUrl: "" });
 
   function load() {
     apiFetch<Record<string, unknown> | null>("/admin/plaza", ADMIN_TOKEN_KEY)
@@ -88,6 +91,10 @@ function PlazaRegistration() {
           facadeUrl: (plaza.facadeUrl as string) ?? "",
           status: (plaza.status as string) ?? "DRAFT",
         });
+        savedImages.current = {
+          logoUrl: (plaza.logoUrl as string) ?? "",
+          facadeUrl: (plaza.facadeUrl as string) ?? "",
+        };
         setLoadFailed(false);
       })
       .catch(() => setLoadFailed(true))
@@ -143,11 +150,12 @@ function PlazaRegistration() {
           managerName: data.managerName,
           managerEmail: data.managerEmail,
           managerPhone: data.managerPhone,
-          logoUrl: data.logoUrl,
-          facadeUrl: data.facadeUrl,
+          ...(data.logoUrl !== savedImages.current.logoUrl ? { logoUrl: data.logoUrl } : {}),
+          ...(data.facadeUrl !== savedImages.current.facadeUrl ? { facadeUrl: data.facadeUrl } : {}),
           status,
         }),
       });
+      savedImages.current = { logoUrl: data.logoUrl, facadeUrl: data.facadeUrl };
       if (status === "COMPLETE") router.push("/admin/dashboard");
     } catch (err) {
       setActionError(err instanceof Error ? err.message : "No se pudo guardar la plaza.");
@@ -204,7 +212,7 @@ function PlazaRegistration() {
       <main className="flex-1 px-12 py-10">
         <h1 className="text-2xl font-bold text-mp-navy">Registrar Nueva Plaza Comercial</h1>
         <p className="mt-2 max-w-xl text-sm text-mp-navy/60">
-          Ingrese los detalles maestros del centro comercial para integrarlo al ecosistema Loyvanta.
+          Ingrese los detalles maestros del centro comercial para darlo de alta en Loyvanta.
         </p>
 
         {/* 01 */}
