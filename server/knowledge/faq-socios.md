@@ -4,7 +4,7 @@ title: Preguntas frecuentes de socios
 roles: user, admin, retailer
 ---
 # ¿Cómo me registro?
-Desde la app móvil o el sitio web (/miembro) con nombre, correo y una contraseña de al menos 6 caracteres. La membresía es gratuita y es válida por un año.
+Desde la app móvil o el sitio web (/miembro) con nombre, correo y una contraseña de al menos 6 caracteres. La membresía es gratuita y no vence.
 
 # ¿Dónde veo mi código de miembro?
 En la pantalla principal de la app, en la tarjeta de membresía. Ese código (o su QR) es el que se muestra en caja para acumular puntos.

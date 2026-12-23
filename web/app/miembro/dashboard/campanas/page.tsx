@@ -4,7 +4,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { useState } from "react";
 import { tierLabels } from "../../../lib/theme";
 import CouponAction from "../CouponAction";
-import { LoadingState, useMemberResource, useWallet } from "../memberData";
+import { LoadingState, memberSinceLabel, useMemberResource, useWallet } from "../memberData";
 
 interface HistoryItem {
   id: string;
@@ -66,10 +66,12 @@ export default function MemberCampaignsPage() {
             </p>
             <div className="mt-6 flex items-center justify-between border-t border-white/10 pt-4">
               <div>
-                <p className="text-[10px] font-semibold text-white/40">VIGENTE HASTA</p>
-                <p className="text-sm font-bold text-mp-gold">
-                  {new Date(wallet.validUntil).toLocaleDateString("es-MX", { day: "2-digit", month: "short", year: "numeric" })}
-                </p>
+                {memberSinceLabel(wallet.memberSince) && (
+                  <>
+                    <p className="text-[10px] font-semibold text-white/40">SOCIO DESDE</p>
+                    <p className="text-sm font-bold text-mp-gold">{memberSinceLabel(wallet.memberSince)}</p>
+                  </>
+                )}
               </div>
               <a href="/miembro/dashboard/billetera" className="text-xs font-semibold underline">Ver Detalles</a>
             </div>
