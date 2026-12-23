@@ -4,7 +4,14 @@ import { validationErrorBody } from "../lib/validationError";
 import { prisma } from "../lib/prisma";
 import { slugSchema, PLAZA_STATUSES } from "../lib/plazas";
 import { writeAudit } from "../lib/audit";
-import { createPlaza, createPlazaAdmin, createStoreWithRetailer, PlatformConflictError } from "../lib/platform";
+import {
+  createPlaza,
+  createPlazaAdmin,
+  createStoreWithRetailer,
+  PlatformConflictError,
+  resetAdminPassword,
+  resetRetailerPassword,
+} from "../lib/platform";
 import { requireSuperAdmin, SuperAdminRequest } from "../middleware/superadmin";
 
 // Platform superadmin: plazas, plaza admins and stores with their retailer account.
@@ -156,6 +163,32 @@ router.post("/plazas/:plazaId/stores", plazaParam, async (req: SuperAdminRequest
     if (err instanceof PlatformConflictError) return res.status(409).json(CONFLICT(err));
     throw err;
   }
+});
+
+// New temporary password (shown once): forces a change on the next sign-in and revokes every
+// open session of that account. Only an account of the plaza in the path.
+router.post("/plazas/:plazaId/admins/:adminId/temporary-password", plazaParam, async (req: SuperAdminRequest, res) => {
+  const { plazaId, adminId } = req.params;
+  const result = await prisma.$transaction(async (tx) => {
+    const reset = await resetAdminPassword(tx, plazaId, adminId);
+    if (!reset) return null;
+    await writeAudit(tx, { superAdminId: req.superAdminId as string, action: "ADMIN_PASSWORD_RESET", ip: req.ip, plazaId, targetType: "Admin", targetId: adminId });
+    return reset;
+  });
+  if (!result) return res.status(404).json({ error: "Cuenta de administración no encontrada" });
+  res.json(result);
+});
+
+router.post("/plazas/:plazaId/stores/:storeId/temporary-password", plazaParam, async (req: SuperAdminRequest, res) => {
+  const { plazaId, storeId } = req.params;
+  const result = await prisma.$transaction(async (tx) => {
+    const reset = await resetRetailerPassword(tx, plazaId, storeId);
+    if (!reset) return null;
+    await writeAudit(tx, { superAdminId: req.superAdminId as string, action: "RETAILER_PASSWORD_RESET", ip: req.ip, plazaId, targetType: "Retailer", targetId: reset.retailer.id });
+    return reset;
+  });
+  if (!result) return res.status(404).json({ error: "Locatario no encontrado" });
+  res.json(result);
 });
 
 const storeStatusSchema = z.object({ active: z.boolean() }).strict();

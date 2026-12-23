@@ -72,6 +72,34 @@ export async function createStoreWithRetailer(
   }
 }
 
+/**
+ * New temporary password for a plaza admin (lost password, or an account that never signed
+ * in). It must be changed on the next sign-in, and every session open until now is revoked.
+ * Only an admin of the given plaza; null if there is none.
+ */
+export async function resetAdminPassword(tx: Tx, plazaId: string, adminId: string) {
+  const password = temporaryPassword();
+  const { count } = await tx.admin.updateMany({
+    where: { id: adminId, plazaId },
+    data: { passwordHash: await bcrypt.hash(password, 10), mustChangePassword: true, passwordChangedAt: new Date() },
+  });
+  if (!count) return null;
+  const admin = await tx.admin.findUniqueOrThrow({ where: { id: adminId }, select: { id: true, name: true, email: true } });
+  return { admin, temporaryPassword: password };
+}
+
+/** Same for the retailer account of a store of the given plaza; null if there is none. */
+export async function resetRetailerPassword(tx: Tx, plazaId: string, storeId: string) {
+  const password = temporaryPassword();
+  const { count } = await tx.retailer.updateMany({
+    where: { storeId, store: { plazaId } },
+    data: { passwordHash: await bcrypt.hash(password, 10), mustChangePassword: true, passwordChangedAt: new Date() },
+  });
+  if (!count) return null;
+  const retailer = await tx.retailer.findUniqueOrThrow({ where: { storeId }, select: { id: true, name: true, email: true } });
+  return { retailer, temporaryPassword: password };
+}
+
 export async function setPlazaStatus(tx: Tx, plazaId: string, status: PlazaStatus) {
   return tx.plaza.update({ where: { id: plazaId }, data: { status }, select: { id: true, slug: true, status: true } });
 }
