@@ -29,7 +29,7 @@ DECLARE
   -- Aplicada de verdad: terminó, no se revirtió y es este mismo archivo (mismo checksum).
   applied boolean := EXISTS (SELECT 1 FROM loyvanta."_prisma_migrations"
                              WHERE migration_name = '20261224120000_multitenant' AND rolled_back_at IS NULL
-                               AND finished_at IS NOT NULL AND checksum = '8a9e47c53950e420c8dc56807d1f85960a8ef194712c6bb911cfe19f233d62e8');
+                               AND finished_at IS NOT NULL AND checksum = '9f62560aee6abb0ddcdf83ab90dcdc5597a9e7c606b993c7e8027384e8816502');
 BEGIN
   IF active = 1 AND applied AND to_regclass('loyvanta."SuperAdmin"') IS NOT NULL AND to_regclass('loyvanta."SuperAdminAuditLog"') IS NOT NULL THEN
     RAISE NOTICE 'La migración 20261224120000_multitenant ya estaba aplicada; solo se revisan permisos';
@@ -99,6 +99,10 @@ ALTER TABLE "Plaza" DROP COLUMN "adminId";
 ALTER TABLE "Plaza" ADD COLUMN "slug" TEXT, ADD COLUMN "status" TEXT NOT NULL DEFAULT 'DRAFT';
 ALTER TABLE "Admin" ADD COLUMN "mustChangePassword" BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE "Retailer" ADD COLUMN "mustChangePassword" BOOLEAN NOT NULL DEFAULT false;
+-- Tokens issued before this instant are rejected (they also lack it: everyone signs in again).
+ALTER TABLE "Admin" ADD COLUMN "passwordChangedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "Retailer" ADD COLUMN "passwordChangedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "User" ADD COLUMN "passwordChangedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 
 ALTER TABLE "Admin" ADD COLUMN "plazaId" TEXT;
 ALTER TABLE "AssistantRun" ADD COLUMN "plazaId" TEXT;
@@ -160,6 +164,7 @@ CREATE TABLE "SuperAdmin" (
     "email" TEXT NOT NULL,
     "passwordHash" TEXT NOT NULL,
     "mustChangePassword" BOOLEAN NOT NULL DEFAULT true,
+    "passwordChangedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "totpSecret" TEXT,
     "totpEnabledAt" TIMESTAMP(3),
     "totpLastStep" INTEGER,
@@ -327,13 +332,13 @@ ALTER TABLE "SuperAdminAuditLog" ADD CONSTRAINT "SuperAdminAuditLog_plazaId_fkey
 
 $migration$;
     INSERT INTO loyvanta."_prisma_migrations" (id, checksum, finished_at, migration_name, started_at, applied_steps_count)
-    VALUES (gen_random_uuid()::text, '8a9e47c53950e420c8dc56807d1f85960a8ef194712c6bb911cfe19f233d62e8', now(), '20261224120000_multitenant', now(), 1);
+    VALUES (gen_random_uuid()::text, '9f62560aee6abb0ddcdf83ab90dcdc5597a9e7c606b993c7e8027384e8816502', now(), '20261224120000_multitenant', now(), 1);
   ELSE
     RAISE EXCEPTION 'Estado intermedio de 20261224120000_multitenant (registro sin terminar, con otro checksum, repetido o tablas a medias); abortar';
   END IF;
 END $apply$;
 
-GRANT SELECT, INSERT, UPDATE ON loyvanta."SuperAdmin" TO loyvanta_runtime;
+GRANT SELECT, UPDATE ON loyvanta."SuperAdmin" TO loyvanta_runtime;
 
 ALTER TABLE loyvanta."SuperAdmin" ENABLE ROW LEVEL SECURITY;
 
@@ -580,7 +585,7 @@ BEGIN
     RAISE EXCEPTION 'Permiso % inesperado en Subscription', 'TRIGGER'; END IF;
   IF has_table_privilege('loyvanta_runtime', 'loyvanta."SuperAdmin"', 'SELECT') IS DISTINCT FROM true THEN
     RAISE EXCEPTION 'Permiso % inesperado en SuperAdmin', 'SELECT'; END IF;
-  IF has_table_privilege('loyvanta_runtime', 'loyvanta."SuperAdmin"', 'INSERT') IS DISTINCT FROM true THEN
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."SuperAdmin"', 'INSERT') IS DISTINCT FROM false THEN
     RAISE EXCEPTION 'Permiso % inesperado en SuperAdmin', 'INSERT'; END IF;
   IF has_table_privilege('loyvanta_runtime', 'loyvanta."SuperAdmin"', 'UPDATE') IS DISTINCT FROM true THEN
     RAISE EXCEPTION 'Permiso % inesperado en SuperAdmin', 'UPDATE'; END IF;
