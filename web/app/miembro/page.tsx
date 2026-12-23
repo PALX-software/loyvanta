@@ -81,7 +81,7 @@ export default function MemberLoginPage() {
                 <button type="button" onClick={plazas.reload} className="font-bold underline">Reintentar</button>
               </p>
             )}
-            <p className="mt-1 text-[11px] text-mp-navy/50">Tu cuenta y tus puntos son de la plaza donde te registraste.</p>
+            <p className="mt-1 text-[11px] text-mp-navy/70">Tu cuenta y tus puntos son de la plaza donde te registraste.</p>
           </div>
           <div>
             <label htmlFor="login-email" className="text-xs font-semibold text-mp-navy/70">Correo</label>

@@ -78,9 +78,9 @@ export default function SuperAdminLoginPage() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-mp-navy-dark px-6">
       <form onSubmit={handleSubmit} className="w-full max-w-sm rounded-2xl bg-white p-8 shadow-xl">
-        <p className="text-xs font-bold tracking-wide text-mp-navy/50">LOYVANTA · PLATAFORMA</p>
+        <p className="text-xs font-bold tracking-wide text-mp-navy/70">LOYVANTA · PLATAFORMA</p>
         <h1 className="mt-1 text-xl font-bold text-mp-navy">Administración de la plataforma</h1>
-        <p className="mt-1 text-sm text-mp-navy/60">Solo para el equipo que da de alta y administra las plazas.</p>
+        <p className="mt-1 text-sm text-mp-navy/70">Solo para el equipo que da de alta y administra las plazas.</p>
 
         <SessionNotice />
 
@@ -159,9 +159,9 @@ function Setup({ setupToken, totpConfigured, onDone }: {
   return (
     <div className="flex min-h-screen items-center justify-center bg-mp-navy-dark px-6 py-10">
       <form onSubmit={complete} className="w-full max-w-md rounded-2xl bg-white p-8 shadow-xl">
-        <p className="text-xs font-bold tracking-wide text-mp-navy/50">LOYVANTA · PLATAFORMA</p>
+        <p className="text-xs font-bold tracking-wide text-mp-navy/70">LOYVANTA · PLATAFORMA</p>
         <h1 className="mt-1 text-xl font-bold text-mp-navy">Configura tu acceso</h1>
-        <p className="mt-1 text-sm text-mp-navy/60">
+        <p className="mt-1 text-sm text-mp-navy/70">
           Es tu primer acceso: activa la verificación en dos pasos y cambia tu contraseña temporal.
         </p>
 
@@ -185,7 +185,7 @@ function Setup({ setupToken, totpConfigured, onDone }: {
                 <div className="flex justify-center rounded-lg bg-white p-3">
                   <QRCodeSVG value={secret.otpauthUri} size={180} aria-label="Código QR para tu app de autenticación" />
                 </div>
-                <p className="text-xs text-mp-navy/60">
+                <p className="text-xs text-mp-navy/70">
                   Si no puedes escanearlo, escribe esta clave en tu app:{" "}
                   <span data-testid="totp-secret" className="break-all font-mono font-semibold text-mp-navy">{secret.secret}</span>
                 </p>

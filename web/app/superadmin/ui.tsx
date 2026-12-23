@@ -77,7 +77,7 @@ export function SuperAdminShell({ children }: { children: React.ReactNode }) {
     <div className="min-h-screen bg-mp-surface">
       <header className="flex items-center justify-between gap-4 border-b border-black/5 bg-white px-4 py-4 md:px-8">
         <Link href="/superadmin/plazas" className="text-sm font-black tracking-tight text-mp-navy">
-          Loyvanta <span className="ml-2 text-xs font-bold tracking-wide text-mp-navy/50">PLATAFORMA</span>
+          Loyvanta <span className="ml-2 text-xs font-bold tracking-wide text-mp-navy/70">PLATAFORMA</span>
         </Link>
         <button
           type="button"

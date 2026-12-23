@@ -41,7 +41,7 @@ function usePlazaId() {
 
 export default function SuperAdminPlazaDetailPage() {
   const id = usePlazaId();
-  if (!id) return <p className="text-sm text-mp-navy/60">Cargando…</p>;
+  if (!id) return <p className="text-sm text-mp-navy/70">Cargando…</p>;
   return <PlazaDetailView id={id} />;
 }
 
@@ -53,7 +53,7 @@ function PlazaDetailView({ id }: { id: string }) {
   if (!p) {
     return (
       <div className="space-y-4">
-        <Link href="/superadmin/plazas" className="text-xs font-bold text-mp-navy/60">← Plazas</Link>
+        <Link href="/superadmin/plazas" className="text-xs font-bold text-mp-navy/70">← Plazas</Link>
         {plaza.error?.status === 404 ? (
           <p role="alert" className="text-sm text-mp-navy">Esta plaza no existe.</p>
         ) : (
@@ -66,12 +66,12 @@ function PlazaDetailView({ id }: { id: string }) {
   return (
     <div className="space-y-8">
       <div>
-        <Link href="/superadmin/plazas" className="text-xs font-bold text-mp-navy/60">← Plazas</Link>
+        <Link href="/superadmin/plazas" className="text-xs font-bold text-mp-navy/70">← Plazas</Link>
         <div className="mt-3 flex flex-wrap items-start justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold text-mp-navy">{p.name}</h1>
-            <p className="text-sm text-mp-navy/50">{p.slug}{p.city ? ` · ${p.city}` : ""}</p>
-            <p className="mt-2 text-xs text-mp-navy/60">
+            <p className="text-sm text-mp-navy/70">{p.slug}{p.city ? ` · ${p.city}` : ""}</p>
+            <p className="mt-2 text-xs text-mp-navy/70">
               {p.counts.members} socios · {p.counts.stores} locatarios. Los datos personales de los socios no se muestran aquí.
             </p>
           </div>
@@ -86,12 +86,12 @@ function PlazaDetailView({ id }: { id: string }) {
       <section className="rounded-2xl bg-white p-6 shadow-sm">
         <h2 className="text-lg font-bold text-mp-navy">Administración de la plaza</h2>
         {p.admins.length === 0 ? (
-          <p className="mt-2 text-sm text-mp-navy/60">Sin cuentas todavía.</p>
+          <p className="mt-2 text-sm text-mp-navy/70">Sin cuentas todavía.</p>
         ) : (
           <ul className="mt-3 divide-y divide-black/5 text-sm">
             {p.admins.map((a) => (
               <li key={a.id} className="flex items-center justify-between py-2">
-                <span className="text-mp-navy">{a.name} <span className="text-mp-navy/50">· {a.email}</span></span>
+                <span className="text-mp-navy">{a.name} <span className="text-mp-navy/70">· {a.email}</span></span>
                 {a.mustChangePassword && <span className="text-[11px] font-semibold text-mp-gold-dark">Contraseña temporal sin cambiar</span>}
               </li>
             ))}
@@ -106,7 +106,7 @@ function PlazaDetailView({ id }: { id: string }) {
       <section className="rounded-2xl bg-white p-6 shadow-sm">
         <h2 className="text-lg font-bold text-mp-navy">Locatarios</h2>
         {p.stores.length === 0 ? (
-          <p className="mt-2 text-sm text-mp-navy/60">Sin locatarios todavía.</p>
+          <p className="mt-2 text-sm text-mp-navy/70">Sin locatarios todavía.</p>
         ) : (
           <ul className="mt-3 divide-y divide-black/5 text-sm">
             {p.stores.map((s) => (
@@ -203,7 +203,7 @@ function StoreRow({ plazaId, store, onChanged }: { plazaId: string; store: Plaza
     <li className="flex flex-wrap items-center justify-between gap-3 py-2">
       <span className="text-mp-navy">
         <span className="font-semibold">{store.name}</span>
-        <span className="text-mp-navy/50"> · {store.category}{store.retailer ? ` · ${store.retailer.email}` : ""}</span>
+        <span className="text-mp-navy/70"> · {store.category}{store.retailer ? ` · ${store.retailer.email}` : ""}</span>
         {!store.active && <span className="ml-2 text-[11px] font-semibold text-red-700">Inactivo</span>}
       </span>
       <button type="button" disabled={busy} onClick={toggle} className="rounded-lg border border-black/10 px-3 py-1.5 text-xs font-bold text-mp-navy disabled:opacity-60">

@@ -37,7 +37,7 @@ export default function SuperAdminPlazasPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-mp-navy">Plazas</h1>
-          <p className="mt-1 text-sm text-mp-navy/60">
+          <p className="mt-1 text-sm text-mp-navy/70">
             Cada plaza es independiente: sus socios, puntos, locatarios y campañas no se comparten con otras plazas.
           </p>
         </div>
@@ -56,7 +56,7 @@ export default function SuperAdminPlazasPage() {
         {!plazas.data ? (
           <LoadingState resource={plazas} label="las plazas" />
         ) : plazas.data.length === 0 ? (
-          <p className="rounded-2xl bg-white p-6 text-sm text-mp-navy/60 shadow-sm">Todavía no hay plazas. Crea la primera.</p>
+          <p className="rounded-2xl bg-white p-6 text-sm text-mp-navy/70 shadow-sm">Todavía no hay plazas. Crea la primera.</p>
         ) : (
           <ul className="grid gap-4 sm:grid-cols-2">
             {plazas.data.map((p) => (
@@ -68,11 +68,11 @@ export default function SuperAdminPlazasPage() {
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <p className="font-bold text-mp-navy">{p.name}</p>
-                      <p className="text-xs text-mp-navy/50">{p.slug}{p.city ? ` · ${p.city}` : ""}</p>
+                      <p className="text-xs text-mp-navy/70">{p.slug}{p.city ? ` · ${p.city}` : ""}</p>
                     </div>
                     <StatusBadge status={p.status} />
                   </div>
-                  <p className="mt-4 text-xs text-mp-navy/60">
+                  <p className="mt-4 text-xs text-mp-navy/70">
                     {p.counts.stores} locatarios · {p.counts.members} socios · {p.counts.admins} cuentas de administración
                   </p>
                 </Link>
