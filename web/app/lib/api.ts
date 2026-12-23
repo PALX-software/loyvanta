@@ -1,3 +1,4 @@
+import { apiErrorMessage } from "./apiError";
 import { clearToken, getToken, markVerifyPending, roleForTokenKey, trackWrite } from "./session";
 
 export {
@@ -66,7 +67,7 @@ export async function apiFetch<T>(
 
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
-    const message = body.error?.formErrors?.[0] || body.error || `Request failed (${res.status})`;
+    const message = apiErrorMessage(body, res.status);
     if (token && isSessionRejected(res.status, message) && !LOGIN_PATH.test(path) && getToken(tokenKey) === token) {
       // Solo borra la sesión con la que se hizo la petición, no una iniciada después.
       if (roleForTokenKey(tokenKey)) {
