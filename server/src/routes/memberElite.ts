@@ -3,7 +3,8 @@ import { z } from "zod";
 import { AuthedRequest, requireRole } from "../middleware/auth";
 import { prisma } from "../lib/prisma";
 import { isEliteNow } from "../lib/elite";
-import { isStripeConfigured } from "../lib/stripe";
+import { getStripe, isStripeConfigured } from "../lib/stripe";
+import { syncStripeUser } from "../lib/eliteBilling";
 import { isMercadoPagoConfigured, ELITE_MP_AMOUNT_MXN, mercadoPagoUnavailableBody } from "../lib/mercadopago";
 import {
   cancelMercadoPagoSubscription,
@@ -13,7 +14,7 @@ import {
   syncMercadoPagoSubscription,
 } from "../lib/subscriptions";
 import { isFreshPending, startEliteCheckout } from "../lib/eliteCheckout";
-import { eliteCheckoutRateLimit, takeEliteSyncSlot } from "../lib/authRateLimit";
+import { eliteCheckoutRateLimit, eliteManageRateLimit, takeEliteSyncSlot } from "../lib/authRateLimit";
 import { CHECKOUT_URL_INVALID_BODY, isAllowedCheckoutUrl, safeCheckoutUrl } from "../lib/checkoutUrl";
 import { stripeCancel, stripeConfirm, stripeResume } from "./subscription";
 
@@ -49,7 +50,23 @@ router.get("/", async (req: AuthedRequest, res) => {
     }
   }
   const latest = open ?? (await prisma.subscription.findFirst({ where: { userId }, orderBy: { updatedAt: "desc" } }));
-  const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+  let user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+  // Stripe renewals, failed charges and cancellations arrive through
+  // customer.subscription.updated. If that webhook is missing or late, a paid-through date
+  // already passed is read from Stripe here, with the same 30 s limit per member. Errors
+  // leave the stored state as it is.
+  const stripe = open?.provider === "MERCADOPAGO" ? null : getStripe();
+  if (stripe && user.stripeSubscriptionId && !user.subscriptionCancelAtPeriodEnd
+      && (user.subscriptionStatus === "ACTIVE" || user.subscriptionStatus === "PAST_DUE")
+      && user.subscriptionRenewsAt && user.subscriptionRenewsAt <= now
+      && takeEliteSyncSlot(userId)) {
+    try {
+      await syncStripeUser(stripe, userId, user.stripeSubscriptionId);
+      user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    } catch {
+      /* keep the stored state */
+    }
+  }
   const isElite = isEliteNow(user, now);
   // ACTIVE but no longer Elite: a pending cancellation whose period ended, or a renewal
   // that was never confirmed (paid-through date plus grace passed).
@@ -87,10 +104,10 @@ router.post("/checkout", eliteCheckoutRateLimit, async (req: AuthedRequest, res)
 });
 
 // Stripe's success redirect still confirms through Stripe.
-router.get("/confirm", stripeConfirm);
+router.get("/confirm", eliteManageRateLimit, stripeConfirm);
 
 // Canceling keeps Elite until the end of the paid period, with either provider.
-router.post("/cancel", async (req: AuthedRequest, res) => {
+router.post("/cancel", eliteManageRateLimit, async (req: AuthedRequest, res) => {
   const userId = req.userId as string;
   await expireLapsed(userId);
   const open = await openSubscription(userId);
@@ -102,7 +119,7 @@ router.post("/cancel", async (req: AuthedRequest, res) => {
   }
 });
 
-router.post("/resume", async (req: AuthedRequest, res) => {
+router.post("/resume", eliteManageRateLimit, async (req: AuthedRequest, res) => {
   const open = await openSubscription(req.userId as string);
   if (open?.provider === "MERCADOPAGO") {
     return res.status(409).json({

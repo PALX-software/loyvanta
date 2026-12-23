@@ -121,6 +121,31 @@ export function getAuthorizedPayment(id: string) {
   return mpRequest<MpAuthorizedPayment>("GET", `/authorized_payments/${safeId(id)}`);
 }
 
+type MpAuthorizedPaymentSearch = {
+  results?: (MpAuthorizedPayment & { date_created?: string | null; debit_date?: string | null })[] | null;
+};
+
+// The most recent approved charge of a preapproval (GET /authorized_payments/search), or
+// null when Mercado Pago reports none. Used when only the preapproval's notification
+// arrived and a charge has to be refunded.
+export async function findLatestApprovedPaymentId(preapprovalId: string): Promise<string | null> {
+  const found = await mpRequest<MpAuthorizedPaymentSearch>(
+    "GET",
+    `/authorized_payments/search?preapproval_id=${safeId(preapprovalId)}`
+  );
+  const when = (r: { date_created?: string | null; debit_date?: string | null }) => {
+    const t = Date.parse(r.date_created ?? r.debit_date ?? "");
+    return Number.isNaN(t) ? 0 : t;
+  };
+  const approved = (found?.results ?? [])
+    .filter((r) => r?.preapproval_id === preapprovalId && r.payment?.status === "approved" && r.payment.id != null)
+    .sort((a, b) => when(b) - when(a));
+  const id = approved[0]?.payment?.id;
+  if (typeof id === "number" && Number.isSafeInteger(id)) return String(id);
+  if (typeof id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(id)) return id;
+  return null;
+}
+
 // Only a preapproval with exactly the Elite terms can grant Elite.
 export function hasEliteTerms(p: MpPreapproval) {
   const r = p.auto_recurring;
