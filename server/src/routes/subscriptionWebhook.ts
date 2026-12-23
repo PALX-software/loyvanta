@@ -1,7 +1,7 @@
 import { Request, Response } from "express";
 import { prisma } from "../lib/prisma";
-import { getStripe, toLocalSubscriptionStatus } from "../lib/stripe";
-import { currentSubscription, syncCheckoutSubscription } from "../lib/eliteBilling";
+import { getStripe } from "../lib/stripe";
+import { currentSubscription, stripeUserState, syncCheckoutSubscription } from "../lib/eliteBilling";
 import { updateStripeUser } from "../lib/subscriptions";
 import Stripe from "stripe";
 
@@ -40,18 +40,9 @@ export async function handleStripeWebhook(req: Request, res: Response) {
       const tracked = await prisma.user.findMany({ where: { stripeSubscriptionId: id }, select: { id: true } });
       if (!tracked.length) break;
       const current = await currentSubscription(stripe, id);
-      const status = toLocalSubscriptionStatus(current?.status ?? "canceled");
-      const periodEnd = current?.items?.data?.[0]?.current_period_end;
+      const data = stripeUserState(current);
       for (const { id: userId } of tracked) {
-        await updateStripeUser({
-          where: { id: userId },
-          data: {
-            subscriptionStatus: status,
-            // Pending cancellation is only meaningful while Stripe still bills the period.
-            subscriptionCancelAtPeriodEnd: status === "ACTIVE" && Boolean(current?.cancel_at_period_end),
-            ...(periodEnd ? { subscriptionRenewsAt: new Date(periodEnd * 1000) } : {}),
-          },
-        }, id);
+        await updateStripeUser({ where: { id: userId }, data }, id);
       }
       break;
     }

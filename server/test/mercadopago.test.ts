@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { prisma } from "../src/lib/prisma";
 import { verifyMercadoPagoSignature } from "../src/lib/mercadopago";
+import { mercadoPagoPeriodEnd } from "../src/lib/subscriptions";
 import { api, bearer, createAdmin, createRetailer, createStore, registerUser, resetDb } from "./helpers";
 
 // Test-only values: no real Mercado Pago or Stripe credentials, and no request leaves the process.
@@ -60,6 +61,10 @@ async function fakeFetch(input: string | URL | Request, init: RequestInit = {}) 
     if (!found) return json(404, { message: "not found" });
     if (method === "PUT") Object.assign(found, body);
     return json(200, found);
+  }
+  if (resource === "authorized_payments" && id === "search" && method === "GET") {
+    const preapprovalId = url.searchParams.get("preapproval_id");
+    return json(200, { results: Object.values(mp.payments).filter((p) => p.preapproval_id === preapprovalId), paging: { total: 0 } });
   }
   if (resource === "authorized_payments" && id) {
     return mp.payments[id] ? json(200, mp.payments[id]) : json(404, { message: "not found" });
@@ -1060,5 +1065,181 @@ describe("checkout links are only returned for allowed payment hosts", () => {
     const res = await api().post("/member/elite/checkout").set(bearer(token)).send({});
     expect(res.status).toBe(409);
     expect(res.body.checkoutUrl).toBeNull();
+  });
+});
+
+describe("late charges known only from the preapproval's notification", () => {
+  async function replacedCheckout() {
+    const { token, userId } = await member();
+    const first = await startMp(token);
+    await api().post("/member/elite/checkout").set(bearer(token)).send({ replacePending: true }).expect(200);
+    expect(mp.preapprovals[first.pid].status).toBe("cancelled");
+    return { token, userId, ...first };
+  }
+
+  it("refunds the latest approved charge of the preapproval with the usual idempotency key", async () => {
+    const { userId, row, pid } = await replacedCheckout();
+    // The old link is paid anyway; only subscription_preapproval is notified.
+    authorize(pid);
+    mp.payments["9400"] = { id: 9400, preapproval_id: pid, status: "processed", date_created: "2026-12-01T10:00:00.000-06:00", payment: { id: 778001, status: "approved" } };
+    mp.payments["9401"] = { id: 9401, preapproval_id: pid, status: "processed", date_created: "2026-12-02T10:00:00.000-06:00", payment: { id: 778002, status: "approved" } };
+    mp.payments["9402"] = { id: 9402, preapproval_id: pid, status: "recycling", date_created: "2026-12-03T10:00:00.000-06:00", payment: { id: 778003, status: "rejected" } };
+    mp.payments["9403"] = { id: 9403, preapproval_id: "otra-preapproval", status: "processed", date_created: "2026-12-04T10:00:00.000-06:00", payment: { id: 778004, status: "approved" } };
+    expect((await notify(pid)).status).toBe(200);
+    expect(mp.refunds).toEqual([{ paymentId: "778002", key: "elite-refund:778002" }]);
+    expect(mp.preapprovals[pid].status).toBe("cancelled");
+    expect((await prisma.subscription.findUniqueOrThrow({ where: { id: row.id } })).status).toBe("CANCELED");
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: userId } })).subscriptionStatus).toBe("NONE");
+    // The authorized_payment notification of the same charge asks with the same key.
+    await notify("9401", "subscription_authorized_payment").expect(200);
+    expect(new Set(mp.refunds.map((r) => r.key))).toEqual(new Set(["elite-refund:778002"]));
+  });
+
+  it("logs only ids for manual review when no approved payment can be found", async () => {
+    const { row, pid } = await replacedCheckout();
+    authorize(pid);
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    onTestFinished(() => error.mockRestore());
+    expect((await notify(pid)).status).toBe(200);
+    expect(mp.refunds).toEqual([]);
+    const review = error.mock.calls.find((c) => String(c[0]).includes("revisar y reembolsar a mano"));
+    expect(review?.[1]).toEqual({ subscription: row.id, preapproval: pid });
+    expect(JSON.stringify(error.mock.calls)).not.toContain("@");
+  });
+
+  it("does not refund a preapproval that was never charged, nor one that granted Elite", async () => {
+    const { pid } = await replacedCheckout();
+    Object.assign(mp.preapprovals[pid], { status: "authorized", summarized: { charged_quantity: 0, last_charged_date: null } });
+    await notify(pid).expect(200);
+    expect(mpCalls("GET", "/authorized_payments")).toEqual([]);
+    expect(mp.refunds).toEqual([]);
+
+    await resetDb();
+    mp.calls = [];
+    const active = await activeMpMember();
+    await api().post("/member/elite/cancel").set(bearer(active.token)).expect(200);
+    authorize(active.pid);
+    mp.payments["9500"] = { id: 9500, preapproval_id: active.pid, status: "processed", payment: { id: 779001, status: "approved" } };
+    await notify(active.pid).expect(200);
+    expect(mp.refunds).toEqual([]);
+  });
+});
+
+describe("Elite lasts at most a month and 3 days after the last approved charge", () => {
+  it("caps the paid period at one month after the last charge, without adding the grace twice", async () => {
+    const lastCharged = new Date("2026-11-10T12:00:00.000Z");
+    const p = {
+      id: "x", status: "authorized", next_payment_date: "2026-12-30T12:00:00.000Z",
+      summarized: { charged_quantity: 1, last_charged_date: lastCharged.toISOString() },
+    };
+    expect(mercadoPagoPeriodEnd(p, null, new Date("2026-11-11T00:00:00.000Z")).toISOString()).toBe("2026-12-10T12:00:00.000Z");
+    // A next charge date earlier than the cap is used as it is.
+    expect(mercadoPagoPeriodEnd({ ...p, next_payment_date: "2026-12-09T12:00:00.000Z" }, null).toISOString()).toBe("2026-12-09T12:00:00.000Z");
+  });
+
+  it("a member whose renewal never arrives loses Elite 3 days after the capped date", async () => {
+    const lastCharged = new Date(Date.now() - 2 * DAY);
+    const { pid, userId } = await (async () => {
+      const m = await member();
+      const { pid } = await startMp(m.token);
+      // Mercado Pago reports a next charge date far beyond a month after the charge.
+      authorize(pid, { lastCharged, next: new Date(lastCharged.getTime() + 60 * DAY) });
+      await notify(pid).expect(200);
+      return { ...m, pid };
+    })();
+    const cap = new Date(lastCharged);
+    cap.setUTCMonth(cap.getUTCMonth() + 1);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: userId } })).subscriptionRenewsAt?.toISOString()).toBe(cap.toISOString());
+    vi.useFakeTimers({ toFake: ["Date"] });
+    // A fresh login: the original token has expired by then.
+    const login = async () => (await api().post("/auth/login").send({ email: "ana@test.com", password: "secret123" }).expect(200)).body.token as string;
+    vi.setSystemTime(cap.getTime() + 3 * DAY - 60 * 1000);
+    expect((await api().get("/member/elite").set(bearer(await login())).expect(200)).body.isElite).toBe(true);
+    vi.setSystemTime(cap.getTime() + 3 * DAY + 60 * 1000);
+    expect((await api().get("/member/elite").set(bearer(await login())).expect(200)).body.isElite).toBe(false);
+    await notify(pid).expect(200);
+    expect((await prisma.subscription.findFirstOrThrow({ where: { providerSubscriptionId: pid } })).status).toBe("PAST_DUE");
+  });
+});
+
+describe("GET /member/elite reads Stripe when the paid-through date passed", () => {
+  async function stripeMember(renewsAt: Date, extra: Record<string, unknown> = {}) {
+    const m = await member();
+    await prisma.user.update({
+      where: { id: m.userId },
+      data: { stripeSubscriptionId: "sub_r4_1", subscriptionStatus: "ACTIVE", subscriptionRenewsAt: renewsAt, subscriptionCancelAtPeriodEnd: false, ...extra },
+    });
+    await prisma.subscription.create({ data: { userId: m.userId, provider: "STRIPE", providerSubscriptionId: "sub_r4_1", status: "ACTIVE", currentPeriodEnd: renewsAt } });
+    return m;
+  }
+  const retrievals = () => fakeStripe.calls.filter((c) => c.method === "subscriptions.retrieve");
+
+  it("applies a renewal Stripe already charged although customer.subscription.updated never arrived", async () => {
+    const { token, userId } = await stripeMember(new Date(Date.now() - 60 * 1000));
+    const next = Math.floor((Date.now() + 30 * DAY) / 1000);
+    fakeStripe.subs.sub_r4_1 = stripeSub("sub_r4_1", "active", { items: { data: [{ current_period_end: next }] } });
+    const res = await api().get("/member/elite").set(bearer(token)).expect(200);
+    expect(res.body).toMatchObject({ isElite: true, status: "ACTIVE", provider: "stripe" });
+    expect(new Date(res.body.renewsAt).getTime()).toBe(next * 1000);
+    expect((await prisma.subscription.findFirstOrThrow({ where: { userId } })).currentPeriodEnd?.getTime()).toBe(next * 1000);
+  });
+
+  it("ends Elite at once when Stripe reports the renewal unpaid or the subscription canceled", async () => {
+    const { token } = await stripeMember(new Date(Date.now() - 60 * 1000));
+    fakeStripe.subs.sub_r4_1 = stripeSub("sub_r4_1", "past_due");
+    expect((await api().get("/member/elite").set(bearer(token))).body).toMatchObject({ isElite: false, status: "PAST_DUE" });
+    await resetDb();
+    const gone = await stripeMember(new Date(Date.now() - 60 * 1000));
+    delete fakeStripe.subs.sub_r4_1;
+    expect((await api().get("/member/elite").set(bearer(gone.token))).body).toMatchObject({ isElite: false, status: "CANCELED" });
+  });
+
+  it("reads Stripe at most once every 30 seconds, and keeps the stored state on errors", async () => {
+    const { token, userId } = await stripeMember(new Date(Date.now() - 60 * 1000));
+    const retrieve = vi.fn(() => { throw new Error("Stripe down"); });
+    fakeStripe.subs = new Proxy({}, { get: (_t, key) => (key === "sub_r4_1" ? retrieve() : undefined) }) as Record<string, any>;
+    for (let i = 0; i < 3; i += 1) {
+      expect((await api().get("/member/elite").set(bearer(token))).body).toMatchObject({ isElite: true, status: "ACTIVE" });
+    }
+    expect(retrievals()).toHaveLength(1);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: userId } })).subscriptionStatus).toBe("ACTIVE");
+  });
+
+  it("does not call Stripe before the date, with a pending cancellation, or for a canceled member", async () => {
+    const future = await stripeMember(new Date(Date.now() + 5 * DAY));
+    await api().get("/member/elite").set(bearer(future.token)).expect(200);
+    await resetDb();
+    const pending = await stripeMember(new Date(Date.now() - 60 * 1000), { subscriptionCancelAtPeriodEnd: true });
+    await api().get("/member/elite").set(bearer(pending.token)).expect(200);
+    await resetDb();
+    const canceled = await stripeMember(new Date(Date.now() - 60 * 1000), { subscriptionStatus: "CANCELED" });
+    await api().get("/member/elite").set(bearer(canceled.token)).expect(200);
+    expect(retrievals()).toEqual([]);
+  });
+});
+
+describe("cancel, resume and confirm are limited per member", () => {
+  it("allows 10 calls every 10 minutes per member across /member/elite and /subscription", async () => {
+    const { token } = await member();
+    const other = await member("otra@test.com");
+    const calls = [
+      () => api().post("/member/elite/cancel").set(bearer(token)),
+      () => api().post("/member/elite/resume").set(bearer(token)),
+      () => api().get("/member/elite/confirm?session_id=cs_missing").set(bearer(token)),
+      () => api().post("/subscription/cancel").set(bearer(token)),
+      () => api().post("/subscription/resume").set(bearer(token)),
+      () => api().get("/subscription/confirm?session_id=cs_missing").set(bearer(token)),
+    ];
+    for (let i = 0; i < 10; i += 1) expect((await calls[i % calls.length]()).status).not.toBe(429);
+    for (const call of calls) {
+      const blocked = await call();
+      expect(blocked.status).toBe(429);
+      expect(blocked.body.code).toBe("RATE_LIMITED");
+      expect(blocked.headers["retry-after"]).toBe("600");
+    }
+    expect((await api().post("/member/elite/cancel").set(bearer(other.token))).status).not.toBe(429);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 10 * 60 * 1000 + 1000);
+    expect((await api().post("/member/elite/cancel").set(bearer(token))).status).not.toBe(429);
   });
 });

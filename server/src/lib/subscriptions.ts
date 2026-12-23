@@ -3,6 +3,7 @@ import { prisma } from "./prisma";
 import { ELITE_RENEWAL_GRACE_MS } from "./elite";
 import {
   cancelPreapproval,
+  findLatestApprovedPaymentId,
   getPreapproval,
   hasEliteTerms,
   MpPreapproval,
@@ -130,12 +131,14 @@ const parseDate = (value: string | null | undefined) => {
 };
 
 // End of the period the member has paid for: Mercado Pago's next charge date, capped at a
-// month (plus grace) after the last approved charge, and never earlier than what we
-// already granted (a paid period is not taken back).
+// month after the last approved charge, and never earlier than what we already granted (a
+// paid period is not taken back). The renewal grace is added once, later (the row stays
+// ACTIVE and isEliteNow keeps Elite until this date plus PAYMENT_GRACE_MS), so Elite lasts
+// at most a month and 3 days after the last approved charge.
 export function mercadoPagoPeriodEnd(p: MpPreapproval, stored: Date | null, now = new Date()) {
   const next = parseDate(p.next_payment_date);
   const last = parseDate(p.summarized?.last_charged_date);
-  const cap = last ? new Date(addMonth(last).getTime() + PAYMENT_GRACE_MS) : null;
+  const cap = last ? addMonth(last) : null;
   let end = next && cap ? (next < cap ? next : cap) : next ?? cap;
   if (!end) end = stored ?? addMonth(now);
   return stored && stored > end ? stored : end;
@@ -230,7 +233,12 @@ export async function syncMercadoPagoSubscription(id: string, opts: MpSyncOption
       if (next.kind === "ignore") return { row, ignored: next.reason, cancelAtProvider: false, refund: false };
       // A charge approved for a subscription we had already closed without ever granting
       // Elite (a replaced or abandoned checkout paid late): the member got nothing for it.
-      const refund = Boolean(opts.approvedPayment && opts.paymentId && row.status === "CANCELED" && !row.currentPeriodEnd);
+      // Known from the approved payment's notification, or from the preapproval's own
+      // notification when Mercado Pago reports it authorized and charged (that one carries
+      // no payment id: it is looked up after the transaction).
+      const neverGranted = row.status === "CANCELED" && !row.currentPeriodEnd;
+      const chargedPreapproval = p?.status === "authorized" && (p.summarized?.charged_quantity ?? 0) >= 1;
+      const refund = neverGranted && Boolean((opts.approvedPayment && opts.paymentId) || (!opts.approvedPayment && chargedPreapproval));
       const updated = await tx.subscription.update({
         where: { id: row.id },
         data: { status: next.status, currentPeriodEnd: next.currentPeriodEnd, cancelAtPeriodEnd: next.cancelAtPeriodEnd },
@@ -256,9 +264,20 @@ export async function syncMercadoPagoSubscription(id: string, opts: MpSyncOption
       if (row.providerSubscriptionId) await cancelPreapproval(row.providerSubscriptionId);
     }
     if (result.refund) {
-      const refund = await refundPayment(opts.paymentId as string);
-      if (refund) console.warn("[elite] Cobro de Mercado Pago sin Elite reembolsado", { subscription: row.id, payment: opts.paymentId });
-      else console.error("[elite] Mercado Pago no encontró el pago a reembolsar; revisar a mano", { subscription: row.id, payment: opts.paymentId });
+      // Same idempotency key (elite-refund:{paymentId}) whichever notification gets here
+      // first, so the payment is never refunded twice.
+      const paymentId = opts.paymentId
+        ?? (row.providerSubscriptionId ? await findLatestApprovedPaymentId(row.providerSubscriptionId) : null);
+      if (!paymentId) {
+        console.error("[elite] Cobro aprobado sin Elite y sin pago identificable; revisar y reembolsar a mano", {
+          subscription: row.id,
+          preapproval: row.providerSubscriptionId ?? null,
+        });
+        return { row, ignored: "closed", refunded: false };
+      }
+      const refund = await refundPayment(paymentId);
+      if (refund) console.warn("[elite] Cobro de Mercado Pago sin Elite reembolsado", { subscription: row.id, payment: paymentId });
+      else console.error("[elite] Mercado Pago no encontró el pago a reembolsar; revisar a mano", { subscription: row.id, payment: paymentId });
       return { row, ignored: "closed", refunded: Boolean(refund) };
     }
     if (opts.approvedPayment) {

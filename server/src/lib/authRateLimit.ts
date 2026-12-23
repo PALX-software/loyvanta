@@ -278,6 +278,25 @@ export function eliteCheckoutRateLimit(req: Request & { userId?: string }, res: 
   next();
 }
 
+const ELITE_MANAGE_WINDOW_MS = 10 * 60 * 1000;
+
+/**
+ * Cancel, resume and confirm (Stripe's return) per member, shared by /member/elite and
+ * /subscription: 10 every 10 minutes by default (ELITE_MANAGE_MAX_PER_WINDOW). Each call
+ * reaches Stripe or Mercado Pago, so a loop cannot hammer the providers.
+ */
+export function eliteManageRateLimit(req: Request & { userId?: string }, res: Response, next: NextFunction) {
+  const max = limitFromEnv("ELITE_MANAGE_MAX_PER_WINDOW", 10);
+  const now = Date.now();
+  const key = `elite:manage:${req.userId ?? "unknown"}`;
+  if (eliteCounters.current(key, now) >= max) {
+    res.set("Retry-After", String(Math.ceil(ELITE_MANAGE_WINDOW_MS / 1000)));
+    return res.status(429).json({ error: TOO_MANY, code: "RATE_LIMITED" });
+  }
+  eliteCounters.hit(key, ELITE_MANAGE_WINDOW_MS, now, max);
+  next();
+}
+
 const ALL_COUNTERS = [authCounters, emailCounters, leadIpCounters, eliteCounters];
 
 export function resetAuthRateLimits() {

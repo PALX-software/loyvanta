@@ -88,7 +88,10 @@ Si no, cierra el pendiente y responde 502 con un mensaje genérico. En sandbox h
 confirmar que el `init_point` de la preapproval use uno de esos hosts.
 
 `POST /member/elite/checkout` admite 5 intentos cada 10 minutos por miembro
-(`ELITE_CHECKOUT_MAX_PER_WINDOW`).
+(`ELITE_CHECKOUT_MAX_PER_WINDOW`). Cancelar, reanudar y confirmar el regreso de Stripe
+(`/member/elite/cancel`, `/resume`, `/confirm` y sus equivalentes en `/subscription`)
+comparten un límite de 10 llamadas cada 10 minutos por miembro
+(`ELITE_MANAGE_MAX_PER_WINDOW`).
 
 Si Stripe completa un pago mientras el miembro tiene Mercado Pago abierto (carrera
 improbable), `syncCheckoutSubscription` decide así:
@@ -112,10 +115,12 @@ improbable), `syncCheckoutSubscription` decide así:
   - `status = authorized`;
   - al menos un cobro aprobado (`summarized.charged_quantity ≥ 1`, o un pago autorizado
     aprobado releído).
-- **Fin del periodo pagado:** `next_payment_date`, con tope de un mes y 3 días después
-  del último cobro aprobado. Nunca retrocede. La fila sigue `ACTIVE` hasta esa fecha más
-  3 días de gracia, para que una renovación cobrada a tiempo no deje un hueco sin Elite.
-  Si pasa la gracia sin un cobro nuevo, la fila pasa a `PAST_DUE` (sin Elite).
+- **Fin del periodo pagado:** `next_payment_date`, con tope de un mes después del último
+  cobro aprobado. Nunca retrocede. La gracia se suma una sola vez: la fila sigue `ACTIVE`
+  hasta esa fecha más 3 días, para que una renovación cobrada a tiempo no deje un hueco
+  sin Elite. Si pasa la gracia sin un cobro nuevo, la fila pasa a `PAST_DUE` (sin Elite).
+  Así, sin un cobro nuevo, Elite dura como máximo un mes y 3 días después del último cobro
+  aprobado.
   `GET /member/elite` relee Mercado Pago cuando el pago está pendiente o la fecha ya pasó,
   como máximo una vez cada 30 segundos por miembro.
 - **Firma del webhook:** el encabezado `x-signature` (`ts`, `v1`) debe ser un
@@ -197,10 +202,29 @@ por Loyvanta. Loyvanta no ofrece pausa.
 ## Consecuencias y riesgos
 
 - Sin webhooks, Elite termina como máximo 3 días después de la fecha de fin pagada, con
-  cualquier proveedor. Un trabajo programado de conciliación queda como mejora.
+  cualquier proveedor. Un trabajo programado de conciliación queda como mejora. Para
+  Stripe, `GET /member/elite` relee la suscripción cuando la fecha ya pasó y no hay
+  cancelación pendiente (como máximo una vez cada 30 segundos por miembro).
+- **Reintentos de cobro y gracia, por proveedor:**
+  - Mercado Pago: la renovación se espera en la fecha de fin; si no hay cobro aprobado,
+    Elite sigue 3 días más (la gracia) y después la fila pasa a `PAST_DUE`.
+  - Stripe: al renovar, Stripe adelanta `current_period_end` al nuevo periodo antes de
+    cobrarlo. Si el cobro falla, la suscripción pasa a `past_due` (local `PAST_DUE`) y
+    Elite termina en ese momento, sin gracia: dar 3 días más sobre una fecha que ya es la
+    del periodo siguiente equivaldría a un mes gratis. Stripe reintenta el cobro según su
+    configuración de reintentos («Smart Retries»); si un reintento se cobra,
+    `customer.subscription.updated` devuelve la suscripción a `active` y Elite vuelve.
+    Si Stripe agota los reintentos, la cancela (`customer.subscription.deleted`).
+  - En ambos casos, la gracia de 3 días solo cubre una renovación que todavía no se
+    confirma; nunca se suma dos veces.
 - Mercado Pago no permite reanudar una cancelación.
 - Si Mercado Pago autoriza una preapproval que ya cerramos (carrera), se cancela de nuevo.
-  Si la fila nunca dio Elite, el pago se reembolsa; si sí lo dio, se revisa a mano.
+  Si la fila nunca dio Elite, el pago se reembolsa; si sí lo dio, se revisa a mano. El
+  reembolso se pide con la notificación del pago autorizado o con la de la preapproval
+  (autorizada y con `charged_quantity ≥ 1`): en ese caso se busca el último pago
+  autorizado aprobado de la preapproval (`GET /authorized_payments/search`). La clave de
+  idempotencia es siempre `elite-refund:{paymentId}`, así que nunca se reembolsa dos veces.
+  Si no se encuentra el pago, se registra un error con solo los ids para revisión manual.
 - Los límites por miembro (sincronización y checkout) viven en memoria por instancia,
   como los de inicio de sesión.
 - Precio: la interfaz dice «$199 MXN al mes, IVA incluido», por decisión del titular. El

@@ -19,7 +19,7 @@ import {
 import { currentSubscription, listCustomerSubscriptions, retireBillableSubscription, syncCheckoutSubscription } from "../lib/eliteBilling";
 import { updateStripeUser } from "../lib/subscriptions";
 import { startEliteCheckout } from "../lib/eliteCheckout";
-import { eliteCheckoutRateLimit } from "../lib/authRateLimit";
+import { eliteCheckoutRateLimit, eliteManageRateLimit } from "../lib/authRateLimit";
 import { CHECKOUT_URL_INVALID_BODY, isAllowedCheckoutUrl } from "../lib/checkoutUrl";
 
 const router = Router();
@@ -85,7 +85,7 @@ export async function stripeConfirm(req: AuthedRequest, res: Response) {
   const user = await prisma.user.findUniqueOrThrow({ where: { id: req.userId as string } });
   res.json({ status: user.subscriptionStatus, isElite: isEliteNow(user) });
 }
-router.get("/confirm", stripeConfirm);
+router.get("/confirm", eliteManageRateLimit, stripeConfirm);
 
 // Canceling keeps Elite until the end of the period the member already paid for: Stripe
 // stops renewing (cancel_at_period_end) and customer.subscription.deleted ends Elite.
@@ -140,7 +140,7 @@ export async function stripeCancel(req: AuthedRequest, res: Response) {
   }, user.stripeSubscriptionId);
   res.json({ status: "ACTIVE", cancelAtPeriodEnd: true, activeUntil });
 }
-router.post("/cancel", stripeCancel);
+router.post("/cancel", eliteManageRateLimit, stripeCancel);
 
 // Undoes a pending cancellation before the paid period ends; Elite then renews as usual.
 export async function stripeResume(req: AuthedRequest, res: Response) {
@@ -179,6 +179,6 @@ export async function stripeResume(req: AuthedRequest, res: Response) {
   }, user.stripeSubscriptionId);
   res.json({ status: "ACTIVE", cancelAtPeriodEnd: false, renewsAt });
 }
-router.post("/resume", stripeResume);
+router.post("/resume", eliteManageRateLimit, stripeResume);
 
 export default router;

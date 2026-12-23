@@ -41,6 +41,27 @@ export async function currentSubscription(stripe: Stripe, subscriptionId: string
   }
 }
 
+// The member's Elite columns as Stripe reports the subscription now (null: Stripe no longer
+// knows it, so it counts as canceled). Shared by the customer.subscription.* webhooks and
+// GET /member/elite.
+export function stripeUserState(current: Stripe.Subscription | null) {
+  const status = toLocalSubscriptionStatus(current?.status ?? "canceled");
+  const periodEnd = stripePeriodEnd(current);
+  return {
+    subscriptionStatus: status,
+    // Pending cancellation is only meaningful while Stripe still bills the period.
+    subscriptionCancelAtPeriodEnd: status === "ACTIVE" && Boolean(current?.cancel_at_period_end),
+    ...(periodEnd ? { subscriptionRenewsAt: periodEnd } : {}),
+  };
+}
+
+// Re-reads one Stripe subscription and applies it to the member through updateStripeUser
+// (only if it is still the member's current subscription). Stripe errors are thrown.
+export async function syncStripeUser(stripe: Stripe, userId: string, subscriptionId: string) {
+  const current = await currentSubscription(stripe, subscriptionId);
+  return updateStripeUser({ where: { id: userId }, data: stripeUserState(current) }, subscriptionId);
+}
+
 async function voidOpenInvoice(stripe: Stripe, invoice: Stripe.Invoice | null, subscriptionId: string) {
   if (!invoice || invoice.status !== "open") return;
   // Stripe stops collecting open invoices of a canceled subscription; voiding is cleanup,
