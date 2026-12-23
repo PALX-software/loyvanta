@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
+import { validationErrorBody } from "../lib/validationError";
 import { prisma } from "../lib/prisma";
 import { imageUrlSchema } from "../lib/imageStorage";
 import { requireImageUploads, saveUpload, upload } from "../lib/upload";
@@ -33,7 +34,7 @@ const plazaSchema = z.object({
 
 router.patch("/", async (req: AuthedRequest, res) => {
   const parsed = plazaSchema.safeParse(req.body);
-  if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
+  if (!parsed.success) return res.status(400).json(validationErrorBody(parsed.error));
 
   const plaza = await prisma.plaza.upsert({
     where: { adminId: req.userId as string },

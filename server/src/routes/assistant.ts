@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
+import { validationErrorBody } from "../lib/validationError";
 import { AgentRunError, runAgent } from "../assistant/agent";
 import { getAssistantClient, isAssistantConfigured } from "../assistant/client";
 import { createRateLimiter } from "../assistant/rateLimit";
@@ -26,7 +27,7 @@ router.post("/chat", requireAuth, async (req: AuthedRequest, res) => {
     return res.status(503).json({ error: "El asistente aún no está disponible." });
   }
   const parsed = chatSchema.safeParse(req.body);
-  if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
+  if (!parsed.success) return res.status(400).json(validationErrorBody(parsed.error));
 
   const ctx: ToolContext = { role: req.role as Role, actorId: req.userId as string };
   if (!allow(`${ctx.role}:${ctx.actorId}`)) {

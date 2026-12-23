@@ -12,7 +12,9 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { serverMessage } from "../api/client";
 import { useAuth } from "../context/AuthContext";
+import { loginError } from "../lib/authValidation";
 import { AuthStackParamList } from "../navigation/types";
 import { colors, radius, spacing, typography } from "../theme";
 
@@ -26,12 +28,18 @@ export default function LoginScreen({ navigation }: Props) {
   const [loading, setLoading] = useState(false);
 
   async function handleLogin() {
+    const invalid = loginError(email, password);
+    if (invalid) {
+      setError(invalid);
+      return;
+    }
     setError(null);
     setLoading(true);
     try {
       await login(email.trim(), password);
-    } catch (e: any) {
-      setError(e?.response?.data?.error ?? "No se pudo iniciar sesión");
+    } catch (e) {
+      // `serverMessage` solo devuelve textos: un cuerpo con objeto (p. ej. errores de zod) no llega a <Text>.
+      setError(serverMessage(e) ?? "No se pudo iniciar sesión. Intenta de nuevo.");
     } finally {
       setLoading(false);
     }

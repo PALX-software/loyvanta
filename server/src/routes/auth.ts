@@ -1,6 +1,7 @@
 import bcrypt from "bcryptjs";
 import { Router } from "express";
 import { z } from "zod";
+import { validationErrorBody } from "../lib/validationError";
 import { prisma } from "../lib/prisma";
 import { signAuthToken } from "../middleware/auth";
 import { loginRateLimit, registerRateLimit } from "../lib/authRateLimit";
@@ -22,7 +23,7 @@ function generateMemberCode() {
 router.post("/register", registerRateLimit, async (req, res) => {
   const parsed = registerSchema.safeParse(req.body);
   if (!parsed.success) {
-    return res.status(400).json({ error: parsed.error.flatten() });
+    return res.status(400).json(validationErrorBody(parsed.error));
   }
   const { name, email, password } = parsed.data;
 
@@ -57,7 +58,7 @@ const loginSchema = z.object({
 router.post("/login", loginRateLimit("member"), async (req, res) => {
   const parsed = loginSchema.safeParse(req.body);
   if (!parsed.success) {
-    return res.status(400).json({ error: parsed.error.flatten() });
+    return res.status(400).json(validationErrorBody(parsed.error));
   }
   const { email, password } = parsed.data;
 

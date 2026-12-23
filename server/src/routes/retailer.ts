@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { Response, Router } from "express";
 import { z } from "zod";
+import { validationErrorBody } from "../lib/validationError";
 import { DAILY_LIMIT_MESSAGE, DailyLimitError, plazaWeekdayAndHour, recordLimitAlert } from "../lib/fraud";
 import { awardLedgerId, awardPoints, BalanceLimitError, InactiveStoreError, MAX_POINTS } from "../lib/points";
 import { prisma } from "../lib/prisma";
@@ -123,7 +124,7 @@ const createPromotionSchema = z.object({
 
 router.post("/promotions", async (req: AuthedRequest, res) => {
   const parsed = createPromotionSchema.safeParse(req.body);
-  if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
+  if (!parsed.success) return res.status(400).json(validationErrorBody(parsed.error));
 
   const store = await getOwnStore(req.userId as string);
   const promotion = await prisma.promotion.create({
@@ -142,7 +143,7 @@ router.post("/promotions", async (req: AuthedRequest, res) => {
 router.patch("/promotions/:id", async (req: AuthedRequest, res) => {
   const schema = z.object({ active: z.boolean() });
   const parsed = schema.safeParse(req.body);
-  if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
+  if (!parsed.success) return res.status(400).json(validationErrorBody(parsed.error));
 
   const promotion = await prisma.promotion.findUnique({ where: { id: req.params.id } });
   if (!promotion || promotion.retailerId !== req.userId) {
@@ -168,7 +169,7 @@ router.patch("/store", async (req: AuthedRequest, res) => {
     coverUrl: imageUrlSchema,
   });
   const parsed = schema.safeParse(req.body);
-  if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
+  if (!parsed.success) return res.status(400).json(validationErrorBody(parsed.error));
 
   const store = await getOwnStore(req.userId as string);
   const updated = await prisma.store.update({
@@ -223,7 +224,7 @@ async function replayPurchase(
 
 router.post("/points/award", async (req: AuthedRequest, res) => {
   const parsed = awardSchema.safeParse(req.body);
-  if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
+  if (!parsed.success) return res.status(400).json(validationErrorBody(parsed.error));
   const { memberCode, amountSpent, ticketReference } = parsed.data;
   const rawKey = req.get("Idempotency-Key");
   const parsedKey = rawKey === undefined ? undefined : idempotencyKeySchema.safeParse(rawKey);

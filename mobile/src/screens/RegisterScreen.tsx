@@ -12,7 +12,9 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { serverMessage } from "../api/client";
 import { useAuth } from "../context/AuthContext";
+import { registerError } from "../lib/authValidation";
 import { AuthStackParamList } from "../navigation/types";
 import { colors, radius, spacing, typography } from "../theme";
 
@@ -27,12 +29,18 @@ export default function RegisterScreen({ navigation }: Props) {
   const [loading, setLoading] = useState(false);
 
   async function handleRegister() {
+    const invalid = registerError(name, email, password);
+    if (invalid) {
+      setError(invalid);
+      return;
+    }
     setError(null);
     setLoading(true);
     try {
       await register(name.trim(), email.trim(), password);
-    } catch (e: any) {
-      setError(e?.response?.data?.error ?? "No se pudo crear la cuenta");
+    } catch (e) {
+      // `serverMessage` solo devuelve textos: un cuerpo con objeto (p. ej. errores de zod) no llega a <Text>.
+      setError(serverMessage(e) ?? "No se pudo crear la cuenta. Intenta de nuevo.");
     } finally {
       setLoading(false);
     }
