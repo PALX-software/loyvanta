@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import app from "../src/app";
 import { prisma } from "../src/lib/prisma";
-import { api, bearer, createAdmin, createRetailer, createStore, registerUser, resetDb } from "./helpers";
+import { api, bearer, createAdmin, createRetailer, createStore, registerUser, resetDb, TEST_PLAZA_SLUG } from "./helpers";
 
 beforeEach(resetDb);
 afterAll(() => prisma.$disconnect());
@@ -91,7 +91,7 @@ describe("login and registration rate limits", () => {
   });
 
   const login = (path: string, email: string, password: string, ip = "203.0.113.1") =>
-    api().post(path).set("X-Forwarded-For", ip).send({ email, password });
+    api().post(path).set("X-Forwarded-For", ip).send({ plazaSlug: TEST_PLAZA_SLUG, email, password });
 
   it("locks an e-mail after repeated failures without affecting other e-mails", async () => {
     await registerUser("ana@test.com");
@@ -129,7 +129,7 @@ describe("login and registration rate limits", () => {
 
   it("limits registrations per IP", async () => {
     const register = (email: string, ip: string) =>
-      api().post("/auth/register").set("X-Forwarded-For", ip).send({ name: "Ana", email, password: "secret123" });
+      api().post("/auth/register").set("X-Forwarded-For", ip).send({ plazaSlug: TEST_PLAZA_SLUG, name: "Ana", email, password: "secret123" });
     expect((await register("a@test.com", "203.0.113.9")).status).toBe(201);
     expect((await register("b@test.com", "203.0.113.9")).status).toBe(201);
     const blocked = await register("c@test.com", "203.0.113.9");

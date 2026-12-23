@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, onTestFinished, 
 import { prisma } from "../src/lib/prisma";
 import { isPermanentRefundError, MercadoPagoError, verifyMercadoPagoSignature } from "../src/lib/mercadopago";
 import { mercadoPagoPeriodEnd } from "../src/lib/subscriptions";
-import { api, bearer, createAdmin, createRetailer, createStore, registerUser, resetDb } from "./helpers";
+import { api, bearer, createAdmin, createRetailer, createStore, registerUser, resetDb, TEST_PLAZA_SLUG } from "./helpers";
 
 // Test-only values: no real Mercado Pago or Stripe credentials, and no request leaves the process.
 const MP_TOKEN = "TEST-placeholder-token-not-real";
@@ -1501,7 +1501,7 @@ describe("Elite lasts at most a month and 3 days after the last approved charge"
     expect((await prisma.user.findUniqueOrThrow({ where: { id: userId } })).subscriptionRenewsAt?.toISOString()).toBe(cap.toISOString());
     vi.useFakeTimers({ toFake: ["Date"] });
     // A fresh login: the original token has expired by then.
-    const login = async () => (await api().post("/auth/login").send({ email: "ana@test.com", password: "secret123" }).expect(200)).body.token as string;
+    const login = async () => (await api().post("/auth/login").send({ plazaSlug: TEST_PLAZA_SLUG, email: "ana@test.com", password: "secret123" }).expect(200)).body.token as string;
     vi.setSystemTime(cap.getTime() + 3 * DAY - 60 * 1000);
     expect((await api().get("/member/elite").set(bearer(await login())).expect(200)).body.isElite).toBe(true);
     vi.setSystemTime(cap.getTime() + 3 * DAY + 60 * 1000);

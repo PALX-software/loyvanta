@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DAILY_LIMIT_MESSAGE, plazaDayStart, purchaseLimits } from "../src/lib/fraud";
 import { MAX_AMOUNT_SPENT } from "../src/routes/retailer";
 import { prisma } from "../src/lib/prisma";
-import { api, bearer, createAdmin, createRetailer, createStore, registerUser, resetDb } from "./helpers";
+import { api, bearer, createAdmin, createRetailer, createStore, registerUser, resetDb, TEST_PLAZA_ID } from "./helpers";
 
 const LIMIT_ENV = [
   "PURCHASE_MXN_DAILY_LIMIT_PER_STORE",
@@ -179,11 +179,11 @@ describe("daily purchase limits (/retailer/points/award)", () => {
     const purchase = { userId, storeId, type: "EARN", description: "Compra en tienda", amountSpent: 1000, amount: 1000 };
 
     // Yesterday, one millisecond before local midnight: not counted.
-    await prisma.pointsTransaction.create({ data: { ...purchase, createdAt: new Date(dayStart.getTime() - 1) } });
+    await prisma.pointsTransaction.create({ data: { plazaId: TEST_PLAZA_ID, ...purchase, createdAt: new Date(dayStart.getTime() - 1) } });
     expect((await award(token, { memberCode, amountSpent: 500 })).status).toBe(200);
 
     // Exactly at local midnight: counted, so 500 + 1000 + 1 > 1000.
-    await prisma.pointsTransaction.create({ data: { ...purchase, createdAt: dayStart } });
+    await prisma.pointsTransaction.create({ data: { plazaId: TEST_PLAZA_ID, ...purchase, createdAt: dayStart } });
     expect((await award(token, { memberCode, amountSpent: 1 })).status).toBe(409);
   });
 
@@ -191,7 +191,7 @@ describe("daily purchase limits (/retailer/points/award)", () => {
     setLimits({ PURCHASE_MXN_DAILY_LIMIT_PER_STORE: 1000 });
     const { userId, memberCode } = await member();
     const { storeId, token } = await store();
-    await prisma.pointsTransaction.create({ data: { userId, storeId, type: "EARN", description: "Check-in", amount: 5000 } });
+    await prisma.pointsTransaction.create({ data: { plazaId: TEST_PLAZA_ID, userId, storeId, type: "EARN", description: "Check-in", amount: 5000 } });
     expect((await award(token, { memberCode, amountSpent: 1000 })).status).toBe(200);
   });
 
@@ -331,7 +331,7 @@ describe("suspicious-activity alerts", () => {
     const { userId, memberCode } = await member();
     const { storeId, token } = await store();
     await prisma.pointsTransaction.create({
-      data: { userId, storeId, type: "EARN", description: "Compra en tienda", amountSpent: 10, amount: 10, createdAt: new Date(Date.now() - 11 * 60_000) },
+      data: { plazaId: TEST_PLAZA_ID, userId, storeId, type: "EARN", description: "Compra en tienda", amountSpent: 10, amount: 10, createdAt: new Date(Date.now() - 11 * 60_000) },
     });
     await award(token, { memberCode, amountSpent: 10 });
     expect(await prisma.fraudAlert.count()).toBe(0);
@@ -358,7 +358,7 @@ describe("GET/PATCH /admin/fraud-alerts", () => {
     const base = Date.now();
     for (let i = 0; i < count; i++) {
       await prisma.fraudAlert.create({
-        data: { userId, storeId, kind: "BURST", detail: { n: i }, createdAt: new Date(base - i * 1000) },
+        data: { plazaId: TEST_PLAZA_ID, userId, storeId, kind: "BURST", detail: { n: i }, createdAt: new Date(base - i * 1000) },
       });
     }
     return { userId, storeId };

@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "../src/lib/prisma";
-import { api, bearer, createAdmin, createRetailer, createStore, registerUser, resetDb } from "./helpers";
+import { api, bearer, createAdmin, createRetailer, createStore, registerUser, resetDb, TEST_PLAZA_SLUG } from "./helpers";
 
 beforeEach(resetDb);
 afterAll(() => prisma.$disconnect());
@@ -13,24 +13,24 @@ describe("auth", () => {
   });
 
   it("registers a new member and logs in", async () => {
-    const reg = await api().post("/auth/register").send({ name: "Ana", email: "ana@test.com", password: "secret123" });
+    const reg = await api().post("/auth/register").send({ plazaSlug: TEST_PLAZA_SLUG, name: "Ana", email: "ana@test.com", password: "secret123" });
     expect(reg.status).toBe(201);
     expect(reg.body.token).toBeTruthy();
 
-    const login = await api().post("/auth/login").send({ email: "ana@test.com", password: "secret123" });
+    const login = await api().post("/auth/login").send({ plazaSlug: TEST_PLAZA_SLUG, email: "ana@test.com", password: "secret123" });
     expect(login.status).toBe(200);
     expect(login.body.token).toBeTruthy();
   });
 
   it("rejects duplicate email, bad input and wrong password", async () => {
     await registerUser("ana@test.com");
-    const dup = await api().post("/auth/register").send({ name: "Ana", email: "ana@test.com", password: "secret123" });
+    const dup = await api().post("/auth/register").send({ plazaSlug: TEST_PLAZA_SLUG, name: "Ana", email: "ana@test.com", password: "secret123" });
     expect(dup.status).toBe(409);
 
-    const bad = await api().post("/auth/register").send({ name: "A", email: "not-an-email", password: "1" });
+    const bad = await api().post("/auth/register").send({ plazaSlug: TEST_PLAZA_SLUG, name: "A", email: "not-an-email", password: "1" });
     expect(bad.status).toBe(400);
 
-    const wrong = await api().post("/auth/login").send({ email: "ana@test.com", password: "nope" });
+    const wrong = await api().post("/auth/login").send({ plazaSlug: TEST_PLAZA_SLUG, email: "ana@test.com", password: "nope" });
     expect(wrong.status).toBe(401);
   });
 

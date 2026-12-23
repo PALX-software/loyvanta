@@ -121,4 +121,3 @@ export function inPlaza(req: { plazaId?: string }) {
   return { plazaId: plazaOf(req) };
 }
 
-export type PlazaWhere = Prisma.PlazaWhereInput;

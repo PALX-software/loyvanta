@@ -1,15 +1,15 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "../src/lib/prisma";
-import { api, bearer, createStore, registerUser, resetDb } from "./helpers";
+import { api, bearer, createStore, registerUser, resetDb, TEST_PLAZA_ID } from "./helpers";
 
 beforeEach(resetDb);
 afterAll(() => prisma.$disconnect());
 
 async function giveCoupon(userId: string, expiresAt = new Date(Date.now() + 86400000)) {
   const coupon = await prisma.coupon.create({
-    data: { title: "10% off", description: "Descuento", type: "DISCOUNT", value: "10%", expiresAt },
+    data: { plazaId: TEST_PLAZA_ID, title: "10% off", description: "Descuento", type: "DISCOUNT", value: "10%", expiresAt },
   });
-  return prisma.userCoupon.create({ data: { userId, couponId: coupon.id } });
+  return prisma.userCoupon.create({ data: { plazaId: TEST_PLAZA_ID, userId, couponId: coupon.id } });
 }
 
 describe("coupons", () => {
