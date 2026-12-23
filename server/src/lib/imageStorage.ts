@@ -28,19 +28,22 @@ export function imageMime(bytes: Buffer): ImageMime {
   throw new ImageError(415, "Solo se permiten imágenes JPEG, PNG y WebP");
 }
 
-type Settings = { provider: "local" } | {
+type Settings = { provider: "local" } | { provider: "disabled" } | {
   provider: "supabase"; origin: string; publicKey: string; email: string; password: string; userId: string;
 };
 
 export function imageStorageSettings(env: NodeJS.ProcessEnv = process.env): Settings {
   const provider = env.IMAGE_STORAGE ?? (env.NODE_ENV === "production" ? "" : "local");
+  // Explicit opt-out for hosts without persistent image storage: uploads are refused
+  // and nothing is written to disk or sent over the network.
+  if (provider === "disabled") return { provider };
   if (provider === "local") {
     if (env.NODE_ENV === "production" && env.LOCAL_UPLOADS_PERSISTENT !== "true") {
       throw new Error("Production local images require a persistent volume; otherwise use Supabase Storage.");
     }
     return { provider };
   }
-  if (provider !== "supabase") throw new Error("Set IMAGE_STORAGE to supabase, or explicitly configure persistent local storage.");
+  if (provider !== "supabase") throw new Error("Set IMAGE_STORAGE to supabase or disabled, or explicitly configure persistent local storage.");
   let url: URL;
   try { url = new URL(env.LOYVANTA_STORAGE_URL ?? ""); }
   catch { throw new Error("Set LOYVANTA_STORAGE_URL to the Supabase HTTPS project origin."); }
@@ -57,11 +60,14 @@ export function imageStorageSettings(env: NodeJS.ProcessEnv = process.env): Sett
 }
 
 interface ImageStore {
+  readonly uploadsEnabled: boolean;
   save(bytes: Buffer, declaredMime: string): Promise<string>;
   read(key: string): Promise<{ bytes: Buffer; mime: ImageMime }>;
 }
 
 const unavailable = () => new ImageError(503, "Almacenamiento de imágenes temporalmente no disponible");
+export const UPLOADS_DISABLED_MESSAGE = "La carga de imágenes aún no está disponible";
+const disabled = () => new ImageError(503, UPLOADS_DISABLED_MESSAGE);
 const missing = () => new ImageError(404, "Imagen no encontrada");
 
 function validateKey(key: string) {
@@ -154,7 +160,16 @@ export function createImageStore(env: NodeJS.ProcessEnv = process.env, fetcher: 
     throw unavailable();
   }
 
+  if (config.provider === "disabled") {
+    return {
+      uploadsEnabled: false,
+      async save() { throw disabled(); },
+      async read() { throw missing(); },
+    };
+  }
+
   return {
+    uploadsEnabled: true,
     async save(bytes, declaredMime) {
       const mime = imageMime(bytes);
       if (mime !== declaredMime) throw new ImageError(415, "El contenido no coincide con el tipo de imagen indicado");
@@ -197,4 +212,9 @@ export function createImageStore(env: NodeJS.ProcessEnv = process.env, fetcher: 
 let shared: ImageStore | undefined;
 export function imageStore() {
   return shared ??= createImageStore();
+}
+
+/** Discards the cached store so the next call re-reads the environment (tests only). */
+export function resetImageStore() {
+  shared = undefined;
 }

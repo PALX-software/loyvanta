@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
-import { saveUpload, upload } from "../lib/upload";
+import { requireImageUploads, saveUpload, upload } from "../lib/upload";
 import { AuthedRequest, requireRole } from "../middleware/auth";
 
 const router = Router();
@@ -42,6 +42,6 @@ router.patch("/", async (req: AuthedRequest, res) => {
   res.json(plaza);
 });
 
-router.post("/upload", upload.single("file"), saveUpload);
+router.post("/upload", requireImageUploads, upload.single("file"), saveUpload);
 
 export default router;

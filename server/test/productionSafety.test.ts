@@ -64,6 +64,13 @@ describe("production config", () => {
     expect(() => assertProductionEnvironment({ ...valid, LOCAL_UPLOADS_PERSISTENT: "false" })).toThrow();
     expect(() => assertProductionEnvironment({ ...valid, IMAGE_STORAGE: "supabase" })).toThrow();
   });
+  it("accepts explicitly disabled image storage but never defaults to it", () => {
+    const { LOCAL_UPLOADS_PERSISTENT: _persistent, ...base } = valid;
+    expect(() => assertProductionEnvironment({ ...base, IMAGE_STORAGE: "disabled" })).not.toThrow();
+    const { IMAGE_STORAGE: _storage, ...unset } = base;
+    expect(() => assertProductionEnvironment(unset)).toThrow(/IMAGE_STORAGE/);
+    expect(() => assertProductionEnvironment({ ...base, IMAGE_STORAGE: "none" })).toThrow(/IMAGE_STORAGE/);
+  });
   it("rejects short JWT secrets, and HTTP origins", () => {
     expect(() => assertProductionEnvironment({ ...valid, JWT_SECRET: "change-me" })).toThrow();
     expect(() => assertProductionEnvironment({ ...valid, CLIENT_URL: "http://loyvanta.example.com" })).toThrow();

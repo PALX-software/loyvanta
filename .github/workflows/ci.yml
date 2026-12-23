@@ -83,11 +83,11 @@ jobs:
           docker run -d --name loyvanta-api-smoke -p 127.0.0.1:4000:4000 \
             -e JWT_SECRET=ci-smoke-only-not-real-long-secret-123 \
             -e 'DATABASE_URL=postgresql://loyvanta_api:placeholder@127.0.0.1:5432/postgres?schema=loyvanta&sslmode=require' \
-            -e IMAGE_STORAGE=local -e LOCAL_UPLOADS_PERSISTENT=true \
+            -e IMAGE_STORAGE=disabled \
             -e CLIENT_URL=https://example.invalid loyvanta-api:ci
           trap 'docker logs loyvanta-api-smoke; docker rm -f loyvanta-api-smoke' EXIT
           for attempt in {1..30}; do
-            if curl -fsS http://127.0.0.1:4000/health; then exit 0; fi
+            if curl -fsS http://127.0.0.1:4000/health | grep -q '"imageUploads":false'; then exit 0; fi
             sleep 1
           done
           exit 1
