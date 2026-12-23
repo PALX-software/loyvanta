@@ -1,12 +1,12 @@
 import { Router } from "express";
 import { AuthedRequest, requireRole } from "../middleware/auth";
-import { prisma } from "../lib/prisma";
+import { scoped } from "../lib/tenant";
 
 const router = Router();
 router.use(requireRole("user"));
 
 router.get("/", async (req: AuthedRequest, res) => {
-  const userCoupons = await prisma.userCoupon.findMany({
+  const userCoupons = await scoped(req).userCoupon.findMany({
     where: { userId: req.userId },
     include: { coupon: { include: { store: true } } },
     orderBy: { assignedAt: "desc" },
@@ -31,7 +31,8 @@ router.get("/", async (req: AuthedRequest, res) => {
 router.post("/:userCouponId/redeem", async (req: AuthedRequest, res) => {
   const { userCouponId } = req.params;
 
-  const userCoupon = await prisma.userCoupon.findUnique({
+  const db = scoped(req);
+  const userCoupon = await db.userCoupon.findUnique({
     where: { id: userCouponId },
     include: { coupon: true },
   });
@@ -48,7 +49,7 @@ router.post("/:userCouponId/redeem", async (req: AuthedRequest, res) => {
 
   // Conditional update so two simultaneous requests can't both redeem it.
   const redeemedAt = new Date();
-  const { count } = await prisma.userCoupon.updateMany({
+  const { count } = await db.userCoupon.updateMany({
     where: { id: userCouponId, userId: req.userId, status: "ACTIVE", coupon: { expiresAt: { gt: redeemedAt } } },
     data: { status: "REDEEMED", redeemedAt },
   });

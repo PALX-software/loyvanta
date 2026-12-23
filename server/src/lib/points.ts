@@ -40,7 +40,7 @@ function sha256(value: unknown) {
 
 // Credits the user's balance in a single conditional UPDATE per multiplier, so the
 // Elite decision and the increment use the same row version (no read-then-write).
-async function creditBalance(tx: Tx, userId: string, base: number, purchase: boolean) {
+async function creditBalance(tx: Tx, plazaId: string, userId: string, base: number, purchase: boolean) {
   // A concurrent subscription change between the two statements can make both miss
   // without the balance being at its limit; re-evaluate a few times before giving up.
   const now = new Date();
@@ -49,7 +49,7 @@ async function creditBalance(tx: Tx, userId: string, base: number, purchase: boo
     if (purchase && base * ELITE_PURCHASE_MULTIPLIER <= MAX_POINTS) {
       const elite = base * ELITE_PURCHASE_MULTIPLIER;
       const updated = await tx.user.updateMany({
-        where: { id: userId, ...eliteWhere(now), points: { lte: MAX_POINTS - elite } },
+        where: { id: userId, plazaId, ...eliteWhere(now), points: { lte: MAX_POINTS - elite } },
         data: { points: { increment: elite } },
       });
       if (updated.count) return { amount: elite, multiplier: ELITE_PURCHASE_MULTIPLIER };
@@ -57,6 +57,7 @@ async function creditBalance(tx: Tx, userId: string, base: number, purchase: boo
     const updated = await tx.user.updateMany({
       where: {
         id: userId,
+        plazaId,
         points: { lte: MAX_POINTS - base },
         ...(purchase ? notEliteWhere(now) : {}),
       },
@@ -65,7 +66,7 @@ async function creditBalance(tx: Tx, userId: string, base: number, purchase: boo
     if (updated.count) return { amount: base, multiplier: 1 };
 
     const user = await tx.user.findUnique({
-      where: { id: userId },
+      where: { id: userId, plazaId },
       select: { points: true, subscriptionStatus: true, subscriptionCancelAtPeriodEnd: true, subscriptionRenewsAt: true },
     });
     if (!user) throw new BalanceLimitError();
@@ -78,11 +79,13 @@ async function creditBalance(tx: Tx, userId: string, base: number, purchase: boo
 // Adds points atomically (safe under concurrent requests) and keeps the tier in sync.
 // For purchases, the Elite multiplier is decided by the member's subscription status at
 // the moment of crediting. Returns the points actually credited.
-export async function awardPoints(userId: string, amount: number, description: string, options: AwardOptions = {}) {
+// plazaId is the caller's verified plaza: the member and the store must belong to it (the
+// ledger row's composite foreign keys reject anything else).
+export async function awardPoints(plazaId: string, userId: string, amount: number, description: string, options: AwardOptions = {}) {
   const id = awardLedgerId(options);
   // Store purchases of one member are serialized by an advisory lock (daily limits), so
   // concurrent awards may wait for each other: allow more than the 5 s default.
-  return prisma.$transaction((tx) => awardPointsInTx(tx, userId, amount, description, options, id), {
+  return prisma.$transaction((tx) => awardPointsInTx(tx, plazaId, userId, amount, description, options, id), {
     maxWait: 10_000,
     timeout: 20_000,
   });
@@ -91,6 +94,7 @@ export async function awardPoints(userId: string, amount: number, description: s
 // Same as awardPoints, but runs inside a transaction the caller already holds.
 export async function awardPointsInTx(
   tx: Tx,
+  plazaId: string,
   userId: string,
   amount: number,
   description: string,
@@ -109,28 +113,28 @@ export async function awardPointsInTx(
   }
   // Taken after the lock: the day and window are those of the moment the purchase lands.
   const now = new Date();
-  const credited = await creditBalance(tx, userId, amount, purchase);
+  const credited = await creditBalance(tx, plazaId, userId, amount, purchase);
   // Limits are measured in MXN spent, independent of the Elite multiplier and the store rate.
   if (checkLimits) await assertWithinDailyLimits(tx, userId, storeId as string, amountSpent as number, now);
   // Duplicate receipts / idempotency keys fail here on the primary key and roll back the credit above.
   await tx.pointsTransaction.create({
     data: {
-      id, userId, amount: credited.amount, multiplier: credited.multiplier,
+      id, plazaId, userId, amount: credited.amount, multiplier: credited.multiplier,
       type: "EARN", description, storeId, amountSpent,
       ...(storePurchase ? { createdAt: now } : {}),
     },
   });
   if (storeId && amountSpent !== undefined) {
-    const store = await tx.store.findUniqueOrThrow({ where: { id: storeId }, select: { active: true } });
+    const store = await tx.store.findUniqueOrThrow({ where: { id: storeId, plazaId }, select: { active: true } });
     if (!store.active) throw new InactiveStoreError();
   }
   if (storePurchase) {
-    await recordPurchaseAlerts(tx, { userId, storeId: storeId as string, amountSpent: amountSpent as number, credited: credited.amount, now });
+    await recordPurchaseAlerts(tx, { plazaId, userId, storeId: storeId as string, amountSpent: amountSpent as number, credited: credited.amount, now });
   }
-  const user = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { points: true, tier: true } });
+  const user = await tx.user.findUniqueOrThrow({ where: { id: userId, plazaId }, select: { points: true, tier: true } });
   const tier = tierForPoints(user.points);
   if (tier !== user.tier) {
-    await tx.user.update({ where: { id: userId }, data: { tier } });
+    await tx.user.update({ where: { id: userId, plazaId }, data: { tier } });
   }
   return { points: user.points, tier, pointsEarned: credited.amount, multiplier: credited.multiplier };
 }

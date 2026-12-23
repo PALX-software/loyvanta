@@ -1,75 +1,104 @@
 import bcrypt from "bcryptjs";
+import { Prisma } from "@prisma/client";
+import { randomInt } from "crypto";
 import { Router } from "express";
 import { z } from "zod";
 import { validationErrorBody } from "../lib/validationError";
 import { prisma } from "../lib/prisma";
-import { signAuthToken } from "../middleware/auth";
-import { loginRateLimit, registerRateLimit } from "../lib/authRateLimit";
+import { AuthedRequest, requireAuth, signAuthToken } from "../middleware/auth";
+import { loginRateLimit, plazaSlugOf, registerRateLimit } from "../lib/authRateLimit";
+import { DUMMY_PASSWORD_HASH, publicPlaza, PUBLIC_PLAZA_SELECT, slugSchema } from "../lib/plazas";
+import { plazaOf } from "../lib/tenant";
 
 const router = Router();
 
 const registerSchema = z.object({
+  plazaSlug: slugSchema,
   name: z.string().min(2),
   email: z.string().email(),
   password: z.string().min(6),
 });
 
+const CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 function generateMemberCode() {
-  const digits = Math.floor(1000 + Math.random() * 9000);
-  const suffix = Math.random().toString(36).slice(2, 5).toUpperCase();
+  const digits = randomInt(1000, 10000);
+  let suffix = "";
+  for (let i = 0; i < 3; i++) suffix += CODE_LETTERS[randomInt(CODE_LETTERS.length)];
   return `EV-${digits}-${suffix}`;
 }
+
+// The same 401 for an unknown plaza, an unknown e-mail and a wrong password.
+const LOGIN_FAILED = { error: "Correo o contraseña incorrectos." };
 
 router.post("/register", registerRateLimit, async (req, res) => {
   const parsed = registerSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json(validationErrorBody(parsed.error));
   }
-  const { name, email, password } = parsed.data;
+  const { plazaSlug, name, email, password } = parsed.data;
 
-  const existing = await prisma.user.findUnique({ where: { email } });
+  // Only plazas listed in GET /public/plazas accept new members.
+  const plaza = await prisma.plaza.findFirst({ where: { slug: plazaSlug, status: "ACTIVE" }, select: PUBLIC_PLAZA_SELECT });
+  if (!plaza) return res.status(400).json({ error: "Elige una plaza disponible.", code: "PLAZA_NOT_AVAILABLE" });
+
+  const existing = await prisma.user.findUnique({ where: { plazaId_email: { plazaId: plaza.id, email } } });
   if (existing) {
-    return res.status(409).json({ error: "Ese correo ya está registrado." });
+    return res.status(409).json({ error: "Ese correo ya está registrado en esta plaza." });
   }
 
   const passwordHash = await bcrypt.hash(password, 10);
   const validUntil = new Date();
   validUntil.setFullYear(validUntil.getFullYear() + 1);
 
-  const user = await prisma.user.create({
-    data: {
-      name,
-      email,
-      passwordHash,
-      memberCode: generateMemberCode(),
-      validUntil,
-    },
-  });
+  // memberCode is unique across plazas: retry the rare collision with a new code.
+  let user;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      user = await prisma.user.create({
+        data: { plazaId: plaza.id, name, email, passwordHash, memberCode: generateMemberCode(), validUntil },
+      });
+      break;
+    } catch (err) {
+      if (!(err instanceof Prisma.PrismaClientKnownRequestError) || err.code !== "P2002") throw err;
+      const target = String((err.meta as { target?: unknown } | undefined)?.target ?? "");
+      if (target.includes("email")) return res.status(409).json({ error: "Ese correo ya está registrado en esta plaza." });
+      if (attempt >= 4) throw err;
+    }
+  }
 
-  const token = signAuthToken(user.id, "user");
-  res.status(201).json({ token, user: { id: user.id, name: user.name, email: user.email } });
+  const token = signAuthToken(user.id, "user", plaza.id);
+  res.status(201).json({ token, user: { id: user.id, name: user.name, email: user.email }, plaza: publicPlaza(plaza) });
 });
 
 const loginSchema = z.object({
+  plazaSlug: slugSchema,
   email: z.string().email(),
   password: z.string().min(1),
 });
 
-router.post("/login", loginRateLimit("member"), async (req, res) => {
+router.post("/login", loginRateLimit("member", { accountPrefix: plazaSlugOf }), async (req, res) => {
   const parsed = loginSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json(validationErrorBody(parsed.error));
   }
-  const { email, password } = parsed.data;
+  const { plazaSlug, email, password } = parsed.data;
 
-  const user = await prisma.user.findUnique({ where: { email } });
-  if (!user) return res.status(401).json({ error: "Correo o contraseña incorrectos." });
+  const plaza = await prisma.plaza.findFirst({ where: { slug: plazaSlug, status: "ACTIVE" }, select: PUBLIC_PLAZA_SELECT });
+  const user = plaza
+    ? await prisma.user.findUnique({ where: { plazaId_email: { plazaId: plaza.id, email } } })
+    : null;
+  // Compare against a dummy hash when there is no account, so the answer takes as long.
+  const valid = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_PASSWORD_HASH);
+  if (!plaza || !user || !valid) return res.status(401).json(LOGIN_FAILED);
 
-  const valid = await bcrypt.compare(password, user.passwordHash);
-  if (!valid) return res.status(401).json({ error: "Correo o contraseña incorrectos." });
+  const token = signAuthToken(user.id, "user", plaza.id);
+  res.json({ token, user: { id: user.id, name: user.name, email: user.email }, plaza: publicPlaza(plaza) });
+});
 
-  const token = signAuthToken(user.id, "user");
-  res.json({ token, user: { id: user.id, name: user.name, email: user.email } });
+// The caller's plaza (any plaza role), for the portals' header.
+router.get("/plaza", requireAuth, async (req: AuthedRequest, res) => {
+  const plaza = await prisma.plaza.findUniqueOrThrow({ where: { id: plazaOf(req) }, select: PUBLIC_PLAZA_SELECT });
+  res.json(publicPlaza(plaza));
 });
 
 export default router;
