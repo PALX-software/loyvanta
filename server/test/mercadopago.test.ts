@@ -22,6 +22,8 @@ const mp = {
   // When set, the init_point Mercado Pago returns for new preapprovals.
   initPoint: null as string | null,
   refunds: [] as { paymentId: string; key: string }[],
+  // Refund requests that answer 500 before the fake starts accepting them.
+  failRefunds: 0,
 };
 
 async function fakeFetch(input: string | URL | Request, init: RequestInit = {}) {
@@ -37,6 +39,10 @@ async function fakeFetch(input: string | URL | Request, init: RequestInit = {}) 
 
   const refund = /^\/v1\/payments\/([^/]+)\/refunds$/.exec(url.pathname);
   if (refund && method === "POST") {
+    if (mp.failRefunds > 0) {
+      mp.failRefunds -= 1;
+      return json(500, { message: "error" });
+    }
     mp.refunds.push({ paymentId: refund[1], key: headers["x-idempotency-key"] });
     return json(201, { id: 1000 + mp.refunds.length, payment_id: Number(refund[1]), status: "approved" });
   }
@@ -183,6 +189,7 @@ beforeEach(async () => {
   fakeStripe.calls = [];
   mp.initPoint = null;
   mp.refunds = [];
+  mp.failRefunds = 0;
   process.env.MERCADOPAGO_ACCESS_TOKEN = MP_TOKEN;
   process.env.MERCADOPAGO_WEBHOOK_SECRET = MP_SECRET;
   process.env.STRIPE_WEBHOOK_SECRET = STRIPE_WEBHOOK_SECRET;
@@ -1107,6 +1114,61 @@ describe("late charges known only from the preapproval's notification", () => {
     expect(JSON.stringify(error.mock.calls)).not.toContain("@");
   });
 
+  it("a notification of a rejected retry refunds the approved charge, never the rejected payment", async () => {
+    const { row, pid } = await replacedCheckout();
+    authorize(pid);
+    mp.payments["9600"] = { id: 9600, preapproval_id: pid, status: "processed", date_created: "2026-12-01T10:00:00.000-06:00", payment: { id: 880001, status: "approved" } };
+    mp.payments["9601"] = { id: 9601, preapproval_id: pid, status: "recycling", date_created: "2026-12-02T10:00:00.000-06:00", payment: { id: 880002, status: "rejected" } };
+    expect((await notify("9601", "subscription_authorized_payment")).status).toBe(200);
+    expect(mp.refunds).toEqual([{ paymentId: "880001", key: "elite-refund:880001" }]);
+    expect(mp.preapprovals[pid].status).toBe("cancelled");
+    expect((await prisma.subscription.findUniqueOrThrow({ where: { id: row.id } })).status).toBe("CANCELED");
+  });
+
+  it("a failed refund leaves the preapproval authorized, so Mercado Pago's retry still refunds it", async () => {
+    const { pid } = await replacedCheckout();
+    authorize(pid);
+    mp.payments["9610"] = { id: 9610, preapproval_id: pid, status: "processed", date_created: "2026-12-01T10:00:00.000-06:00", payment: { id: 880011, status: "approved" } };
+    mp.failRefunds = 1;
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    onTestFinished(() => error.mockRestore());
+    const cancelsBefore = mpCalls("PUT").length;
+    expect((await notify(pid)).status).toBe(500);
+    expect(mp.refunds).toEqual([]);
+    expect(mp.preapprovals[pid].status).toBe("authorized");
+    expect(mpCalls("PUT").length).toBe(cancelsBefore);
+    // Mercado Pago retries the notification.
+    expect((await notify(pid)).status).toBe(200);
+    expect(mp.refunds).toEqual([{ paymentId: "880011", key: "elite-refund:880011" }]);
+    expect(mp.preapprovals[pid].status).toBe("cancelled");
+  });
+
+  it("refunds the latest of several approved charges and logs the older ones (ids only) for manual review", async () => {
+    const { row, pid } = await replacedCheckout();
+    authorize(pid, { charged: 2 });
+    mp.payments["9620"] = { id: 9620, preapproval_id: pid, status: "processed", date_created: "2026-12-01T10:00:00.000-06:00", payment: { id: 880021, status: "approved" } };
+    mp.payments["9621"] = { id: 9621, preapproval_id: pid, status: "processed", date_created: "2026-12-02T10:00:00.000-06:00", payment: { id: 880022, status: "approved" } };
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    onTestFinished(() => error.mockRestore());
+    expect((await notify(pid)).status).toBe(200);
+    expect(mp.refunds).toEqual([{ paymentId: "880022", key: "elite-refund:880022" }]);
+    const review = error.mock.calls.find((c) => String(c[0]).includes("Varios cobros aprobados"));
+    expect(review?.[1]).toEqual({ subscription: row.id, preapproval: pid, payments: ["880021"] });
+    expect(JSON.stringify(error.mock.calls)).not.toContain("@");
+  });
+
+  it("a charged preapproval already canceled in Mercado Pago is logged (ids only) for manual review", async () => {
+    const { row, pid } = await replacedCheckout();
+    Object.assign(mp.preapprovals[pid], { status: "cancelled", summarized: { charged_quantity: 1, last_charged_date: new Date().toISOString() } });
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    onTestFinished(() => error.mockRestore());
+    expect((await notify(pid)).status).toBe(200);
+    expect(mp.refunds).toEqual([]);
+    const review = error.mock.calls.find((c) => String(c[0]).includes("verificar a mano"));
+    expect(review?.[1]).toEqual({ subscription: row.id, preapproval: pid });
+    expect(JSON.stringify(error.mock.calls)).not.toContain("@");
+  });
+
   it("does not refund a preapproval that was never charged, nor one that granted Elite", async () => {
     const { pid } = await replacedCheckout();
     Object.assign(mp.preapprovals[pid], { status: "authorized", summarized: { charged_quantity: 0, last_charged_date: null } });
@@ -1122,6 +1184,26 @@ describe("late charges known only from the preapproval's notification", () => {
     mp.payments["9500"] = { id: 9500, preapproval_id: active.pid, status: "processed", payment: { id: 779001, status: "approved" } };
     await notify(active.pid).expect(200);
     expect(mp.refunds).toEqual([]);
+  });
+});
+
+describe("a month after the last charge is clamped to the last day of the next month", () => {
+  const preapproval = (lastCharged: string, next: string | null = null) => ({
+    status: "authorized",
+    next_payment_date: next,
+    summarized: { charged_quantity: 1, last_charged_date: lastCharged },
+  }) as any;
+
+  it("January 31 ends on February 28, or 29 in a leap year", () => {
+    expect(mercadoPagoPeriodEnd(preapproval("2027-01-31T12:00:00.000Z"), null).toISOString()).toBe("2027-02-28T12:00:00.000Z");
+    expect(mercadoPagoPeriodEnd(preapproval("2028-01-31T12:00:00.000Z"), null).toISOString()).toBe("2028-02-29T12:00:00.000Z");
+    // The cap also wins over a later next charge date.
+    expect(mercadoPagoPeriodEnd(preapproval("2027-01-31T12:00:00.000Z", "2027-03-03T12:00:00.000Z"), null).toISOString()).toBe("2027-02-28T12:00:00.000Z");
+  });
+
+  it("keeps the same day when the next month has it", () => {
+    expect(mercadoPagoPeriodEnd(preapproval("2027-03-31T08:00:00.000Z"), null).toISOString()).toBe("2027-04-30T08:00:00.000Z");
+    expect(mercadoPagoPeriodEnd(preapproval("2027-12-15T08:00:00.000Z"), null).toISOString()).toBe("2028-01-15T08:00:00.000Z");
   });
 });
 

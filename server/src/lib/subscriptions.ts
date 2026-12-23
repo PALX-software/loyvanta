@@ -3,7 +3,7 @@ import { prisma } from "./prisma";
 import { ELITE_RENEWAL_GRACE_MS } from "./elite";
 import {
   cancelPreapproval,
-  findLatestApprovedPaymentId,
+  findApprovedPaymentIds,
   getPreapproval,
   hasEliteTerms,
   MpPreapproval,
@@ -119,9 +119,14 @@ export async function expireLapsed(userId: string, now = new Date()) {
   }
 }
 
-const addMonth = (d: Date) => {
+// Same day of the next month, clamped to that month's last day (Jan 31 -> Feb 28/29).
+export const addMonth = (d: Date) => {
   const next = new Date(d);
+  const day = next.getUTCDate();
+  next.setUTCDate(1);
   next.setUTCMonth(next.getUTCMonth() + 1);
+  const lastDay = new Date(Date.UTC(next.getUTCFullYear(), next.getUTCMonth() + 1, 0)).getUTCDate();
+  next.setUTCDate(Math.min(day, lastDay));
   return next;
 };
 const parseDate = (value: string | null | undefined) => {
@@ -207,7 +212,7 @@ export type MpSyncOptions = { approvedPayment?: boolean; paymentId?: string };
 
 type SyncOutcome =
   | { stale: Subscription }
-  | { row: Subscription | null; ignored?: string; cancelAtProvider: boolean; refund: boolean };
+  | { row: Subscription | null; ignored?: string; cancelAtProvider: boolean; refund: boolean; review?: boolean };
 
 const sameState = (a: Subscription, b: Subscription) =>
   a.status === b.status
@@ -239,12 +244,14 @@ export async function syncMercadoPagoSubscription(id: string, opts: MpSyncOption
       const neverGranted = row.status === "CANCELED" && !row.currentPeriodEnd;
       const chargedPreapproval = p?.status === "authorized" && (p.summarized?.charged_quantity ?? 0) >= 1;
       const refund = neverGranted && Boolean((opts.approvedPayment && opts.paymentId) || (!opts.approvedPayment && chargedPreapproval));
+      // Charged but already canceled in Mercado Pago: no refund is attempted from here.
+      const review = !refund && neverGranted && p?.status === "cancelled" && (p.summarized?.charged_quantity ?? 0) >= 1;
       const updated = await tx.subscription.update({
         where: { id: row.id },
         data: { status: next.status, currentPeriodEnd: next.currentPeriodEnd, cancelAtPeriodEnd: next.cancelAtPeriodEnd },
       });
       await applyToUser(tx, updated);
-      return { row: updated, cancelAtProvider: next.cancelAtProvider && p?.status === "authorized", refund };
+      return { row: updated, cancelAtProvider: next.cancelAtProvider && p?.status === "authorized", refund, review };
     }).catch((err): SyncOutcome => {
       // Reopening a lapsed (PAST_DUE) subscription while the member already opened another.
       if (isUniqueViolation(err)) return { row: null, ignored: "another_open", cancelAtProvider: true, refund: false };
@@ -255,31 +262,57 @@ export async function syncMercadoPagoSubscription(id: string, opts: MpSyncOption
       snapshot = result.stale;
       continue;
     }
+    if (result.review) {
+      // Ids only in the logs.
+      console.error("[elite] Preapproval cancelada con cobros y sin Elite; verificar a mano que el cobro esté reembolsado", {
+        subscription: result.row?.id ?? id,
+        preapproval: result.row?.providerSubscriptionId ?? null,
+      });
+    }
     if (!result.cancelAtProvider && !result.refund) return { row: result.row as Subscription, ignored: result.ignored };
 
     const row = result.row ?? (await prisma.subscription.findUniqueOrThrow({ where: { id } }));
-    if (result.cancelAtProvider) {
-      // Ids only in the logs.
-      console.warn("[elite] Mercado Pago reporta autorizada una suscripción cerrada; se cancela", { subscription: row.id });
-      if (row.providerSubscriptionId) await cancelPreapproval(row.providerSubscriptionId);
-    }
+    // The refund goes first and the preapproval is canceled only after it is settled (or
+    // logged for review): if the refund throws, the preapproval is still authorized, so
+    // Mercado Pago's retry of the notification evaluates (and refunds) it again.
+    let refunded: boolean | undefined;
     if (result.refund) {
       // Same idempotency key (elite-refund:{paymentId}) whichever notification gets here
-      // first, so the payment is never refunded twice.
-      const paymentId = opts.paymentId
-        ?? (row.providerSubscriptionId ? await findLatestApprovedPaymentId(row.providerSubscriptionId) : null);
+      // first, so the payment is never refunded twice. Only an approved payment's own id
+      // is used; any other notification (e.g. of a rejected retry) looks the payment up.
+      let paymentId: string | null = null;
+      if (opts.approvedPayment && opts.paymentId) {
+        paymentId = opts.paymentId;
+      } else if (row.providerSubscriptionId) {
+        const approved = await findApprovedPaymentIds(row.providerSubscriptionId);
+        paymentId = approved[0] ?? null;
+        if (approved.length > 1) {
+          console.error("[elite] Varios cobros aprobados sin Elite; se reembolsa el último y los anteriores se revisan a mano", {
+            subscription: row.id,
+            preapproval: row.providerSubscriptionId,
+            payments: approved.slice(1),
+          });
+        }
+      }
       if (!paymentId) {
         console.error("[elite] Cobro aprobado sin Elite y sin pago identificable; revisar y reembolsar a mano", {
           subscription: row.id,
           preapproval: row.providerSubscriptionId ?? null,
         });
-        return { row, ignored: "closed", refunded: false };
+        refunded = false;
+      } else {
+        const refund = await refundPayment(paymentId);
+        if (refund) console.warn("[elite] Cobro de Mercado Pago sin Elite reembolsado", { subscription: row.id, payment: paymentId });
+        else console.error("[elite] Mercado Pago no encontró el pago a reembolsar; revisar a mano", { subscription: row.id, payment: paymentId });
+        refunded = Boolean(refund);
       }
-      const refund = await refundPayment(paymentId);
-      if (refund) console.warn("[elite] Cobro de Mercado Pago sin Elite reembolsado", { subscription: row.id, payment: paymentId });
-      else console.error("[elite] Mercado Pago no encontró el pago a reembolsar; revisar a mano", { subscription: row.id, payment: paymentId });
-      return { row, ignored: "closed", refunded: Boolean(refund) };
     }
+    if (result.cancelAtProvider) {
+      // Ids only in the logs.
+      console.warn("[elite] Mercado Pago reporta autorizada una suscripción cerrada; se cancela", { subscription: row.id });
+      if (row.providerSubscriptionId) await cancelPreapproval(row.providerSubscriptionId);
+    }
+    if (result.refund) return { row, ignored: "closed", refunded };
     if (opts.approvedPayment) {
       // A charge after the member's own cancellation (or on a reopened subscription):
       // left for a person to review, never refunded automatically.

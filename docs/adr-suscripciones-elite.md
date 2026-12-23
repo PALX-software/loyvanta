@@ -224,7 +224,20 @@ por Loyvanta. Loyvanta no ofrece pausa.
   (autorizada y con `charged_quantity ≥ 1`): en ese caso se busca el último pago
   autorizado aprobado de la preapproval (`GET /authorized_payments/search`). La clave de
   idempotencia es siempre `elite-refund:{paymentId}`, así que nunca se reembolsa dos veces.
+  Solo se usa el id de la notificación cuando ese pago está aprobado; la notificación de un
+  pago rechazado (un reintento de cobro) también busca el último pago aprobado.
   Si no se encuentra el pago, se registra un error con solo los ids para revisión manual.
+  - El reembolso se pide antes de cancelar la preapproval en Mercado Pago: si falla, la
+    preapproval sigue autorizada y el reintento de la notificación vuelve a evaluarla.
+  - La búsqueda de pagos lee solo la primera página de resultados (sin paginación): una
+    preapproval de Elite que cerramos tiene muy pocos cobros. Si hay más de un pago
+    aprobado, se reembolsa el más reciente y los anteriores se registran (solo ids) para
+    revisión manual.
+  - Si la preapproval ya está cancelada en Mercado Pago pero tiene cobros
+    (`charged_quantity ≥ 1`) y la fila nunca dio Elite, no se reembolsa automáticamente:
+    se registra un error con solo los ids para verificar a mano el reembolso.
+- «Un mes después» del último cobro conserva el día del mes y, si el mes siguiente no lo
+  tiene, usa su último día (31 de enero → 28 o 29 de febrero).
 - Los límites por miembro (sincronización y checkout) viven en memoria por instancia,
   como los de inicio de sesión.
 - Precio: la interfaz dice «$199 MXN al mes, IVA incluido», por decisión del titular. El
