@@ -113,3 +113,15 @@ describe("points", () => {
     expect(res.body).toMatchObject({ checkedIn: false, reason: "OUT_OF_RANGE" });
   });
 });
+
+describe("points have no expiry process", () => {
+  it("the wallet never warns about points about to expire, however old the earn", async () => {
+    const { token, userId } = await registerUser();
+    const createdAt = new Date(Date.now() - 350 * 24 * 60 * 60 * 1000);
+    await prisma.pointsTransaction.create({ data: { userId, amount: 500, type: "EARN", description: "Compra", createdAt } });
+    await prisma.user.update({ where: { id: userId }, data: { points: 500 } });
+    const res = await api().get("/wallet").set(bearer(token));
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ points: 500, expiringPoints: null, expiringInDays: null });
+  });
+});

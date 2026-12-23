@@ -98,3 +98,14 @@ it("keeps member balances, coupon lists and history private from other roles and
   await api().post(path).set(bearer(other.token)).expect(404);
   await api().post(path).set(bearer(token)).expect(200);
 });
+
+describe("the tier follows the current balance (as the copy says)", () => {
+  it("drops from Gold to Silver when a redemption leaves the balance below 5,000", async () => {
+    const { token, userId } = await memberWithBalance(5050);
+    await prisma.user.update({ where: { id: userId }, data: { tier: "GOLD" } });
+    const { id } = await reward(100);
+    const res = await claim(token, id).expect(201);
+    expect(res.body).toMatchObject({ points: 4950, tier: "SILVER" });
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: userId } })).tier).toBe("SILVER");
+  });
+});

@@ -231,13 +231,7 @@ export default function WalletScreen() {
         <Text style={styles.points}>{wallet.points.toLocaleString("es-MX")}</Text>
       </View>
 
-      {wallet.expiringPoints ? (
-        <View style={styles.expiryBadge}>
-          <Text style={styles.expiryBadgeText}>
-            ⏱ {wallet.expiringPoints.toLocaleString("es-MX")} VENCEN EN {wallet.expiringInDays} DÍAS
-          </Text>
-        </View>
-      ) : wallet.nextTier ? (
+      {wallet.nextTier ? (
         <Text style={styles.nextTierText}>
           Te faltan {wallet.pointsToNext.toLocaleString("es-MX")} pts para nivel {wallet.nextTier}
         </Text>
@@ -376,15 +370,6 @@ const styles = StyleSheet.create({
   sectionLabel: { ...typography.label, color: colors.textSecondary, letterSpacing: 1 },
   pointsRow: { marginTop: 4, marginBottom: spacing.sm },
   points: { ...typography.display, color: colors.textPrimary },
-  expiryBadge: {
-    alignSelf: "flex-start",
-    backgroundColor: colors.secondary,
-    borderRadius: radius.full,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 5,
-    marginBottom: spacing.md,
-  },
-  expiryBadgeText: { fontSize: 11, fontWeight: "800", color: colors.primary },
   nextTierText: { color: colors.secondaryDark, fontSize: 12, fontWeight: "600", marginBottom: spacing.md },
   sectionHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: spacing.lg, marginBottom: spacing.sm },
   sectionTitle: { ...typography.h2, color: colors.textPrimary },
