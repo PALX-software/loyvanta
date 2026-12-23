@@ -21,7 +21,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 // Datos que el responsable aún debe confirmar: se ven resaltados y CI impide publicarlos
-// en producción (scripts/privacy-release.test.mjs con LOYVANTA_PUBLIC_RELEASE=1).
+// en producción (scripts/public-release.mjs, probado en scripts/public-release.test.mjs).
 function Pending({ children }: { children: ReactNode }) {
   return (
     <mark className="rounded-lv-sm bg-lv-secondary-container px-1 font-semibold text-lv-on-secondary-container">{children}</mark>

@@ -23,10 +23,39 @@ test("con LOYVANTA_PUBLIC_RELEASE=1 falla si quedan datos pendientes", () => {
   }
 });
 
-test("sin la variable no bloquea (vista previa y CI)", () => {
+test("en Cloudflare Pages, la rama master bloquea por omisión aunque no se defina ninguna variable", () => {
+  const dir = exportWith("<p>[domicilio pendiente]</p>");
+  try {
+    assert.throws(() => assertPublicReleaseReady(dir, { CF_PAGES: "1", CF_PAGES_BRANCH: "master" }), /datos pendientes/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("las vistas previas de Pages (otras ramas) y CI sin variables no bloquean", () => {
   const dir = exportWith("<p>[correo de privacidad pendiente]</p>");
   try {
     assert.doesNotThrow(() => assertPublicReleaseReady(dir, {}));
+    assert.doesNotThrow(() => assertPublicReleaseReady(dir, { CF_PAGES: "1", CF_PAGES_BRANCH: "claude/rama-de-trabajo" }));
+    // Sin CF_PAGES, el nombre de la rama solo no convierte el build en producción.
+    assert.doesNotThrow(() => assertPublicReleaseReady(dir, { CF_PAGES_BRANCH: "master" }));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("LOYVANTA_ALLOW_PENDING_PRIVACY=1 es la única forma de publicar a propósito con datos pendientes", () => {
+  const dir = exportWith("<p>[correo de privacidad pendiente]</p>");
+  try {
+    assert.doesNotThrow(() =>
+      assertPublicReleaseReady(dir, { CF_PAGES: "1", CF_PAGES_BRANCH: "master", LOYVANTA_ALLOW_PENDING_PRIVACY: "1" }),
+    );
+    assert.doesNotThrow(() => assertPublicReleaseReady(dir, { LOYVANTA_PUBLIC_RELEASE: "1", LOYVANTA_ALLOW_PENDING_PRIVACY: "1" }));
+    // Cualquier otro valor no cuenta.
+    assert.throws(
+      () => assertPublicReleaseReady(dir, { CF_PAGES: "1", CF_PAGES_BRANCH: "master", LOYVANTA_ALLOW_PENDING_PRIVACY: "true" }),
+      /datos pendientes/,
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
