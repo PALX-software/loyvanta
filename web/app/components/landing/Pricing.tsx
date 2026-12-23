@@ -123,7 +123,7 @@ export default function Pricing() {
             <article
               key={plan.id}
               className={`flex flex-col gap-4 rounded-lv-lg p-6 lg:row-span-5 lg:grid lg:grid-rows-subgrid lg:gap-4 ${
-                dark ? "bg-lv-primary text-lv-on-primary" : "border border-lv-outline-variant bg-lv-surface-container-lowest"
+                dark ? "border border-lv-primary bg-lv-primary text-lv-on-primary" : "border border-lv-outline-variant bg-lv-surface-container-lowest"
               }`}
             >
               <div className="flex items-center justify-between gap-2">

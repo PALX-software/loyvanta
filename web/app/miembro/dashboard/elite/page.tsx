@@ -192,9 +192,9 @@ function EliteContent() {
             </>
           ) : (
             <>
-              <p className="text-4xl font-bold">
-                ${sub.priceMxn.toLocaleString("es-MX")}{" "}
-                <span className="text-base font-medium text-white/80">MXN al mes, IVA incluido</span>
+              <p className="flex flex-wrap items-baseline gap-x-2 text-4xl font-bold">
+                ${sub.priceMxn.toLocaleString("es-MX")}
+                <span className="whitespace-nowrap text-base font-medium text-white/80">MXN al mes, IVA incluido</span>
               </p>
               <p className="mt-1 text-sm text-white/80">
                 Se renueva cada mes. Si cancelas, conservas Elite hasta el fin del periodo pagado.
@@ -224,14 +224,14 @@ function EliteContent() {
                 <div className="mt-3 flex flex-col gap-2 sm:flex-row">
                   <a
                     href={sub.pendingCheckout.url}
-                    className="flex-1 rounded-lg bg-mp-gold py-2.5 text-center text-sm font-bold text-mp-navy hover:opacity-90"
+                    className="flex-1 rounded-lg bg-mp-gold py-2.5 text-center text-sm font-bold text-mp-navy hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-mp-navy"
                   >
                     Continuar pago
                   </a>
                   <button
                     type="button"
                     onClick={() => setReplacing(true)}
-                    className="flex-1 rounded-lg border border-white/30 py-2.5 text-sm font-bold hover:bg-white/10"
+                    className="flex-1 rounded-lg border border-white/30 py-2.5 text-sm font-bold hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-mp-navy"
                   >
                     Elegir otra forma de pago
                   </button>
