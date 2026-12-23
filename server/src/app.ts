@@ -91,6 +91,10 @@ async function sessionAccountExists(req: AuthedRequest) {
 }
 
 app.use(async (err: any, req: AuthedRequest, res: Response, _next: NextFunction) => {
+  // Body parser errors: an oversize body (express.json() caps it at 100 KB) or malformed JSON
+  // is the client's fault, not a server failure.
+  if (err?.type === "entity.too.large") return res.status(413).json({ error: "La solicitud es demasiado grande." });
+  if (err?.type === "entity.parse.failed") return res.status(400).json({ error: "Solicitud no válida." });
   if (err instanceof ImageError) return res.status(err.status).json({ error: err.message });
   if (err instanceof multer.MulterError) return res.status(err.code === "LIMIT_FILE_SIZE" ? 413 : 400).json({ error: "Carga de imagen no válida" });
   if (err?.code === "P2025") {
