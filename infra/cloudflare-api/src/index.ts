@@ -5,6 +5,7 @@ import {
   buildContainerEnv,
   clientIp,
   containerUrl,
+  envFingerprint,
   forwardRequestHeaders,
   forwardResponseHeaders,
   jsonError,
@@ -32,9 +33,10 @@ const DRAIN_TIMEOUT_MS = 10_000;
 /** Tras un arranque fallido, las peticiones responden 503 sin reintentar durante este tiempo. */
 const FAILURE_COOLDOWN_MS = 10_000;
 const SIGTERM = 15;
+/** Clave en el almacenamiento del Durable Object con la huella del entorno del contenedor vivo. */
+const ENV_FINGERPRINT_KEY = "containerEnvFingerprint";
 
 const UNAVAILABLE = "La API no está disponible en este momento. Intenta de nuevo en unos minutos.";
-const MISCONFIGURED = "La API no está disponible: configuración incompleta.";
 const BAD_REQUEST = "Solicitud no válida.";
 
 export class ApiContainer extends DurableObject<Env> {
@@ -100,17 +102,24 @@ export class ApiContainer extends DurableObject<Env> {
     const image = container.images.api;
     if (!image) throw new StartupError("La imagen api no está configurada");
 
-    // Tras un despliegue con imagen nueva, el contenedor anterior sigue vivo: se reemplaza
-    // una vez por vida del Durable Object (un despliegue de código lo reinicia).
+    const env = buildContainerEnv(this.env);
+    const fingerprint = await envFingerprint(env);
+
+    // Tras un despliegue con imagen nueva, o tras cambiar un secreto o variable (Cloudflare
+    // crea una versión nueva y reinicia el Durable Object), el contenedor anterior sigue vivo
+    // con el entorno con el que arrancó: se reemplaza. Se comprueba una vez por vida del
+    // Durable Object.
     if (!this.imageChecked && container.running) {
       const info = await container.inspect();
-      if (info && info.image !== "" && info.image !== image) await this.stop(container);
+      const imageChanged = Boolean(info && info.image !== "" && info.image !== image);
+      const stored = await this.ctx.storage.get<string>(ENV_FINGERPRINT_KEY);
+      if (imageChanged || stored !== fingerprint) await this.stop(container);
     }
     this.imageChecked = true;
 
     if (!container.running) {
-      const env = buildContainerEnv(this.env);
       container.start({ image, instance: "basic", enableInternet: true, env });
+      await this.ctx.storage.put(ENV_FINGERPRINT_KEY, fingerprint);
       container.monitor().then(
         () => { this.ready = false; },
         (error: unknown) => {
@@ -171,12 +180,13 @@ export default {
 
     // Sin `secrets.required` en wrangler.jsonc el primer despliegue funciona antes de cargar
     // los secretos; mientras falten (o la configuración sea inválida) se responde 503 y el
-    // contenedor nunca arranca. El registro nombra variables, nunca valores.
+    // contenedor nunca arranca. La respuesta pública es genérica; el registro nombra
+    // variables, nunca valores.
     try {
       buildContainerEnv(env);
     } catch (error) {
       console.error("Configuración incompleta del Worker:", errorName(error));
-      return jsonError(503, MISCONFIGURED);
+      return jsonError(503, UNAVAILABLE);
     }
 
     const stub = env.API.getByName(`api-${pickInstance(ip, POOL_SIZE)}`);

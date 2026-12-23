@@ -35,7 +35,17 @@ añadiera su IP, habría que subir el valor a 2.
   falten secretos) y luego se cargan `DATABASE_URL` y `JWT_SECRET` en el panel o con
   `npx wrangler secret put <NOMBRE>`.
 - `DATABASE_URL`: si no trae `connection_limit` se fija en 2 y `pool_timeout` en 10 s. El
-  rol `loyvanta_api` admite 5 conexiones: 2 instancias × 2 = 4, una libre.
+  rol `loyvanta_api` admite 5 conexiones: 2 instancias × 2 = 4, una libre. Se rechaza con
+  503 si trae espacios, saltos de línea o caracteres de control (por ejemplo, un salto de
+  línea final al pegar el secreto); el registro del Worker nombra la variable, la respuesta
+  pública es genérica.
+- Rotar secretos o cambiar variables: un contenedor vivo conserva el entorno con el que
+  arrancó. Al guardar un secreto (panel o `wrangler secret put`) Cloudflare crea una versión
+  nueva y reinicia los Durable Objects; en la primera petición cada instancia compara la
+  huella SHA-256 del entorno (guardada en su almacenamiento, nunca en registros) con la del
+  contenedor vivo y, si cambió, lo detiene (SIGTERM, 10 s de drenado) y arranca otro con el
+  entorno nuevo. Si el contenedor no se reemplaza (por ejemplo, el secreto se cambió sin
+  crear versión nueva), basta con volver a desplegar el Worker.
 
 ## Instancias y límites en memoria
 
