@@ -85,6 +85,7 @@ jobs:
         run: |
           docker run -d --name loyvanta-api-smoke -p 127.0.0.1:4000:4000 \
             -e JWT_SECRET=ci-smoke-only-not-real-long-secret-123 \
+            -e TOTP_ENCRYPTION_KEY=ci-smoke-only-not-real-totp-key-4567 \
             -e 'DATABASE_URL=postgresql://loyvanta_api:placeholder@127.0.0.1:5432/postgres?schema=loyvanta&sslmode=require' \
             -e IMAGE_STORAGE=disabled \
             -e CLIENT_URL=https://example.invalid loyvanta-api:ci
