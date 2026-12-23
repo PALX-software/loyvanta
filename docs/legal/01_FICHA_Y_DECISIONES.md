@@ -37,4 +37,4 @@ No incluir aquí credenciales, secretos de pago o identificaciones de clientes. 
 
 ## Datos recuperados del repositorio
 
-Base revisada: `2fdf0da`. Domicilio y correo proceden de `web/app/aviso-de-privacidad/pending.ts`, no de otro producto. No se ha probado el buzón. El cobro Elite a miembros no prueba la existencia de facturación automática a plazas o comercios. Los precios comerciales requieren una orden propia.
+Base revisada: `c63e1e9`. Domicilio y correo proceden de `web/app/aviso-de-privacidad/pending.ts`, no de otro producto. No se ha probado el buzón. El cobro Elite a miembros no prueba la existencia de facturación automática a plazas o comercios. Los precios comerciales requieren una orden propia.

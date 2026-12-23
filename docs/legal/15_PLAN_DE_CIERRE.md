@@ -23,7 +23,8 @@ Estado: borrador preparado; implementación y revisión independiente pendientes
 4. Cancelación confirmada detiene renovaciones y conserva el periodo pagado; error del proveedor no se informa como éxito.
 5. Avisos previos cubren cambio de fecha, fin de mes, fallos de envío, reintentos y cancelación; conservar evidencia de entrega sin copiar datos excesivos.
 6. Una solicitud de eliminación resuelve suscripciones, movimientos que deban conservarse, datos de consultas, alertas, logs, exportaciones y respaldos; no basta borrar User.
-7. Los puntos de captura de ubicación y consultas explican el uso y los destinatarios pertinentes.
+7. Aceptaciones, solicitudes y membresías se asocian a cuenta y plaza correctas; dos cuentas con el mismo correo no intercambian expedientes ni consentimientos. Incluir superadministración y su bitácora en retención y derechos.
+8. Los puntos de captura de ubicación y consultas explican el uso y los destinatarios pertinentes.
 
 ## Datos que no se pueden inventar
 

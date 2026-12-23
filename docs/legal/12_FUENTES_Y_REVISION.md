@@ -15,7 +15,7 @@ Operación en México; JOSE LUIS PALILLERO HUERTA como persona física; aplicaci
 
 ## Evidencia del repositorio
 
-Base revisada: `2fdf0da`. Se contrastaron modelos y rutas de cuenta, puntos, leads, suscripciones, almacenamiento de sesión y aviso público. Las referencias verificables están en el [inventario](14_INVENTARIO_Y_BRECHAS.md). Los datos operativos del aviso público prevalecen sobre campos genéricos de la primera propuesta, sujetos a comprobar su vigencia.
+Base revisada: `c63e1e9`. Se contrastaron modelos y rutas de cuenta, puntos, leads, suscripciones, almacenamiento de sesión y aviso público. Las referencias verificables están en el [inventario](14_INVENTARIO_Y_BRECHAS.md). Los datos operativos del aviso público prevalecen sobre campos genéricos de la primera propuesta, sujetos a comprobar su vigencia.
 
 ## Alcance de la revisión
 

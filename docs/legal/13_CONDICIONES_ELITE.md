@@ -1,6 +1,6 @@
 # Condiciones de Loyvanta Elite
 
-**Borrador 0.2 para revisión; no publicado ni incorporado todavía al checkout.** Describe la implementación de `2fdf0da`. No sustituye los contratos de plazas o comercios.
+**Borrador 0.2 para revisión; no publicado ni incorporado todavía al checkout.** Describe la implementación de `c63e1e9`. No sustituye los contratos de plazas o comercios.
 
 ## Servicio y precio
 
@@ -8,7 +8,7 @@ JOSE LUIS PALILLERO HUERTA presta la membresía opcional Loyvanta Elite. El prec
 
 Elite duplica los puntos de compras registradas en comercios participantes mientras el beneficio está vigente. No duplica check-ins ni añade por sí misma beneficios exclusivos a Silver, Gold o Platinum. No incluye servicios de estacionamiento, salas especiales o resultados comerciales garantizados.
 
-El beneficio se activa cuando se confirma el pago según el proveedor; abrir o regresar del checkout no acredita por sí solo una compra. No se permite mantener dos suscripciones abiertas simultáneamente en el modelo actual. Los casos de pago en curso requieren conciliación.
+El beneficio se activa cuando se confirma el pago según el proveedor; abrir o regresar del checkout no acredita por sí solo una compra. El límite de una suscripción abierta se aplica a la cuenta del miembro en su plaza; el código no impone un límite global por correo entre plazas. No se anuncia Elite como membresía que cubre todas las plazas. Los casos de pago en curso requieren conciliación.
 
 ## Cancelación y continuidad
 
