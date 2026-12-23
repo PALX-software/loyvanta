@@ -125,13 +125,12 @@ type MpAuthorizedPaymentSearch = {
   results?: (MpAuthorizedPayment & { date_created?: string | null; debit_date?: string | null })[] | null;
 };
 
-// The most recent approved charge of a preapproval (GET /authorized_payments/search), or
-// null when Mercado Pago reports none. Used when only the preapproval's notification
-// arrived and a charge has to be refunded.
-// Ids of the preapproval's approved authorized payments, newest first. Only the first page
-// of the search is read (no pagination): an Elite preapproval we closed has very few
-// charges, and anything unexpected is left for manual review by the caller.
-export async function findApprovedPaymentIds(preapprovalId: string): Promise<string[]> {
+// The preapproval's charges (GET /authorized_payments/search), newest first: ids of the
+// approved payments, and of those already refunded (Mercado Pago reports a refunded
+// payment as "refunded", no longer "approved"). Only the first page of the search is read
+// (no pagination): an Elite preapproval we closed has very few charges, and anything
+// unexpected is left for manual review by the caller.
+export async function listPreapprovalPayments(preapprovalId: string): Promise<{ approved: string[]; refunded: string[] }> {
   const found = await mpRequest<MpAuthorizedPaymentSearch>(
     "GET",
     `/authorized_payments/search?preapproval_id=${safeId(preapprovalId)}`
@@ -140,15 +139,33 @@ export async function findApprovedPaymentIds(preapprovalId: string): Promise<str
     const t = Date.parse(r.date_created ?? r.debit_date ?? "");
     return Number.isNaN(t) ? 0 : t;
   };
-  const ids: string[] = [];
+  const approved: string[] = [];
+  const refunded: string[] = [];
   for (const r of (found?.results ?? [])
-    .filter((r) => r?.preapproval_id === preapprovalId && r.payment?.status === "approved" && r.payment.id != null)
+    .filter((r) => r?.preapproval_id === preapprovalId && r.payment?.id != null)
     .sort((a, b) => when(b) - when(a))) {
     const id = r.payment?.id;
-    if (typeof id === "number" && Number.isSafeInteger(id)) ids.push(String(id));
-    else if (typeof id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(id)) ids.push(id);
+    let safe: string | null = null;
+    if (typeof id === "number" && Number.isSafeInteger(id)) safe = String(id);
+    else if (typeof id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(id)) safe = id;
+    if (!safe) continue;
+    if (r.payment?.status === "approved") approved.push(safe);
+    else if (r.payment?.status === "refunded") refunded.push(safe);
   }
-  return ids;
+  return { approved, refunded };
+}
+
+// Ids of the preapproval's approved (not refunded) payments, newest first.
+export async function findApprovedPaymentIds(preapprovalId: string): Promise<string[]> {
+  return (await listPreapprovalPayments(preapprovalId)).approved;
+}
+
+// A refund Mercado Pago refused for good (a 4xx other than auth, timeout or rate limit,
+// e.g. a payment that can no longer be refunded): retrying the notification would not help.
+export function isPermanentRefundError(err: unknown) {
+  return err instanceof MercadoPagoError
+    && err.status >= 400 && err.status < 500
+    && ![401, 403, 408, 429].includes(err.status);
 }
 
 // Only a preapproval with exactly the Elite terms can grant Elite.

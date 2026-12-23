@@ -108,8 +108,8 @@ const searchKnowledgeBase = defineTool({
 const getMyWalletSummary = defineTool({
   name: "get_my_wallet_summary",
   description:
-    "Resumen de la cuenta del socio que pregunta: puntos, nivel, puntos para el siguiente nivel, si tiene Elite, " +
-    "cupones activos y puntos por vencer.",
+    "Resumen de la cuenta del socio que pregunta: puntos, nivel, puntos para el siguiente nivel, si tiene Elite " +
+    "y cupones activos.",
   roles: ["user"],
   schema: z.object({}),
   jsonSchema: { type: "object", properties: {}, required: [], additionalProperties: false },
