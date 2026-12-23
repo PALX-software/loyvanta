@@ -1,6 +1,6 @@
 import { apiErrorMessage } from "./apiError";
-import { isSessionRejected } from "./sessionRejection";
-import { clearToken, getToken, markVerifyPending, roleForTokenKey, trackWrite } from "./session";
+import { isPlazaClosed, isSessionRejected } from "./sessionRejection";
+import { clearToken, getToken, markSessionClosedReason, markVerifyPending, roleForTokenKey, trackWrite } from "./session";
 
 export {
   ADMIN_TOKEN_KEY,
@@ -9,6 +9,7 @@ export {
   MEMBER_TOKEN_KEY,
   RETAILER_TOKEN_KEY,
   setToken,
+  SUPERADMIN_TOKEN_KEY,
 } from "./session";
 export { isSessionRejected } from "./sessionRejection";
 
@@ -76,12 +77,22 @@ export async function apiFetch<T>(
       if (roleForTokenKey(tokenKey)) {
         // La petición ya terminó, pero un intento anterior pudo haberse aplicado.
         if (outcomeUnknown) markVerifyPending(tokenKey);
+        if (isPlazaClosed(code)) markSessionClosedReason(message);
         clearToken(tokenKey);
       }
+    }
+    if (code === "PASSWORD_CHANGE_REQUIRED" && typeof window !== "undefined") {
+      // Cuenta con contraseña temporal: solo puede cambiarla.
+      const role = roleForTokenKey(tokenKey);
+      if (role === "admin" || role === "retailer") window.location.assign(changePasswordPath(role));
     }
     throw new ApiError(message, res.status, code);
   }
   return res.json();
+}
+
+export function changePasswordPath(role: "admin" | "retailer") {
+  return role === "admin" ? "/admin/contrasena" : "/comercio/contrasena";
 }
 
 export function fileUrl(path?: string | null) {

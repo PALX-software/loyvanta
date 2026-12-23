@@ -6,14 +6,30 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 export const ADMIN_TOKEN_KEY = "loyvanta_admin_token";
 export const RETAILER_TOKEN_KEY = "loyvanta_retailer_token";
 export const MEMBER_TOKEN_KEY = "loyvanta_member_token";
+export const SUPERADMIN_TOKEN_KEY = "loyvanta_superadmin_token";
 
-export type Role = "member" | "retailer" | "admin";
+export type Role = "member" | "retailer" | "admin" | "superadmin";
 
 const ROLES: Record<Role, { tokenKey: string; loginPath: string }> = {
   member: { tokenKey: MEMBER_TOKEN_KEY, loginPath: "/miembro" },
   retailer: { tokenKey: RETAILER_TOKEN_KEY, loginPath: "/comercio" },
   admin: { tokenKey: ADMIN_TOKEN_KEY, loginPath: "/admin" },
+  superadmin: { tokenKey: SUPERADMIN_TOKEN_KEY, loginPath: "/superadmin" },
 };
+
+/** Motivo por el que el servidor cerró la sesión (p. ej. plaza suspendida), para el inicio de sesión. */
+let closedReason: string | null = null;
+
+export function markSessionClosedReason(message: string) {
+  closedReason = message;
+}
+
+/** Devuelve el motivo una sola vez. */
+export function takeSessionClosedReason() {
+  const reason = closedReason;
+  closedReason = null;
+  return reason;
+}
 
 // El evento storage solo llega a las demás pestañas; este avisa a la pestaña actual.
 const SESSION_CHANGED = "loyvanta:session-changed";

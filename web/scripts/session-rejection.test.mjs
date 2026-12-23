@@ -1,7 +1,7 @@
 // Qué respuestas de la API cierran la sesión en la web (app/lib/sessionRejection.ts).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isSessionRejected } from "../app/lib/sessionRejection.ts";
+import { isPlazaClosed, isSessionRejected } from "../app/lib/sessionRejection.ts";
 
 test("401 siempre cierra la sesión", () => {
   assert.equal(isSessionRejected(401, undefined), true);
@@ -12,7 +12,16 @@ test("403 con código FORBIDDEN (token de otro rol) cierra la sesión", () => {
   assert.equal(isSessionRejected(403, "FORBIDDEN", "No tienes permiso para realizar esta acción."), true);
 });
 
+test("403 por plaza suspendida o inactiva cierra la sesión", () => {
+  assert.equal(isSessionRejected(403, "PLAZA_SUSPENDED", "Esta plaza está suspendida."), true);
+  assert.equal(isSessionRejected(403, "PLAZA_INACTIVE", "Esta plaza todavía no está activa."), true);
+  assert.equal(isPlazaClosed("PLAZA_SUSPENDED"), true);
+  assert.equal(isPlazaClosed("FORBIDDEN"), false);
+  assert.equal(isPlazaClosed(undefined), false);
+});
+
 test("403 de reglas de negocio no cierra la sesión", () => {
+  assert.equal(isSessionRejected(403, "PASSWORD_CHANGE_REQUIRED", "Cambia tu contraseña temporal para continuar."), false);
   assert.equal(isSessionRejected(403, undefined, "Comercio inactivo"), false);
   assert.equal(isSessionRejected(403, "STORE_INACTIVE", "Comercio inactivo"), false);
   assert.equal(isSessionRejected(403, undefined), false);

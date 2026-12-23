@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useRoleSession } from "../../lib/session";
+import PlazaName from "../../components/PlazaName";
+import { MEMBER_TOKEN_KEY, useRoleSession } from "../../lib/session";
 import { tierName } from "../../lib/theme";
 import { clearMemberSession, useMemberResource, WalletContext, type WalletData } from "./memberData";
 
@@ -79,7 +80,9 @@ function MemberDashboard({ children }: { children: React.ReactNode }) {
       <div className="min-w-0 flex-1">
         <header className="flex items-center justify-between gap-4 border-b border-black/5 bg-white px-4 py-4 md:px-8">
           <p className="text-xs font-bold tracking-wide text-mp-navy/50">
-            Portal de socio <span className="mx-2 hidden text-black/20 sm:inline">|</span>{" "}
+            Portal de socio
+            <PlazaName tokenKey={MEMBER_TOKEN_KEY} className="ml-2 font-semibold text-mp-navy" />
+            <span className="mx-2 hidden text-black/20 sm:inline">|</span>{" "}
             <span className="hidden font-semibold text-mp-navy sm:inline">
               Bienvenido, {profile ? `Socio ${tierName(profile.tier)}` : "..."}
             </span>
