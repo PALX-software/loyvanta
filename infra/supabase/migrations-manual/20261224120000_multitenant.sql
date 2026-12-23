@@ -358,6 +358,39 @@ DO $policy$ BEGIN
   END IF;
 END $policy$;
 
+-- Guarda de SuperAdmin (ver GUARD_BODY en dedicated-setup.py).
+CREATE SCHEMA IF NOT EXISTS loyvanta_guard;
+REVOKE ALL ON SCHEMA loyvanta_guard FROM PUBLIC;
+CREATE OR REPLACE FUNCTION loyvanta_guard.superadmin_update_guard() RETURNS trigger
+  LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog
+  AS $guardfn$
+BEGIN
+  IF current_user = (SELECT pg_get_userbyid(c.relowner) FROM pg_class c WHERE c.oid = TG_RELID)
+     OR coalesce((SELECT r.rolsuper FROM pg_roles r WHERE r.rolname = current_user), false) THEN
+    RETURN NEW;
+  END IF;
+  IF NEW."id" IS DISTINCT FROM OLD."id" OR NEW."email" IS DISTINCT FROM OLD."email"
+     OR NEW."name" IS DISTINCT FROM OLD."name" OR NEW."createdAt" IS DISTINCT FROM OLD."createdAt" THEN
+    RAISE EXCEPTION 'La API no puede cambiar la identidad de un superadministrador'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  IF OLD."totpEnabledAt" IS NOT NULL AND OLD."totpSecret" IS NOT NULL
+     AND (NEW."totpEnabledAt" IS DISTINCT FROM OLD."totpEnabledAt" OR NEW."totpSecret" IS DISTINCT FROM OLD."totpSecret") THEN
+    RAISE EXCEPTION 'La API no puede quitar ni cambiar un segundo factor activo'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  IF NOT OLD."mustChangePassword" AND NEW."mustChangePassword" THEN
+    RAISE EXCEPTION 'La API no puede volver a exigir el cambio de contraseña de un superadministrador'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  RETURN NEW;
+END
+$guardfn$;
+REVOKE ALL ON FUNCTION loyvanta_guard.superadmin_update_guard() FROM PUBLIC;
+DROP TRIGGER IF EXISTS loyvanta_superadmin_guard ON loyvanta."SuperAdmin";
+CREATE TRIGGER loyvanta_superadmin_guard BEFORE UPDATE ON loyvanta."SuperAdmin"
+  FOR EACH ROW EXECUTE FUNCTION loyvanta_guard.superadmin_update_guard();
+
 DO $$ BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
     REVOKE ALL ON loyvanta."SuperAdmin" FROM anon, authenticated;
@@ -611,6 +644,26 @@ BEGIN
     RAISE EXCEPTION 'Permiso % inesperado en SuperAdminAuditLog', 'REFERENCES'; END IF;
   IF has_table_privilege('loyvanta_runtime', 'loyvanta."SuperAdminAuditLog"', 'TRIGGER') IS DISTINCT FROM false THEN
     RAISE EXCEPTION 'Permiso % inesperado en SuperAdminAuditLog', 'TRIGGER'; END IF;
+  -- Guarda de SuperAdmin: un solo disparador en loyvanta, con la función esperada.
+  IF to_regnamespace('loyvanta_guard') IS NULL THEN
+    RAISE EXCEPTION 'Falta el esquema loyvanta_guard'; END IF;
+  IF EXISTS (SELECT 1 FROM pg_namespace n, aclexplode(coalesce(n.nspacl, acldefault('n', n.nspowner))) a
+             WHERE n.nspname = 'loyvanta_guard' AND a.grantee <> n.nspowner) THEN
+    RAISE EXCEPTION 'El esquema loyvanta_guard solo debe ser accesible para su dueño'; END IF;
+  IF EXISTS (SELECT 1 FROM pg_class c WHERE c.relnamespace = 'loyvanta_guard'::regnamespace)
+     OR (SELECT count(*) FROM pg_proc p WHERE p.pronamespace = 'loyvanta_guard'::regnamespace) <> 1
+     OR NOT EXISTS (SELECT 1 FROM pg_proc p WHERE p.pronamespace = 'loyvanta_guard'::regnamespace
+                    AND p.proname = 'superadmin_update_guard' AND NOT p.prosecdef AND md5(p.prosrc) = '88949b1697f8bf1b4ae31b7e09d46523'
+                    AND p.proconfig = ARRAY['search_path=pg_catalog']
+                    AND NOT has_function_privilege(rt, p.oid, 'EXECUTE')) THEN
+    RAISE EXCEPTION 'La función de la guarda de SuperAdmin no es la esperada'; END IF;
+  IF (SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
+      WHERE c.relnamespace = 'loyvanta'::regnamespace AND NOT t.tgisinternal) <> 1
+     OR NOT EXISTS (SELECT 1 FROM pg_trigger t
+                    WHERE t.tgrelid = 'loyvanta."SuperAdmin"'::regclass AND t.tgname = 'loyvanta_superadmin_guard'
+                      AND t.tgenabled = 'O' AND t.tgtype = 19
+                      AND t.tgfoid = 'loyvanta_guard.superadmin_update_guard()'::regprocedure) THEN
+    RAISE EXCEPTION 'El disparador de la guarda de SuperAdmin no es el esperado'; END IF;
   -- Solo las tablas esperadas (más sus índices): sin vistas, secuencias ni funciones.
   IF (SELECT array_agg(c.relname::text ORDER BY c.relname::text) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
       WHERE n.nspname = 'loyvanta' AND c.relkind = 'r') IS DISTINCT FROM ARRAY['Admin','AssistantRun','Coupon','FraudAlert','FraudAlertEvent','Lead','Plaza','PointsTransaction','Promotion','PromotionRedemption','Retailer','Store','Subscription','SuperAdmin','SuperAdminAuditLog','User','UserCoupon','_prisma_migrations']::text[] THEN
