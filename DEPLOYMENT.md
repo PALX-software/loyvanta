@@ -120,7 +120,7 @@ Configurar el proyecto Pages conectado al repositorio **PALX-software/loyvanta**
 | `LOYVANTA_PUBLIC_RELEASE` | Opcional. En Cloudflare Pages no hace falta: la rama `master` ya se trata como producción. Sirve para marcar como producción un build fuera de Pages. |
 | `LOYVANTA_ALLOW_PENDING_PRIVACY` | **No definir.** `1` permite publicar a propósito con datos pendientes en el Aviso de privacidad; solo con autorización expresa del responsable. |
 
-**El Aviso de privacidad bloquea la publicación por omisión.** `scripts/verify-static-export.mjs` falla si la exportación contiene «[correo de privacidad pendiente]» o «[domicilio pendiente]» cuando el build es de producción:
+**El Aviso de privacidad bloquea la publicación por omisión.** `npm run build` (script `postbuild`, cuando `LOYVANTA_STATIC_EXPORT=1`) y `scripts/verify-static-export.mjs` fallan si la exportación contiene «[correo de privacidad pendiente]» o «[domicilio pendiente]» cuando el build es de producción:
 
 - en Cloudflare Pages, cuando `CF_PAGES` está definida y `CF_PAGES_BRANCH` es `master` (Pages define ambas variables solo);
 - en cualquier entorno, con `LOYVANTA_PUBLIC_RELEASE=1`.
