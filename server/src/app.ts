@@ -28,9 +28,15 @@ import { AuthedRequest } from "./middleware/auth";
 
 const app = express();
 
-// In production the API runs behind exactly one reverse proxy (the Cloudflare Worker in
-// infra/cloudflare-api, which replaces X-Forwarded-For with CF-Connecting-IP); trust that
-// single hop so req.ip is the client's address (used by the login rate limits).
+// En producción la API corre detrás de exactamente un proxy de confianza, así que se confía
+// en un solo salto y req.ip es la última entrada de X-Forwarded-For (la usan los límites de
+// inicio de sesión y de leads):
+// - Google Cloud Run (plan actual, infra/gcp-cloud-run): el Google Front End agrega la IP
+//   real del cliente al final de X-Forwarded-For; lo que el cliente haya enviado queda a la
+//   izquierda y se ignora. Si algún día se pone un balanceador HTTPS externo delante del
+//   servicio, este agrega su propia IP al final y el valor tendría que subir a 2.
+// - Cloudflare Containers (alternativa, infra/cloudflare-api): el Worker reemplaza
+//   X-Forwarded-For por CF-Connecting-IP (una sola entrada).
 if (process.env.NODE_ENV === "production") app.set("trust proxy", 1);
 
 // Only verified web origins may make browser requests in production. Native clients

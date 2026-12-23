@@ -4,7 +4,7 @@ interface ShutdownOptions {
   /** Cierra recursos externos (Prisma) después de que el servidor deja de aceptar conexiones. */
   disconnect: () => Promise<void>;
   exit?: (code: number) => void;
-  /** Tiempo máximo antes de forzar la salida; Cloudflare espera 10 s tras SIGTERM. */
+  /** Tiempo máximo antes de forzar la salida; Cloud Run y Cloudflare esperan 10 s tras SIGTERM antes de SIGKILL. */
   timeoutMs?: number;
   signals?: NodeJS.Signals[];
   log?: (message: string) => void;

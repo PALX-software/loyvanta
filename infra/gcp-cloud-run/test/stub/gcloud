@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# gcloud simulado para las pruebas de setup.sh. Registra cada llamada (sin stdin) en
+# $GCLOUD_STUB_DIR/calls.log y guarda lo que llega por stdin a `secrets versions add` en
+# $GCLOUD_STUB_DIR/store/, que hace las veces de Secret Manager. Cualquier comando no
+# previsto falla para que la prueba lo note.
+set -euo pipefail
+: "${GCLOUD_STUB_DIR:?}"
+state="$GCLOUD_STUB_DIR/state"
+store="$GCLOUD_STUB_DIR/store"
+mkdir -p "$state/secrets" "$state/sa" "$state/ar" "$store"
+printf '%s\n' "$*" >>"$GCLOUD_STUB_DIR/calls.log"
+
+positional=()
+for arg in "$@"; do [[ "$arg" == --* ]] || positional+=("$arg"); done
+cmd="${positional[0]:-} ${positional[1]:-}"
+
+latest() {
+  local file max=""
+  for file in "$store/$1".*; do
+    [[ -e "$file" ]] || continue
+    file="${file##*.}"
+    if [[ -z "$max" ]] || (( file > max )); then max="$file"; fi
+  done
+  printf '%s' "$max"
+}
+
+case "$cmd" in
+  "services enable") ;;
+  "secrets describe") [[ -d "$state/secrets/${positional[2]}" ]] ;;
+  "secrets create") mkdir "$state/secrets/${positional[2]}" ;;
+  "secrets add-iam-policy-binding") [[ -d "$state/secrets/${positional[2]}" ]] ;;
+  "secrets versions")
+    sub="${positional[2]}" name="${positional[3]}"
+    [[ -d "$state/secrets/$name" ]] || { echo "NOT_FOUND" >&2; exit 1; }
+    case "$sub" in
+      list) v="$(latest "$name")"; [[ -z "$v" ]] || echo "projects/123456/secrets/$name/versions/$v" ;;
+      add)
+        v="$(latest "$name")"; v=$(( ${v:-0} + 1 ))
+        cat >"$store/$name.$v"
+        echo "Created version [$v] of the secret [$name]." >&2 ;;
+      *) exit 3 ;;
+    esac ;;
+  "iam service-accounts")
+    sub="${positional[2]}" name="${positional[3]}"
+    case "$sub" in
+      describe) [[ -e "$state/sa/$name" || "$name" == *-compute@developer.gserviceaccount.com ]] ;;
+      create) touch "$state/sa/$name@${GCLOUD_STUB_PROJECT:-loyvanta-prueba}.iam.gserviceaccount.com" ;;
+      *) exit 3 ;;
+    esac ;;
+  "artifacts repositories")
+    case "${positional[2]}" in
+      describe) [[ -e "$state/ar/${positional[3]}" ]] ;;
+      create) touch "$state/ar/${positional[3]}" ;;
+      *) exit 3 ;;
+    esac ;;
+  "projects describe") echo "123456" ;;
+  "projects add-iam-policy-binding") ;;
+  "run deploy") echo "Service [loyvanta-api] revision has been deployed." >&2 ;;
+  "run services") echo "https://loyvanta-api-abc123-uk.a.run.app" ;;
+  *) echo "gcloud simulado: comando no previsto: $*" >&2; exit 3 ;;
+esac
