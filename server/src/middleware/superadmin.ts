@@ -46,9 +46,9 @@ export function requireSuperAdmin(req: SuperAdminRequest, res: Response, next: N
   if (!token) return res.status(401).json({ error: SESSION_INVALID });
   const id = token.id;
   prisma.superAdmin
-    .findUnique({ where: { id }, select: { totpEnabledAt: true, mustChangePassword: true, passwordChangedAt: true } })
+    .findUnique({ where: { id }, select: { totpEnabledAt: true, totpSecret: true, mustChangePassword: true, passwordChangedAt: true } })
     .then((account) => {
-      if (!account || account.passwordChangedAt.getTime() !== token.pwd || !account.totpEnabledAt || account.mustChangePassword) {
+      if (!account || account.passwordChangedAt.getTime() !== token.pwd || !account.totpEnabledAt || !account.totpSecret || account.mustChangePassword) {
         return res.status(401).json({ error: SESSION_INVALID });
       }
       req.superAdminId = id;
@@ -63,9 +63,9 @@ export function requireSuperAdminSetup(req: SuperAdminRequest, res: Response, ne
   if (!token) return res.status(401).json({ error: SESSION_INVALID });
   const id = token.id;
   prisma.superAdmin
-    .findUnique({ where: { id }, select: { totpEnabledAt: true, mustChangePassword: true, passwordChangedAt: true } })
+    .findUnique({ where: { id }, select: { totpEnabledAt: true, totpSecret: true, mustChangePassword: true, passwordChangedAt: true } })
     .then((account) => {
-      if (!account || account.passwordChangedAt.getTime() !== token.pwd || (account.totpEnabledAt && !account.mustChangePassword)) {
+      if (!account || account.passwordChangedAt.getTime() !== token.pwd || (account.totpEnabledAt && account.totpSecret && !account.mustChangePassword)) {
         return res.status(401).json({ error: SESSION_INVALID });
       }
       req.superAdminId = id;

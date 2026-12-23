@@ -63,7 +63,8 @@ router.post("/login", superAdminLoginLimit, async (req, res) => {
     return res.json({
       setupRequired: true,
       setupToken: signSuperAdminSetupToken(account.id, account.passwordChangedAt),
-      totpConfigured: !!account.totpEnabledAt,
+      // Marcado como activo pero sin secreto (estado inconsistente): se configura de nuevo.
+      totpConfigured: !!(account.totpEnabledAt && account.totpSecret),
       passwordChangeRequired: account.mustChangePassword,
     });
   }
@@ -87,11 +88,11 @@ router.post("/login", superAdminLoginLimit, async (req, res) => {
 // before confirming replaces the secret, so an old QR code stops working.
 router.post("/setup/totp", requireSuperAdminSetup, async (req: SuperAdminRequest, res) => {
   const account = await prisma.superAdmin.findUniqueOrThrow({ where: { id: req.superAdminId } });
-  if (account.totpEnabledAt) {
+  if (account.totpEnabledAt && account.totpSecret) {
     return res.status(409).json({ error: "Tu segundo factor ya está configurado.", code: "TOTP_ALREADY_CONFIGURED" });
   }
   const secret = generateTotpSecret();
-  await prisma.superAdmin.update({ where: { id: account.id }, data: { totpSecret: encryptTotpSecret(secret), totpLastStep: null } });
+  await prisma.superAdmin.update({ where: { id: account.id }, data: { totpSecret: encryptTotpSecret(secret), totpLastStep: null, totpEnabledAt: null } });
   res.set("Cache-Control", "no-store");
   res.json({ secret, otpauthUri: otpauthUri(account.email, secret) });
 });

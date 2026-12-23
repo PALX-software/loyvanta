@@ -8,6 +8,7 @@ import { temporaryPassword } from "../src/lib/passwords";
 import { decryptTotpSecret, encryptTotpSecret } from "../src/lib/totpSecretBox";
 import { signSuperAdminToken } from "../src/middleware/superadmin";
 import { main as createSuperAdminCli } from "../scripts/superadmin-create";
+import { main as resetSuperAdminCli } from "../scripts/superadmin-reset";
 import { main as createPlazaCli } from "../scripts/plaza-create";
 import { main as suspendPlazaCli } from "../scripts/plaza-suspend";
 import { assertTargetDatabase } from "../scripts/cli";
@@ -202,6 +203,23 @@ describe("inicio de sesión del superadministrador", () => {
     }
   });
 
+  it("TOTP marcado como activo pero sin secreto: se vuelve a configurar (sin 409) y no da sesión", async () => {
+    const token = await superToken();
+    const password = "una-clave-larga-123";
+    await prisma.superAdmin.update({ where: { email: "op@test.com" }, data: { totpSecret: null } });
+    expect((await api().get("/superadmin/plazas").set(bearer(token))).status).toBe(401);
+    const login = await api().post("/superadmin/auth/login").send({ email: "op@test.com", password });
+    expect(login.body).toMatchObject({ setupRequired: true, totpConfigured: false, passwordChangeRequired: false });
+    const totp = await api().post("/superadmin/auth/setup/totp").set(bearer(login.body.setupToken));
+    expect(totp.status).toBe(200);
+    expect((await prisma.superAdmin.findUniqueOrThrow({ where: { email: "op@test.com" } })).totpEnabledAt).toBeNull();
+    const done = await api().post("/superadmin/auth/setup/complete").set(bearer(login.body.setupToken)).send({ code: totpAt(totp.body.secret) });
+    expect(done.status).toBe(200);
+    expect((await api().get("/superadmin/plazas").set(bearer(done.body.token))).status).toBe(200);
+    // Once complete, the setup token cannot replace the active factor.
+    expect((await api().post("/superadmin/auth/setup/totp").set(bearer(login.body.setupToken))).status).toBe(401);
+  });
+
   it("una cuenta sin TOTP o con contraseña pendiente no tiene sesión aunque el token sea válido", async () => {
     const token = await superToken();
     await prisma.superAdmin.update({ where: { email: "op@test.com" }, data: { mustChangePassword: true } });
@@ -386,6 +404,23 @@ describe("scripts de operador", () => {
     expect(JSON.stringify(row)).not.toContain(temp);
     await expect(createSuperAdminCli(["--email", "op@test.com", "--name", "Otra"], silent)).rejects.toThrow("Ya existe");
     await expect(createSuperAdminCli(["--email", "no-es-correo", "--name", "X"], silent)).rejects.toThrow("Uso:");
+  });
+
+  it("superadmin:reset da una contraseña temporal, borra el TOTP y cierra las sesiones", async () => {
+    const token = await superToken();
+    const lines: string[] = [];
+    const { temporaryPassword: temp } = await resetSuperAdminCli(["--email", "op@test.com"], { out: (l) => lines.push(l), err: () => {} });
+    expect(temp).toHaveLength(24);
+    expect(lines.filter((l) => l.includes(temp))).toHaveLength(1);
+    const row = await prisma.superAdmin.findUniqueOrThrow({ where: { email: "op@test.com" } });
+    expect(row).toMatchObject({ mustChangePassword: true, totpSecret: null, totpEnabledAt: null, totpLastStep: null });
+    expect(JSON.stringify(row)).not.toContain(temp);
+    expect((await api().get("/superadmin/auth/me").set(bearer(token))).status).toBe(401);
+    expect((await api().post("/superadmin/auth/login").send({ email: "op@test.com", password: "una-clave-larga-123" })).status).toBe(401);
+    const login = await api().post("/superadmin/auth/login").send({ email: "op@test.com", password: temp });
+    expect(login.body).toMatchObject({ setupRequired: true, totpConfigured: false, passwordChangeRequired: true });
+    await expect(resetSuperAdminCli(["--email", "nadie@test.com"], silent)).rejects.toThrow("No existe");
+    await expect(resetSuperAdminCli(["--email", "no-es-correo"], silent)).rejects.toThrow("Uso:");
   });
 
   it("plaza:create crea una plaza ACTIVE con su administración y plaza:suspend la suspende y reactiva", async () => {
