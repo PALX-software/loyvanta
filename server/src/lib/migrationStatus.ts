@@ -47,12 +47,21 @@ export async function appliedMigrations(): Promise<Set<string>> {
 /**
  * Códigos de /ready (públicos: no revelan nombres de migraciones ni detalles de la base).
  * - DATABASE_UNAVAILABLE: no hay conexión o la cuenta no puede leer las tablas de la app.
- * - MIGRATIONS_UNREADABLE: no se pudo leer _prisma_migrations (p. ej. falta el permiso).
+ * - MIGRATIONS_UNREADABLE: la base negó la lectura de _prisma_migrations (falta el permiso,
+ *   SQLSTATE 42501). Cualquier otro error al leerla (conexión, tiempo de espera) cuenta como
+ *   DATABASE_UNAVAILABLE, que es pasajero.
  * - MIGRATIONS_PENDING: la base no tiene alguna migración que espera esta imagen.
  * - MIGRATIONS_UNKNOWN: la imagen no trae su lista de migraciones (imagen mal construida).
  */
 export type ReadyCode = "DATABASE_UNAVAILABLE" | "MIGRATIONS_UNREADABLE" | "MIGRATIONS_PENDING" | "MIGRATIONS_UNKNOWN";
 export type Readiness = { ok: true } | { ok: false; code: ReadyCode };
+
+/** ¿El error es un «permission denied» de PostgreSQL (SQLSTATE 42501)? */
+export function isPermissionDenied(err: unknown): boolean {
+  const e = err as { code?: unknown; meta?: { code?: unknown } } | null;
+  // $queryRaw de Prisma envuelve el error de PostgreSQL en P2010 con meta.code = SQLSTATE.
+  return e?.meta?.code === "42501" || e?.code === "42501";
+}
 
 export async function checkReadiness(): Promise<Readiness> {
   let expected: string[];
@@ -70,8 +79,8 @@ export async function checkReadiness(): Promise<Readiness> {
   let applied: Set<string>;
   try {
     applied = await appliedMigrations();
-  } catch {
-    return { ok: false, code: "MIGRATIONS_UNREADABLE" };
+  } catch (err) {
+    return { ok: false, code: isPermissionDenied(err) ? "MIGRATIONS_UNREADABLE" : "DATABASE_UNAVAILABLE" };
   }
   return expected.every((name) => applied.has(name)) ? { ok: true } : { ok: false, code: "MIGRATIONS_PENDING" };
 }

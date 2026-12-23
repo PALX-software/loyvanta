@@ -3,12 +3,13 @@ import os from "os";
 import path from "path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetReadyCache } from "../src/app";
-import { bundledMigrations, DEFAULT_MIGRATIONS_DIR, useMigrationsDir } from "../src/lib/migrationStatus";
+import { bundledMigrations, DEFAULT_MIGRATIONS_DIR, isPermissionDenied, useMigrationsDir } from "../src/lib/migrationStatus";
 import { prisma } from "../src/lib/prisma";
 import { api } from "./helpers";
 
 // Migración que la base de pruebas no tiene: simula una imagen más nueva que el esquema.
 const FUTURE = "29991231000000_migracion_futura";
+const NO_ACCESS_ROLE = "loyvanta_ready_sin_permiso";
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "loyvanta-migraciones-"));
 
 function migrationsDirWith(extra: string[]) {
@@ -91,12 +92,37 @@ describe("/ready exige las migraciones de la imagen", () => {
     expect((await api().get("/ready")).body).toEqual({ ok: true });
   });
 
-  it("si no puede leer _prisma_migrations no responde ok", async () => {
-    vi.spyOn(prisma, "$queryRaw").mockRejectedValueOnce(new Error("permission denied for table _prisma_migrations"));
+  it("si la base niega la lectura de _prisma_migrations (42501) responde MIGRATIONS_UNREADABLE", async () => {
+    // Error real de Prisma: la misma consulta con un rol sin permiso sobre la tabla.
+    await prisma.$executeRawUnsafe(`DROP ROLE IF EXISTS ${NO_ACCESS_ROLE}`);
+    await prisma.$executeRawUnsafe(`CREATE ROLE ${NO_ACCESS_ROLE} NOLOGIN`);
+    let denied: unknown;
+    try {
+      await prisma.$transaction(async (tx) => {
+        await tx.$executeRawUnsafe(`SET LOCAL ROLE ${NO_ACCESS_ROLE}`);
+        await tx.$queryRaw`SELECT migration_name FROM "_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL`;
+      });
+    } catch (err) {
+      denied = err;
+    } finally {
+      await prisma.$executeRawUnsafe(`DROP ROLE IF EXISTS ${NO_ACCESS_ROLE}`);
+    }
+    expect(isPermissionDenied(denied)).toBe(true);
+
+    vi.spyOn(prisma, "$queryRaw").mockRejectedValueOnce(denied);
     const res = await api().get("/ready");
     expect(res.status).toBe(503);
     expect(res.body).toEqual({ ok: false, code: "MIGRATIONS_UNREADABLE" });
     expect(res.text).not.toContain("permission");
+    expect(res.text).not.toContain("_prisma_migrations");
+  });
+
+  it("un error pasajero al leer _prisma_migrations es DATABASE_UNAVAILABLE, no falta de permiso", async () => {
+    vi.spyOn(prisma, "$queryRaw").mockRejectedValueOnce(new Error("Timed out fetching a new connection from the connection pool"));
+    const res = await api().get("/ready");
+    expect(res.status).toBe(503);
+    expect(res.body).toEqual({ ok: false, code: "DATABASE_UNAVAILABLE" });
+    expect(isPermissionDenied(new Error("permission denied"))).toBe(false);
   });
 
   it("sin la carpeta de migraciones en la imagen no responde ok", async () => {
