@@ -47,8 +47,9 @@ export function FormError({ id, message, className = "" }: { id: string; message
 
 /**
  * Contraseña temporal recién creada o restablecida. La API no la guarda en claro ni la vuelve a
- * mostrar. El aviso (role=status) no incluye la contraseña, para que el lector de pantalla no
- * la lea en voz alta; se puede recorrer con el cursor o copiar con el botón.
+ * mostrar. La tarjeta no es una región viva: la vista anuncia aparte («Contraseña temporal de X
+ * lista para entregar»), sin la contraseña, para que el lector de pantalla no la lea en voz
+ * alta; se puede recorrer con el cursor o copiar con el botón.
  */
 export function TemporaryPassword({ id, who, email, password, onClose }: {
   id: string;
@@ -61,18 +62,17 @@ export function TemporaryPassword({ id, who, email, password, onClose }: {
   const titleId = `temporary-password-title-${id}`;
   return (
     <section aria-labelledby={titleId} data-testid="temporary-password-card" className="rounded-xl border-2 border-mp-gold bg-mp-gold/10 p-5">
-      <p id={titleId} role="status" className="text-sm font-bold text-mp-navy">
+      <p id={titleId} className="text-sm font-bold text-mp-navy">
         Contraseña temporal de {who} lista para entregar
       </p>
       <p className="mt-1 text-xs text-mp-navy/70">
         Correo: <span className="font-semibold">{email}</span>
       </p>
-      <p
-        data-testid="temporary-password"
-        aria-label="Contraseña temporal"
-        className="mt-3 select-all break-all rounded-lg bg-white px-3 py-2 font-mono text-base font-bold text-mp-navy"
-      >
-        {password}
+      <p className="mt-3 rounded-lg bg-white px-3 py-2">
+        <span className="sr-only">Contraseña temporal: </span>
+        <span data-testid="temporary-password" className="select-all break-all font-mono text-base font-bold text-mp-navy">
+          {password}
+        </span>
       </p>
       <p className="mt-3 text-xs font-semibold text-mp-navy">
         Cópiala ahora: no se volverá a mostrar. Entrégala por un medio seguro; al entrar se le pedirá cambiarla.

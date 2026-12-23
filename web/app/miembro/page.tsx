@@ -22,10 +22,12 @@ export default function MemberLoginPage() {
     const list = plazas.plazas;
     if (!list) return;
     const preferred = preferredPlaza();
-    const match = list.find((p) => p.slug === preferred) ?? (list.length === 1 ? list[0] : undefined);
-    // La plaza de `?plaza=` o la recordada ya no está en la lista (suspendida o dada de baja).
+    // La plaza de `?plaza=` o la recordada ya no está en la lista (suspendida o dada de baja):
+    // se avisa y no se preselecciona otra, aunque solo haya una; la persona elige.
+    const gone = !!preferred && !list.some((p) => p.slug === preferred);
     // eslint-disable-next-line react-hooks/set-state-in-effect -- la lista llega de la API
-    setUnavailable(!!preferred && !list.some((p) => p.slug === preferred));
+    setUnavailable(gone);
+    const match = gone ? undefined : list.find((p) => p.slug === preferred) ?? (list.length === 1 ? list[0] : undefined);
     if (match) setPlazaSlug((current) => current || match.slug);
   }, [plazas.plazas]);
 
@@ -67,7 +69,10 @@ export default function MemberLoginPage() {
             <select
               id="login-plaza"
               value={plazaSlug}
-              onChange={(e) => setPlazaSlug(e.target.value)}
+              onChange={(e) => {
+                setPlazaSlug(e.target.value);
+                if (e.target.value) setUnavailable(false);
+              }}
               disabled={!plazas.plazas || plazas.plazas.length === 0}
               aria-describedby={unavailable ? "login-plaza-unavailable" : undefined}
               className="mt-1 w-full rounded-lg border border-black/10 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-mp-navy"
