@@ -135,10 +135,23 @@ DO $check$ BEGIN
     RAISE EXCEPTION 'El runtime pudo borrar SuperAdminAuditLog';
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
+  -- Superadministradores: solo por CLI con la conexión de operador; el runtime lee y actualiza.
+  BEGIN
+    INSERT INTO loyvanta."SuperAdmin" ("id", "name", "email", "passwordHash") VALUES ('sa2', 'Intruso', 'x@example.invalid', 'x');
+    RAISE EXCEPTION 'El runtime pudo crear un SuperAdmin';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    DELETE FROM loyvanta."SuperAdmin";
+    RAISE EXCEPTION 'El runtime pudo borrar un SuperAdmin';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  PERFORM 1 FROM loyvanta."SuperAdmin" WHERE "id" = 'sa';
+  UPDATE loyvanta."SuperAdmin" SET "totpLastStep" = 1 WHERE "id" = 'sa';
 END $check$;
 RESET ROLE;
 SQL
-echo "ok: el runtime solo inserta en SuperAdminAuditLog"
+echo "ok: el runtime solo inserta en SuperAdminAuditLog y no crea ni borra SuperAdmin"
 
 # Multitenant con datos: la migración manual asigna todo a «plaza-principal» (ACTIVE).
 MT=infra/supabase/migrations-manual/20261224120000_multitenant.sql

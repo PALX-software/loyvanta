@@ -39,8 +39,10 @@ GRANTS["FraudAlertEvent"] = ("SELECT", "INSERT")
 GRANTS["Lead"] = ("INSERT",)
 # Suscripciones Elite: nunca se borran (se cierran con status CANCELED).
 GRANTS["Subscription"] = ("SELECT", "INSERT", "UPDATE")
-# Superadministradores de plataforma: se crean por CLI y nunca se borran.
-GRANTS["SuperAdmin"] = ("SELECT", "INSERT", "UPDATE")
+# Superadministradores de plataforma: se crean solo por CLI con la conexión de operador (el
+# runtime no puede insertar) y nunca se borran. El runtime lee la cuenta y actualiza TOTP,
+# contraseña y último paso TOTP (el verificador no admite permisos por columna).
+GRANTS["SuperAdmin"] = ("SELECT", "UPDATE")
 # Bitácora del superadministrador: la API solo inserta (createMany, sin RETURNING) y nunca lee,
 # cambia ni borra; se consulta directamente en la base.
 GRANTS["SuperAdminAuditLog"] = ("INSERT",)
