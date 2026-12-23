@@ -58,6 +58,9 @@ usar una base que no sea local.
 # Primer superadministrador (no hay alta por HTTP)
 npm run superadmin:create -- --email <correo> --name "<nombre>" --production
 
+# Recuperación de una cuenta de superadministración (ver «Si se pierde el segundo factor»)
+npm run superadmin:reset -- --email <correo> --production
+
 # Plaza con su primera cuenta de administración (activa; --draft para dejarla en preparación)
 npm run plaza:create -- --slug plaza-centro --name "Plaza Centro" --city Puebla \
   --admin-email <correo> --admin-name "<nombre>" --production
@@ -91,12 +94,43 @@ LIMIT 100;
 ROLLBACK;
 ```
 
-## Si se pierde el segundo factor
+## Si se pierde el segundo factor de una cuenta de superadministración
 
-No hay recuperación por el portal ni, por ahora, un script de restablecimiento (pendiente). Mientras
-tanto, otra persona con superadministración sigue operando, y un operador crea una cuenta nueva con
-`npm run superadmin:create -- … --production` para quien perdió el acceso. Registra el cambio en el
-registro de operación del equipo.
+No hay recuperación por el portal. Antes de nada, confirma la identidad de quien lo pide por un
+canal conocido (no por el mismo correo o chat desde donde llegó la petición). Luego hay dos
+opciones; en ambas, registra quién, cuándo y por qué en el registro de operación del equipo.
+
+**A. Restablecer la cuenta existente (recomendado).** Desde `server/`, con la conexión de
+operador de producción en `DATABASE_URL` (rol `postgres`, nunca la del runtime: la guarda de
+`SuperAdmin` se lo impide):
+
+```bash
+npm run superadmin:reset -- --email <correo> --production
+```
+
+El script borra el secreto TOTP, exige cambiar la contraseña, cierra todas las sesiones abiertas
+de la cuenta e imprime una contraseña temporal **una sola vez**; entrégala por un medio seguro.
+Al entrar en `/superadmin`, la persona configura de nuevo su app de autenticación y elige una
+contraseña nueva.
+
+Si no puedes correr el script, el mismo bloqueo se hace en SQL con la conexión de operador (SQL
+Editor de Supabase o `psql`), sin pegar ninguna contraseña ni secreto en la consulta. Deja la
+cuenta sin acceso hasta generarle una contraseña temporal con el script:
+
+```sql
+BEGIN;
+UPDATE loyvanta."SuperAdmin"
+SET "totpSecret" = NULL, "totpEnabledAt" = NULL, "totpLastStep" = NULL,
+    "mustChangePassword" = true, "passwordChangedAt" = now()
+WHERE "email" = '<correo de la cuenta>';
+-- Debe decir UPDATE 1; si no, ROLLBACK.
+COMMIT;
+```
+
+**B. Crear otra cuenta y retirar la anterior.** Un operador crea una cuenta nueva con
+`npm run superadmin:create -- --email <correo nuevo> --name "<nombre>" --production` y bloquea la
+anterior con el `UPDATE` de la opción A (sin contraseña temporal, nadie puede volver a entrar con
+ella hasta que se le genere una).
 
 ## Locatarios creados por la administración de una plaza
 

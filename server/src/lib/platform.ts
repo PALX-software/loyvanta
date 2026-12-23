@@ -118,3 +118,25 @@ export async function createSuperAdmin(input: { name: string; email: string }) {
     throw err;
   }
 }
+
+/**
+ * Operator recovery (CLI with the operator connection only): a superadmin who lost the second
+ * factor or the password gets a new temporary password, their TOTP is cleared and every open
+ * session is revoked. On the next sign-in they set up TOTP and a new password again.
+ */
+export async function resetSuperAdmin(email: string) {
+  const password = temporaryPassword(24);
+  const { count } = await prisma.superAdmin.updateMany({
+    where: { email },
+    data: {
+      passwordHash: await bcrypt.hash(password, 12),
+      mustChangePassword: true,
+      passwordChangedAt: new Date(),
+      totpSecret: null,
+      totpEnabledAt: null,
+      totpLastStep: null,
+    },
+  });
+  if (!count) return null;
+  return { email, temporaryPassword: password };
+}
