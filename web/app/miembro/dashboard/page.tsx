@@ -26,10 +26,10 @@ export default function MemberHomePage() {
       {/* Hero */}
       <div className="grid gap-5 lg:grid-cols-[1.6fr_1fr]">
         <div className="rounded-2xl bg-mp-navy p-8 text-white">
-          <p className="text-xs font-bold tracking-wide text-mp-gold">EXCLUSIVO {wallet.tier}</p>
+          <p className="text-xs font-bold tracking-wide text-mp-gold">NIVEL {wallet.tier}</p>
           <h1 className="mt-3 text-3xl font-bold">Hola, {wallet.name.split(" ")[0]}</h1>
           <p className="mt-3 max-w-sm text-sm text-white/60">
-            Disfruta de beneficios seleccionados y acceso prioritario en todos nuestros centros Loyvanta.
+            Acumula puntos en los locales participantes y canjéalos por recompensas y cupones.
           </p>
         </div>
 

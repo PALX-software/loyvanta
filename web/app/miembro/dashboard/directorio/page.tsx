@@ -37,7 +37,7 @@ export default function MemberDirectoryPage() {
     <div className="mx-auto max-w-6xl px-8 py-10">
       <h1 className="text-3xl font-bold text-mp-navy">Directorio de Comercios</h1>
       <p className="mt-2 max-w-xl text-sm text-mp-navy/60">
-        Explora nuestra red de aliados. Gana puntos Loyvanta en cada visita y disfruta beneficios exclusivos.
+        Explora nuestra red de aliados. Gana puntos Loyvanta en tus compras y visitas, y canjéalos por recompensas.
       </p>
 
       <div className="mt-8 grid gap-8 lg:grid-cols-[220px_1fr]">
@@ -60,7 +60,7 @@ export default function MemberDirectoryPage() {
 
           <div className="mt-8 rounded-2xl bg-white p-5 shadow-sm">
             <p className="text-xs font-bold tracking-wide text-mp-gold-dark">LOYVANTA ELITE</p>
-            <p className="mt-2 text-sm text-mp-navy/60">Accede a beneficios exclusivos y duplicación de puntos.</p>
+            <p className="mt-2 text-sm text-mp-navy/60">Gana el doble de puntos en tus compras registradas.</p>
           </div>
         </div>
 

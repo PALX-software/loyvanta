@@ -7,7 +7,7 @@ roles: user, admin, retailer
 Los cupones aparecen en la billetera del socio. Hay tres tipos:
 - Descuento (DISCOUNT): un porcentaje o monto de descuento en una tienda.
 - Cashback (CASHBACK): devolución de una parte de la compra.
-- Beneficio (PERK): una experiencia o servicio, por ejemplo valet o lounge.
+- Beneficio (PERK): una experiencia o servicio que ofrece la tienda, por ejemplo una bebida de cortesía.
 
 Cada cupón tiene fecha de vencimiento. Un cupón se puede canjear una sola vez; después queda como "canjeado". Los cupones vencidos ya no se pueden usar.
 
