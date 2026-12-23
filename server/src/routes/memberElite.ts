@@ -6,6 +6,7 @@ import { isEliteNow } from "../lib/elite";
 import { getStripe, isStripeConfigured } from "../lib/stripe";
 import { syncStripeUser } from "../lib/eliteBilling";
 import { isMercadoPagoConfigured, ELITE_MP_AMOUNT_MXN, mercadoPagoUnavailableBody } from "../lib/mercadopago";
+import { ELITE_BASE_MXN, ELITE_IVA_RATE } from "../lib/elitePrice";
 import {
   cancelMercadoPagoSubscription,
   expireLapsed,
@@ -85,7 +86,10 @@ router.get("/", async (req: AuthedRequest, res) => {
     canResume: cancelAtPeriodEnd && provider === "stripe",
     provider,
     pendingCheckout: open && pendingUrl ? { provider: apiProvider(open.provider), url: pendingUrl } : null,
+    // priceMxn es el total que se cobra, con IVA incluido; el desglose es informativo.
     priceMxn: ELITE_MP_AMOUNT_MXN,
+    priceBaseMxn: ELITE_BASE_MXN,
+    ivaRate: ELITE_IVA_RATE,
     currency: "MXN",
     providers: { mercadopago: isMercadoPagoConfigured(), stripe: isStripeConfigured() },
     defaultProvider: "mercadopago",

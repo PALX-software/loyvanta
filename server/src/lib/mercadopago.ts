@@ -1,9 +1,11 @@
 import crypto from "crypto";
+import { ELITE_TOTAL_MXN, isEliteTotalMxn } from "./elitePrice";
 
 // Mercado Pago Subscriptions API (preapproval) over plain fetch. The access token and the
 // webhook secret are read from the environment on each call and never logged.
 export const MERCADOPAGO_API = "https://api.mercadopago.com";
-export const ELITE_MP_AMOUNT_MXN = 199;
+// Total con IVA incluido ($199 + 16 % de IVA); ver lib/elitePrice.ts.
+export const ELITE_MP_AMOUNT_MXN = ELITE_TOTAL_MXN;
 export const ELITE_MP_CURRENCY = "MXN";
 const REQUEST_TIMEOUT_MS = 10_000;
 // Notifications older (or newer) than this are rejected as stale or replayed.
@@ -187,7 +189,7 @@ export function hasEliteTerms(p: MpPreapproval) {
   const r = p.auto_recurring;
   return Boolean(
     r && r.frequency === 1 && r.frequency_type === "months"
-      && r.transaction_amount === ELITE_MP_AMOUNT_MXN && r.currency_id === ELITE_MP_CURRENCY
+      && isEliteTotalMxn(r.transaction_amount) && r.currency_id === ELITE_MP_CURRENCY
   );
 }
 

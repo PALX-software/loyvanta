@@ -254,7 +254,7 @@ async function purchaseAward(userId: string) {
 }
 
 describe("POST /member/elite/checkout", () => {
-  it("uses Mercado Pago by default: a monthly $199 MXN preapproval tied to our subscription id", async () => {
+  it("uses Mercado Pago by default: a monthly $230.84 MXN (IVA incluido) preapproval tied to our subscription id", async () => {
     const { token, userId } = await member();
     const res = await api().post("/member/elite/checkout").set(bearer(token)).send({});
     expect(res.status).toBe(200);
@@ -267,7 +267,7 @@ describe("POST /member/elite/checkout", () => {
       payer_email: "ana@test.com",
       back_url: expect.stringMatching(/\/miembro\/dashboard\/elite\?provider=mercadopago$/),
       status: "pending",
-      auto_recurring: { frequency: 1, frequency_type: "months", transaction_amount: 199, currency_id: "MXN" },
+      auto_recurring: { frequency: 1, frequency_type: "months", transaction_amount: 230.84, currency_id: "MXN" },
     });
     expect(create.headers["x-idempotency-key"]).toBe(`elite-preapproval:${row.id}`);
     expect(res.body).toEqual({ url: mp.preapprovals[row.providerSubscriptionId as string].init_point, provider: "mercadopago" });
@@ -419,7 +419,7 @@ describe("POST /webhooks/mercadopago", () => {
     expect(user.subscriptionRenewsAt?.toISOString()).toBe(next.toISOString());
 
     const status = await api().get("/member/elite").set(bearer(token));
-    expect(status.body).toMatchObject({ isElite: true, provider: "mercadopago", cancelAtPeriodEnd: false, canResume: false, priceMxn: 199, defaultProvider: "mercadopago" });
+    expect(status.body).toMatchObject({ isElite: true, provider: "mercadopago", cancelAtPeriodEnd: false, canResume: false, priceMxn: 230.84, priceBaseMxn: 199, ivaRate: 0.16, defaultProvider: "mercadopago" });
   });
 
   it("rejects missing, forged, stale and future signatures without reading Mercado Pago or changing anything", async () => {
@@ -497,6 +497,9 @@ describe("POST /webhooks/mercadopago", () => {
     expect((await notify(pid)).body).toMatchObject({ ignored: true });
     mp.preapprovals[pid].external_reference = row.id;
     mp.preapprovals[pid].auto_recurring = { ...mp.preapprovals[pid].auto_recurring, transaction_amount: 1 };
+    expect((await notify(pid)).body).toMatchObject({ ignored: true });
+    // A preapproval at the old price without IVA ($199) does not grant Elite either.
+    mp.preapprovals[pid].auto_recurring = { ...mp.preapprovals[pid].auto_recurring, transaction_amount: 199 };
     expect((await notify(pid)).body).toMatchObject({ ignored: true });
     expect((await prisma.user.findUniqueOrThrow({ where: { id: userId } })).subscriptionStatus).toBe("NONE");
   });

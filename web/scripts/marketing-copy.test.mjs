@@ -27,8 +27,8 @@ test("Elite muestra el precio con IVA incluido y los beneficios reales", () => {
   assert.match(web, /Lo conservas hasta el fin del periodo pagado aunque canceles/);
   assert.match(web, /Gana el doble de puntos en cada compra registrada en locales participantes\./);
   assert.match(web, /★ SUSCRIPCIÓN MENSUAL/);
-  assert.match(mobile, /Gana el doble de puntos en tus compras por \$\{subscription\.priceMxn\.toLocaleString\("es-MX"\)\} MXN al mes, IVA incluido/);
-  assert.match(ELITE_SOURCES["web inicio del miembro"], /\$199 MXN al mes, IVA incluido/);
+  assert.match(mobile, /Gana el doble de puntos en tus compras por \$\{subscription\.priceMxn\.toLocaleString\("es-MX", \{ minimumFractionDigits: 2, maximumFractionDigits: 2 \}\)\} MXN al mes, IVA incluido/);
+  assert.match(ELITE_SOURCES["web inicio del miembro"], /\$230\.84 MXN al mes, IVA incluido \(\$199 \+ IVA\)/);
   for (const text of [web, mobile]) {
     assert.match(text, /Mercado Pago \(tarjeta o saldo\)/);
     assert.match(text, /Tarjeta de crédito o débito/);
@@ -39,6 +39,47 @@ test("Elite muestra el precio con IVA incluido y los beneficios reales", () => {
     assert.match(text, /Con Mercado Pago la cancelación es definitiva: no podrás reanudarla, pero podrás suscribirte de nuevo cuando termine el periodo\./);
     assert.match(text, /Al cancelar conservas Elite hasta el fin del periodo pagado\. Con Mercado Pago la cancelación es definitiva; después podrás suscribirte de nuevo\./);
   }
+});
+
+// Precio de Elite: $199 + IVA (16 %) = $230.84, calculado como en server/src/lib/elitePrice.ts.
+const ELITE_PRICE_SOURCE = read("../../server/src/lib/elitePrice.ts");
+const centsConst = (name) => Number(ELITE_PRICE_SOURCE.match(new RegExp(`export const ${name} = ([\\d_]+);`))[1].replaceAll("_", ""));
+const ELITE_MEMBER_FILES = {
+  ...ELITE_SOURCES,
+  "correo de Elite": read("../../marketing/emails/04-upsell-elite.html"),
+  "README de correos": read("../../marketing/emails/README.md"),
+};
+
+test("el precio de Elite del servidor es $199 + 16 % de IVA = $230.84", () => {
+  assert.equal(centsConst("ELITE_BASE_CENTS"), 19900);
+  assert.equal(centsConst("ELITE_IVA_PERCENT"), 16);
+  assert.equal((19900 * 116) / 100, 23084);
+  assert.match(ELITE_PRICE_SOURCE, /export const ELITE_TOTAL_CENTS = \(ELITE_BASE_CENTS \* \(100 \+ ELITE_IVA_PERCENT\)\) \/ 100;/);
+});
+
+test("Elite (LFPC art. 7 Bis): el miembro ve el total con IVA, nunca «$199» solo", () => {
+  for (const [name, text] of Object.entries(ELITE_MEMBER_FILES)) {
+    for (const match of text.matchAll(/\$\s?199\b/g)) {
+      const after = text.slice(match.index + match[0].length, match.index + match[0].length + 12);
+      assert.match(after, /^( MXN)? \+ IVA/, `${name}: «$199» sin «+ IVA» junto: «${text.slice(match.index, match.index + 40)}»`);
+    }
+    assert.doesNotMatch(text, /199[^.\n]{0,30}IVA incluido/, `${name}: «$199 … IVA incluido»`);
+  }
+  // Textos fijos: el total exacto con IVA como precio principal.
+  for (const name of ["web inicio del miembro", "asistente", "correo de Elite", "README de correos"]) {
+    assert.match(ELITE_MEMBER_FILES[name], /\$230\.84 (<span[^>]*>)?MXN al mes, IVA incluido/, name);
+  }
+  // El portal y la app muestran el total que devuelve la API, con dos decimales y el desglose.
+  assert.match(ELITE_SOURCES["web Elite"], /\$\{formatMxn\(sub\.priceMxn\)\}/);
+  assert.match(ELITE_SOURCES["web Elite"], /minimumFractionDigits: 2, maximumFractionDigits: 2/);
+  assert.match(ELITE_SOURCES["web Elite"], /\(\$\{sub\.priceBaseMxn\.toLocaleString\("es-MX"\)\} \+ IVA\)/);
+  assert.match(ELITE_SOURCES["app móvil"], / \(\$\$\{subscription\.priceBaseMxn\.toLocaleString\("es-MX"\)\} \+ IVA\)/);
+  assert.match(ELITE_MEMBER_FILES["correo de Elite"], /\(\$199 \+ IVA\)/);
+});
+
+test("los planes para plazas no mencionan Elite: el cambio de precio no los toca", () => {
+  const pricing = read("../app/components/landing/Pricing.tsx");
+  assert.doesNotMatch(pricing, /Elite/i);
 });
 
 test("precios anuales con el total con IVA y regla de puntos fijada por la plaza", () => {

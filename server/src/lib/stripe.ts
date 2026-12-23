@@ -1,6 +1,8 @@
 import Stripe from "stripe";
+import { ELITE_TOTAL_CENTS } from "./elitePrice";
 
-export const ELITE_PRICE_MXN_CENTS = 19900; // $199.00 MXN/mes
+// $230.84 MXN al mes: $199 + 16 % de IVA (ver lib/elitePrice.ts).
+export const ELITE_PRICE_MXN_CENTS = ELITE_TOTAL_CENTS;
 export const ELITE_CURRENCY = "mxn";
 
 let client: Stripe | null = null;

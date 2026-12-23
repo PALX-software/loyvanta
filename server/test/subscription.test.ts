@@ -265,7 +265,7 @@ describe("GET /subscription", () => {
     const { token } = await registerUser();
     const res = await api().get("/subscription").set(bearer(token));
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ status: "NONE", isElite: false, renewsAt: null, cancelAtPeriodEnd: false, priceMxn: 199, configured: true });
+    expect(res.body).toEqual({ status: "NONE", isElite: false, renewsAt: null, cancelAtPeriodEnd: false, priceMxn: 230.84, priceBaseMxn: 199, ivaRate: 0.16, configured: true });
   });
 
   it("is only for members", async () => {
@@ -293,7 +293,7 @@ describe("POST /subscription/checkout", () => {
     expect(fake.calls[2].args[0]).toMatchObject({ customer: "cus_test_1", status: "open" });
     const session = fake.calls[3].args[0] as any;
     expect(session).toMatchObject({ mode: "subscription", customer: "cus_test_1", metadata: { userId } });
-    expect(session.line_items[0].price_data).toMatchObject({ currency: "mxn", unit_amount: 19900, recurring: { interval: "month" } });
+    expect(session.line_items[0].price_data).toMatchObject({ currency: "mxn", unit_amount: 23084, recurring: { interval: "month" } });
     expect((await prisma.user.findUniqueOrThrow({ where: { id: userId } })).stripeCustomerId).toBe("cus_test_1");
 
     fake.calls = [];

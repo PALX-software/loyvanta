@@ -190,7 +190,7 @@ export default function ProfileScreen() {
             <>
               <Text style={styles.eliteBadge}>★ LOYVANTA ELITE</Text>
               <Text style={styles.eliteText}>
-                Gana el doble de puntos en tus compras por ${subscription.priceMxn.toLocaleString("es-MX")} MXN al mes, IVA incluido.
+                Gana el doble de puntos en tus compras por ${subscription.priceMxn.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MXN al mes, IVA incluido{typeof subscription.priceBaseMxn === "number" ? ` ($${subscription.priceBaseMxn.toLocaleString("es-MX")} + IVA)` : ""}.
               </Text>
               <Text style={styles.eliteText}>Se renueva cada mes. Si cancelas, conservas Elite hasta el fin del periodo pagado.</Text>
               {subscription.pendingCheckout && (

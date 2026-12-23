@@ -191,7 +191,11 @@ Stripe y el asistente permanecen deshabilitados mientras no existan claves confi
 
 ## Membresía Elite: Mercado Pago (predeterminado) y Stripe
 
-Diseño y decisiones en [docs/adr-suscripciones-elite.md](docs/adr-suscripciones-elite.md). Para activar Mercado Pago:
+Diseño y decisiones en [docs/adr-suscripciones-elite.md](docs/adr-suscripciones-elite.md).
+
+**Precio:** $199 MXN + IVA (16 %) al mes = **$230.84 MXN** cobrados. El valor está en `server/src/lib/elitePrice.ts`; Mercado Pago recibe `transaction_amount` 230.84 y Stripe `unit_amount` 23084 en cada checkout, así que no hay que configurar planes ni Prices en los paneles. Si alguien creó a mano un plan de Mercado Pago o un Price de Stripe a $199, no debe usarse: hay que recrearlo a $230.84 MXN o archivarlo. Una preapproval de Mercado Pago a 199 no da Elite. No hay suscripciones existentes que migrar: la API todavía no está desplegada en producción, así que ningún miembro pagó el precio anterior.
+
+Para activar Mercado Pago:
 
 1. En el panel de Mercado Pago Developers («Tus integraciones»), crear o elegir la aplicación de Loyvanta y copiar el **Access Token de producción** al almacén de secretos como `MERCADOPAGO_ACCESS_TOKEN`.
 2. En la aplicación → **Webhooks** → «Configurar notificaciones», modo productivo, URL `https://api.loyvanta.com.mx/webhooks/mercadopago`, y marcar los eventos **Planes y suscripciones** (`subscription_preapproval` y `subscription_authorized_payment`). Guardar y copiar la **clave secreta** generada como `MERCADOPAGO_WEBHOOK_SECRET`.

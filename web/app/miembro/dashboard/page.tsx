@@ -60,7 +60,7 @@ export default function MemberHomePage() {
         >
           <div>
             <p className="text-xs font-bold tracking-wide text-mp-gold-dark">★ LOYVANTA ELITE</p>
-            <p className="mt-1 text-sm text-mp-navy/70">Gana el doble de puntos en tus compras por $199 MXN al mes, IVA incluido.</p>
+            <p className="mt-1 text-sm text-mp-navy/70">Gana el doble de puntos en tus compras por $230.84 MXN al mes, IVA incluido ($199 + IVA).</p>
           </div>
           <span className="rounded-full bg-mp-navy px-4 py-2 text-xs font-bold text-white">Conocer más</span>
         </a>
