@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { assertPublicReleaseReady } from "./public-release.mjs";
 
 function exportWith(html) {
@@ -67,5 +69,45 @@ test("con los datos completos pasa", () => {
     assert.doesNotThrow(() => assertPublicReleaseReady(dir, { LOYVANTA_PUBLIC_RELEASE: "1" }));
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("postbuild revisa la exportación estática aunque Pages no ejecute verify-static-export.mjs", async () => {
+  const { checkStaticExport } = await import("./postbuild.mjs");
+  const dir = exportWith("<p>[domicilio pendiente]</p>");
+  try {
+    const production = { CF_PAGES: "1", CF_PAGES_BRANCH: "master" };
+    assert.throws(() => checkStaticExport(dir, { ...production, LOYVANTA_STATIC_EXPORT: "1" }), /datos pendientes/);
+    // Sin exportación estática no hay `out` que revisar.
+    assert.equal(checkStaticExport(dir, production), false);
+    // Vistas previas y CI sin variables de producción compilan con los marcadores.
+    assert.equal(checkStaticExport(dir, { LOYVANTA_STATIC_EXPORT: "1" }), true);
+    // Repetir la revisión (postbuild y luego verify-static-export.mjs) da el mismo resultado.
+    assert.throws(() => checkStaticExport(dir, { ...production, LOYVANTA_STATIC_EXPORT: "1" }), /datos pendientes/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("npm run build ejecuta postbuild.mjs al terminar", () => {
+  const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  assert.equal(pkg.scripts.postbuild, "node scripts/postbuild.mjs");
+});
+
+test("el script postbuild sale con error en una publicación de producción con datos pendientes", () => {
+  const root = mkdtempSync(join(tmpdir(), "loyvanta-postbuild-"));
+  mkdirSync(join(root, "out"));
+  writeFileSync(join(root, "out", "index.html"), "<p>[correo de privacidad pendiente]</p>");
+  const script = fileURLToPath(new URL("./postbuild.mjs", import.meta.url));
+  const run = (env) =>
+    spawnSync(process.execPath, [script], { cwd: root, env: { PATH: process.env.PATH, ...env }, encoding: "utf8" });
+  try {
+    const blocked = run({ LOYVANTA_STATIC_EXPORT: "1", LOYVANTA_PUBLIC_RELEASE: "1" });
+    assert.equal(blocked.status, 1);
+    assert.match(blocked.stderr, /datos pendientes/);
+    assert.equal(run({ LOYVANTA_PUBLIC_RELEASE: "1" }).status, 0);
+    assert.equal(run({ LOYVANTA_STATIC_EXPORT: "1" }).status, 0);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
 });
