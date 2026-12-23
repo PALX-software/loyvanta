@@ -1,5 +1,8 @@
 # API de Loyvanta en Cloudflare Containers
 
+> Alternativa no usada por ahora (requiere Workers Paid). El plan actual es Google Cloud Run:
+> ver [infra/gcp-cloud-run](../gcp-cloud-run/README.md).
+
 Worker `loyvanta-api` que arranca la imagen de `server/Dockerfile` (Node 22, puerto 4000) en
 Cloudflare Containers y le reenvía las peticiones. No modifica el código de `server/`.
 
@@ -73,5 +76,5 @@ npm test
 npx wrangler deploy --dry-run --outdir dist   # requiere Docker en ejecución (construye la imagen)
 ```
 
-El despliegue lo hace Workers Builds; ver la sección «API en Cloudflare Containers» de
+El despliegue lo hace Workers Builds; ver la sección «Alternativa no usada por ahora: API en Cloudflare Containers» de
 [DEPLOYMENT.md](../../DEPLOYMENT.md).
