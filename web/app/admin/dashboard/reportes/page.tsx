@@ -44,7 +44,7 @@ export default function ReportesPage() {
         <p className="text-sm font-bold text-mp-navy">Nota</p>
         <p className="mt-2 text-sm text-mp-navy/60">
           {metrics.totalMembers.toLocaleString("es-MX")} miembros han generado {metrics.totalVisits.toLocaleString("es-MX")}{" "}
-          visitas registradas en el ecosistema hasta la fecha.
+          visitas registradas en la plaza hasta la fecha.
         </p>
       </div>
     </div>

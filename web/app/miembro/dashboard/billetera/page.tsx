@@ -36,7 +36,7 @@ export default function MemberWalletPage() {
           <p className="text-xs font-semibold text-mp-gold">Escanea para puntos</p>
           <p className="mt-1 text-center text-[11px] text-white/40">Muestra este código en caja al pagar</p>
           {memberSinceLabel(wallet.memberSince) && (
-            <p className="mt-4 text-[11px] text-white/40">Socio desde {memberSinceLabel(wallet.memberSince)}</p>
+            <p className="mt-4 text-[11px] text-white/70">Socio desde {memberSinceLabel(wallet.memberSince)}</p>
           )}
         </div>
 

@@ -6,6 +6,7 @@ import { api } from "../api/client";
 import { Store, WalletData } from "../api/types";
 import { useAuth } from "../context/AuthContext";
 import { performCheckin } from "../lib/checkin";
+import { formatMultiplier, hasMultiplier } from "../lib/multiplier";
 import { colors, radius, spacing, tierLabels, typography } from "../theme";
 
 const CARD_GRADIENTS: [string, string][] = [
@@ -173,7 +174,9 @@ export default function HomeScreen() {
                 {s.location ? ` · ${s.location}` : ""}
               </Text>
             </View>
-            <Text style={styles.storePoints}>+{Math.round(s.pointsPerUnit * 100)} pts</Text>
+            {hasMultiplier(s.pointsPerUnit) && (
+              <Text style={styles.storePoints}>Gana {formatMultiplier(s.pointsPerUnit)}x puntos</Text>
+            )}
             <Text style={styles.chevron}>›</Text>
           </Pressable>
         ))}

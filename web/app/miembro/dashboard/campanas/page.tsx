@@ -68,7 +68,7 @@ export default function MemberCampaignsPage() {
               <div>
                 {memberSinceLabel(wallet.memberSince) && (
                   <>
-                    <p className="text-[10px] font-semibold text-white/40">SOCIO DESDE</p>
+                    <p className="text-[10px] font-semibold text-white/70">SOCIO DESDE</p>
                     <p className="text-sm font-bold text-mp-gold">{memberSinceLabel(wallet.memberSince)}</p>
                   </>
                 )}

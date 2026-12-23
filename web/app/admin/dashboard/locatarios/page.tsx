@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { ADMIN_TOKEN_KEY, apiFetch } from "../../../lib/api";
+import { multiplierBadge } from "../../../lib/multiplier";
 import { LoadingState } from "../../../lib/resource";
 
 interface StoreRow {
@@ -176,9 +177,11 @@ export default function LocatariosPage() {
               {filtered.map((s, i) => (
                 <div key={s.id} className="overflow-hidden rounded-2xl bg-white shadow-sm">
                   <div className="relative flex h-28 items-center justify-center" style={{ background: GRADIENTS[i % GRADIENTS.length] }}>
-                    <span className="absolute right-3 top-3 rounded-full bg-white px-2.5 py-1 text-[10px] font-bold text-mp-navy">
-                      GANA {s.pointsPerUnit}x ★
-                    </span>
+                    {multiplierBadge(s.pointsPerUnit) && (
+                      <span className="absolute right-3 top-3 rounded-full bg-white px-2.5 py-1 text-[10px] font-bold text-mp-navy">
+                        {multiplierBadge(s.pointsPerUnit)}
+                      </span>
+                    )}
                     {!s.active && (
                       <span className="absolute left-3 top-3 rounded-full bg-red-500 px-2.5 py-1 text-[10px] font-bold text-white">
                         INACTIVO

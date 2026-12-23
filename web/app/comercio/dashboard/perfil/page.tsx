@@ -142,7 +142,7 @@ export default function BrandProfilePage() {
           <input
             value={perks}
             onChange={(e) => setPerks(e.target.value)}
-            placeholder="Envío a domicilio, Reserva en línea"
+            placeholder="Envío a domicilio, Pago con tarjeta"
             className="mt-1.5 w-full rounded-lg border border-black/10 px-3.5 py-2.5 text-sm outline-none focus:border-black"
           />
         </label>

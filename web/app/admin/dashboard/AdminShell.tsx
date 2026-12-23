@@ -74,10 +74,6 @@ function AdminDashboard({ children }: { children: React.ReactNode }) {
       <div className="min-w-0 flex-1">
         <header className="flex items-center justify-between gap-4 border-b border-black/5 bg-white px-4 py-4 md:px-8">
           <p className="text-xs font-bold tracking-wide text-mp-navy/50">DASHBOARD ADMINISTRATIVO</p>
-          <input
-            placeholder="Buscar en el ecosistema..."
-            className="hidden w-80 rounded-lg border border-black/10 bg-mp-surface px-4 py-2 text-sm outline-none lg:block"
-          />
           <div className="flex items-center gap-4">
             <span className="text-mp-navy/40">🔔</span>
             <div className="hidden text-right text-xs sm:block">

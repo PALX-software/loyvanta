@@ -36,7 +36,7 @@ export default function MemberProfilePage() {
           </div>
           {memberSinceLabel(wallet.memberSince) && (
             <div>
-              <p className="text-xs text-mp-navy/40">Socio desde</p>
+              <p className="text-xs text-mp-navy/70">Socio desde</p>
               <p className="mt-1 font-semibold text-mp-navy">{memberSinceLabel(wallet.memberSince)}</p>
             </div>
           )}
