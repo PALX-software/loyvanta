@@ -78,7 +78,7 @@ beforeAll(async () => {
   const superAdmin = await prisma.superAdmin.create({
     data: { name: "Op", email: "matrix-super@test.com", passwordHash: "x", mustChangePassword: false, totpSecret: "JBSWY3DPEHPK3PXP", totpEnabledAt: new Date() },
   });
-  tokens.superadmin = signSuperAdminToken(superAdmin.id);
+  tokens.superadmin = signSuperAdminToken(superAdmin.id, superAdmin.passwordChangedAt);
 });
 afterAll(async () => {
   await resetDb();

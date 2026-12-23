@@ -328,12 +328,14 @@ describe("asistente: herramientas acotadas a la plaza del token", () => {
 
 describe("tokens y estado de la plaza", () => {
   it("un token firmado con el plazaId de otra plaza no sirve", async () => {
-    // Valid signature, but the account does not belong to that plaza.
-    const forged = signAuthToken(A.member.id, "user", B.plazaId);
+    // Valid signature and the account's real password stamp, but the account does not belong
+    // to that plaza.
+    const stamp = async (where: Promise<{ passwordChangedAt: Date }>) => (await where).passwordChangedAt;
+    const forged = signAuthToken(A.member.id, "user", B.plazaId, await stamp(prisma.user.findUniqueOrThrow({ where: { id: A.member.id } })));
     expect((await api().get("/wallet").set(bearer(forged))).status).toBe(401);
-    const forgedAdmin = signAuthToken(A.admin.id, "admin", B.plazaId);
+    const forgedAdmin = signAuthToken(A.admin.id, "admin", B.plazaId, await stamp(prisma.admin.findUniqueOrThrow({ where: { id: A.admin.id } })));
     expect((await api().get("/admin/metrics").set(bearer(forgedAdmin))).status).toBe(401);
-    const forgedRetailer = signAuthToken(A.retailer.id, "retailer", B.plazaId);
+    const forgedRetailer = signAuthToken(A.retailer.id, "retailer", B.plazaId, await stamp(prisma.retailer.findUniqueOrThrow({ where: { id: A.retailer.id } })));
     expect((await api().get("/retailer/me").set(bearer(forgedRetailer))).status).toBe(401);
   });
 
@@ -352,7 +354,7 @@ describe("tokens y estado de la plaza", () => {
     const superAdmin = await prisma.superAdmin.create({
       data: { name: "Op", email: "op@test.com", passwordHash: HASH, mustChangePassword: false, totpSecret: "JBSWY3DPEHPK3PXP", totpEnabledAt: new Date() },
     });
-    const superToken = signSuperAdminToken(superAdmin.id);
+    const superToken = signSuperAdminToken(superAdmin.id, superAdmin.passwordChangedAt);
     expect((await api().get("/admin/metrics").set(bearer(superToken))).status).toBe(401);
     expect((await api().get("/wallet").set(bearer(superToken))).status).toBe(401);
     expect((await api().get("/superadmin/plazas").set(bearer(A.admin.token))).status).toBe(401);
@@ -371,9 +373,23 @@ describe("tokens y estado de la plaza", () => {
       const adminLogin = await api().post("/admin/auth/login").send({ email: "admin-B@test.com", password: "secret123" });
       expect(adminLogin.status).toBe(403);
       expect(adminLogin.body.code).toBe("PLAZA_SUSPENDED");
+      expect(adminLogin.body.error).toBe("Tu plaza está suspendida. Comunícate con el equipo de Loyvanta.");
       expect((await api().post("/retailer/auth/login").send({ email: "shop-B@test.com", password: "secret123" })).body.code).toBe("PLAZA_SUSPENDED");
-      // Members get the generic 401: a suspended plaza is not listed and is not revealed.
-      expect((await api().post("/auth/login").send({ plazaSlug: "plaza-b", email: EMAIL, password: "secret123" })).status).toBe(401);
+      const staff = await api().get("/retailer/me").set(bearer(B.retailer.token));
+      expect(staff.body.error).toBe("Tu plaza está suspendida. Comunícate con el equipo de Loyvanta.");
+      const member = await api().get("/wallet").set(bearer(B.member.token));
+      expect(member.body.error).not.toBe(staff.body.error);
+      // Member sign-in in a suspended plaza says so, before checking credentials: the same
+      // answer for an existing account, a wrong password and an unknown e-mail.
+      for (const body of [
+        { plazaSlug: "plaza-b", email: EMAIL, password: "secret123" },
+        { plazaSlug: "plaza-b", email: EMAIL, password: "mala-123" },
+        { plazaSlug: " plaza-b ", email: "nadie@test.com", password: "secret123" },
+      ]) {
+        const res = await api().post("/auth/login").send(body);
+        expect(res.status).toBe(403);
+        expect(res.body).toEqual(member.body);
+      }
       expect((await api().get("/stores?plaza=plaza-b")).status).toBe(400);
       expect((await api().get("/public/plazas")).body.map((p: { slug: string }) => p.slug)).toEqual(["plaza-test"]);
       // Plaza A keeps working.

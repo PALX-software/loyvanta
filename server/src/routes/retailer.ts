@@ -7,7 +7,7 @@ import { awardLedgerId, awardPoints, BalanceLimitError, InactiveStoreError, MAX_
 import { plazaOf, scoped, TenantClient } from "../lib/tenant";
 import { imageUrlSchema } from "../lib/imageStorage";
 import { requireImageUploads, saveUpload, upload } from "../lib/upload";
-import { AuthedRequest, requireRole } from "../middleware/auth";
+import { AuthedRequest, requireRole, STORE_INACTIVE_BODY } from "../middleware/auth";
 
 const router = Router();
 router.use(requireRole("retailer"));
@@ -256,7 +256,7 @@ router.post("/points/award", async (req: AuthedRequest, res) => {
     }
   }
 
-  if (!store.active) return res.status(403).json({ error: "Comercio inactivo", code: "STORE_INACTIVE" });
+  if (!store.active) return res.status(403).json(STORE_INACTIVE_BODY);
   if (!member) return res.status(404).json({ error: "Socio no encontrado", code: "MEMBER_NOT_FOUND" });
 
   const pointsEarned = Math.round(amountSpent * store.pointsPerUnit);
@@ -283,7 +283,7 @@ router.post("/points/award", async (req: AuthedRequest, res) => {
       tier,
     });
   } catch (err) {
-    if (err instanceof InactiveStoreError) return res.status(403).json({ error: "Comercio inactivo", code: "STORE_INACTIVE" });
+    if (err instanceof InactiveStoreError) return res.status(403).json(STORE_INACTIVE_BODY);
     if (err instanceof DailyLimitError) {
       // Nothing was credited; leave a trace for the plaza's review (ids only).
       // A failure to record the alert must not hide the limit from the cashier.

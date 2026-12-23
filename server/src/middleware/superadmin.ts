@@ -14,23 +14,27 @@ export interface SuperAdminRequest extends Request {
   superAdminId?: string;
 }
 
-export function signSuperAdminToken(id: string) {
-  return jwt.sign({ sub: id, role: "superadmin" }, JWT_SECRET, { expiresIn: "8h", audience: SUPERADMIN_AUDIENCE });
+// `pwd` is the account's passwordChangedAt (ms): a password change revokes earlier tokens.
+export function signSuperAdminToken(id: string, passwordChangedAt: Date) {
+  return jwt.sign({ sub: id, role: "superadmin", pwd: passwordChangedAt.getTime() }, JWT_SECRET, { expiresIn: "8h", audience: SUPERADMIN_AUDIENCE });
 }
 
-export function signSuperAdminSetupToken(id: string) {
-  return jwt.sign({ sub: id, role: "superadmin" }, JWT_SECRET, { expiresIn: "10m", audience: SUPERADMIN_SETUP_AUDIENCE });
+export function signSuperAdminSetupToken(id: string, passwordChangedAt: Date) {
+  return jwt.sign({ sub: id, role: "superadmin", pwd: passwordChangedAt.getTime() }, JWT_SECRET, { expiresIn: "10m", audience: SUPERADMIN_SETUP_AUDIENCE });
 }
 
-function verify(req: Request, audience: string): string | null {
+function verify(req: Request, audience: string): { id: string; pwd: number } | null {
   const header = req.headers.authorization;
   if (!header?.startsWith("Bearer ")) return null;
   try {
     const payload = jwt.verify(header.slice("Bearer ".length), JWT_SECRET, { audience, algorithms: ["HS256"] }) as {
       sub?: unknown;
       role?: unknown;
+      pwd?: unknown;
     };
-    return payload.role === "superadmin" && typeof payload.sub === "string" ? payload.sub : null;
+    return payload.role === "superadmin" && typeof payload.sub === "string" && typeof payload.pwd === "number"
+      ? { id: payload.sub, pwd: payload.pwd }
+      : null;
   } catch {
     return null;
   }
@@ -38,12 +42,13 @@ function verify(req: Request, audience: string): string | null {
 
 /** Full superadmin session: the account must exist, with TOTP on and no pending password change. */
 export function requireSuperAdmin(req: SuperAdminRequest, res: Response, next: NextFunction) {
-  const id = verify(req, SUPERADMIN_AUDIENCE);
-  if (!id) return res.status(401).json({ error: SESSION_INVALID });
+  const token = verify(req, SUPERADMIN_AUDIENCE);
+  if (!token) return res.status(401).json({ error: SESSION_INVALID });
+  const id = token.id;
   prisma.superAdmin
-    .findUnique({ where: { id }, select: { totpEnabledAt: true, mustChangePassword: true } })
+    .findUnique({ where: { id }, select: { totpEnabledAt: true, mustChangePassword: true, passwordChangedAt: true } })
     .then((account) => {
-      if (!account || !account.totpEnabledAt || account.mustChangePassword) {
+      if (!account || account.passwordChangedAt.getTime() !== token.pwd || !account.totpEnabledAt || account.mustChangePassword) {
         return res.status(401).json({ error: SESSION_INVALID });
       }
       req.superAdminId = id;
@@ -54,12 +59,13 @@ export function requireSuperAdmin(req: SuperAdminRequest, res: Response, next: N
 
 /** Setup session (first sign-in): only while the account still needs TOTP or a new password. */
 export function requireSuperAdminSetup(req: SuperAdminRequest, res: Response, next: NextFunction) {
-  const id = verify(req, SUPERADMIN_SETUP_AUDIENCE);
-  if (!id) return res.status(401).json({ error: SESSION_INVALID });
+  const token = verify(req, SUPERADMIN_SETUP_AUDIENCE);
+  if (!token) return res.status(401).json({ error: SESSION_INVALID });
+  const id = token.id;
   prisma.superAdmin
-    .findUnique({ where: { id }, select: { totpEnabledAt: true, mustChangePassword: true } })
+    .findUnique({ where: { id }, select: { totpEnabledAt: true, mustChangePassword: true, passwordChangedAt: true } })
     .then((account) => {
-      if (!account || (account.totpEnabledAt && !account.mustChangePassword)) {
+      if (!account || account.passwordChangedAt.getTime() !== token.pwd || (account.totpEnabledAt && !account.mustChangePassword)) {
         return res.status(401).json({ error: SESSION_INVALID });
       }
       req.superAdminId = id;
