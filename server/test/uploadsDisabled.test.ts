@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs/promises";
-import { api, bearer, createAdmin, createRetailer, createStore, resetDb } from "./helpers";
+import { api, bearer, createAdmin, createRetailer, createStore, resetDb, TEST_PLAZA_ID } from "./helpers";
 import { prisma } from "../src/lib/prisma";
 import { resetImageStore } from "../src/lib/imageStorage";
 
@@ -30,7 +30,7 @@ describe("uploads with IMAGE_STORAGE=disabled", () => {
       .attach("file", png, { filename: "logo.png", contentType: "image/png" }).expect(503);
     expect(res.body).toEqual({ error: message });
     expect(write).not.toHaveBeenCalled();
-    expect(await prisma.plaza.count()).toBe(0);
+    expect(await prisma.plaza.findUniqueOrThrow({ where: { id: TEST_PLAZA_ID } })).toMatchObject({ name: "Plaza de pruebas", logoUrl: null, facadeUrl: null });
   });
 
   it("retailer upload returns 503 and leaves the store's images untouched", async () => {

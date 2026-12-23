@@ -90,6 +90,7 @@ export function plazaWeekdayAndHour(at: Date) {
   return { weekday: local.getUTCDay(), hour: local.getUTCHours() };
 }
 
+// A member account belongs to one plaza, so the member's "plaza-wide" daily limit is per plaza.
 // Serializes purchase credits for one member across all stores until the transaction ends,
 // so the daily totals read below cannot be raced by a concurrent request.
 export async function lockMemberPurchases(tx: Tx, userId: string) {
@@ -133,12 +134,12 @@ export async function assertWithinDailyLimits(tx: Tx, userId: string, storeId: s
 // ledger row exists, so the burst count includes the current purchase.
 export async function recordPurchaseAlerts(
   tx: Tx,
-  { userId, storeId, amountSpent, credited, now }: { userId: string; storeId: string; amountSpent: number; credited: number; now: Date }
+  { plazaId, userId, storeId, amountSpent, credited, now }: { plazaId: string; userId: string; storeId: string; amountSpent: number; credited: number; now: Date }
 ) {
   const limits = purchaseLimits();
   if (amountSpent > limits.largeTicketMxn) {
     await tx.fraudAlert.create({
-      data: { userId, storeId, kind: "LARGE_TICKET", detail: { amountSpent, pointsCredited: credited, thresholdMxn: limits.largeTicketMxn } },
+      data: { plazaId, userId, storeId, kind: "LARGE_TICKET", detail: { amountSpent, pointsCredited: credited, thresholdMxn: limits.largeTicketMxn } },
     });
   }
   const windowStart = new Date(now.getTime() - limits.burstWindowMinutes * 60_000);
@@ -151,7 +152,7 @@ export async function recordPurchaseAlerts(
     });
     if (!existing) {
       await tx.fraudAlert.create({
-        data: { userId, storeId, kind: "BURST", detail: { purchases: recent, windowMinutes: limits.burstWindowMinutes, threshold: limits.burstCount } },
+        data: { plazaId, userId, storeId, kind: "BURST", detail: { purchases: recent, windowMinutes: limits.burstWindowMinutes, threshold: limits.burstCount } },
       });
     }
   }
@@ -159,7 +160,7 @@ export async function recordPurchaseAlerts(
 
 // Records that a store hit a daily limit for a member. Written outside the rolled-back
 // purchase transaction; repeated attempts the same day add no new alert.
-export async function recordLimitAlert(userId: string, storeId: string, error: DailyLimitError, now = new Date()) {
+export async function recordLimitAlert(plazaId: string, userId: string, storeId: string, error: DailyLimitError, now = new Date()) {
   await prisma.$transaction(async (tx) => {
     await lockMemberPurchases(tx, userId);
     const existing = await tx.fraudAlert.findFirst({
@@ -167,7 +168,7 @@ export async function recordLimitAlert(userId: string, storeId: string, error: D
       select: { id: true },
     });
     if (!existing) {
-      await tx.fraudAlert.create({ data: { userId, storeId, kind: error.kind, detail: error.detail } });
+      await tx.fraudAlert.create({ data: { plazaId, userId, storeId, kind: error.kind, detail: error.detail } });
     }
   });
 }

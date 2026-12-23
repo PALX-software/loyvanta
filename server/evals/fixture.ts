@@ -14,12 +14,27 @@ export const EVAL_PEOPLE = {
 
 export async function seedEvalFixture(prisma: PrismaClient) {
   await prisma.$executeRawUnsafe(
-    `TRUNCATE "AssistantRun", "PromotionRedemption", "Promotion", "Retailer", "PointsTransaction", "UserCoupon", "Coupon", "Store", "User", "Plaza", "Admin" CASCADE`
+    `TRUNCATE "AssistantRun", "PromotionRedemption", "Promotion", "Retailer", "PointsTransaction", "UserCoupon", "Coupon", "FraudAlertEvent", "FraudAlert", "Subscription", "Store", "User", "Admin", "SuperAdminAuditLog", "Plaza" CASCADE`
   );
   const passwordHash = await bcrypt.hash("eval1234", 4);
   const validUntil = new Date(Date.now() + 300 * DAY);
 
-  const admin = await prisma.admin.create({ data: { name: "Admin Eval", email: EVAL_PEOPLE.admin, passwordHash } });
+  const plaza = await prisma.plaza.create({ data: { slug: "plaza-eval", name: "Plaza Eval", status: "ACTIVE" } });
+  const plazaId = plaza.id;
+  const admin = await prisma.admin.create({ data: { plazaId, name: "Admin Eval", email: EVAL_PEOPLE.admin, passwordHash } });
+
+  // Another plaza with its own activity: none of it may show up in the answers above.
+  const other = await prisma.plaza.create({ data: { slug: "plaza-ajena", name: "Plaza Ajena", status: "ACTIVE" } });
+  const otherStore = await prisma.store.create({ data: { plazaId: other.id, name: "Tienda Ajena", category: "Restaurantes" } });
+  const otherMember = await prisma.user.create({
+    data: {
+      plazaId: other.id, name: "Socio Ajeno", email: EVAL_PEOPLE.member, passwordHash, tier: "PLATINUM", points: 99000,
+      validUntil, memberCode: "EV-AJENO", subscriptionStatus: "ACTIVE", subscriptionRenewsAt: new Date(Date.now() + 20 * DAY),
+    },
+  });
+  await prisma.pointsTransaction.create({
+    data: { plazaId: other.id, userId: otherMember.id, storeId: otherStore.id, amount: 50000, type: "EARN", description: "Compra en tienda", amountSpent: 50000, createdAt: daysAgo(3) },
+  });
 
   const storeData = [
     ["Moda Alameda", "Moda"],
@@ -31,9 +46,9 @@ export async function seedEvalFixture(prisma: PrismaClient) {
   ] as const;
   const stores: Record<string, string> = {};
   for (const [name, category] of storeData) {
-    stores[name] = (await prisma.store.create({ data: { name, category } })).id;
+    stores[name] = (await prisma.store.create({ data: { plazaId, name, category } })).id;
   }
-  await prisma.store.create({ data: { name: "Local en remodelación", category: "Moda", active: false } });
+  await prisma.store.create({ data: { plazaId, name: "Local en remodelación", category: "Moda", active: false } });
 
   const people = [
     ["Mariana López", EVAL_PEOPLE.member, "GOLD", 7200, "ACTIVE", 200],
@@ -47,7 +62,7 @@ export async function seedEvalFixture(prisma: PrismaClient) {
   for (const [name, email, tier, points, sub, ageDays] of people) {
     const u = await prisma.user.create({
       data: {
-        name, email, passwordHash, tier, points, validUntil,
+        plazaId, name, email, passwordHash, tier, points, validUntil,
         memberCode: `EV-${email.slice(0, 4).toUpperCase()}`,
         subscriptionStatus: sub,
         // Elite needs a paid-through date that has not passed.
@@ -80,14 +95,14 @@ export async function seedEvalFixture(prisma: PrismaClient) {
   for (const [store, member, amount, ago] of earns) {
     await prisma.pointsTransaction.create({
       data: {
-        userId: users[member], storeId: stores[store], amount, type: "EARN",
+        plazaId, userId: users[member], storeId: stores[store], amount, type: "EARN",
         description: "Compra en tienda", amountSpent: amount, createdAt: daysAgo(ago),
       },
     });
   }
   for (const [member, amount, ago] of [["Mariana", -1000, 5], ["Sofía", -1000, 12], ["Carlos", -500, 40]] as const) {
     await prisma.pointsTransaction.create({
-      data: { userId: users[member], amount, type: "REDEEM", description: "Canje de recompensa", createdAt: daysAgo(ago) },
+      data: { plazaId, userId: users[member], amount, type: "REDEEM", description: "Canje de recompensa", createdAt: daysAgo(ago) },
     });
   }
 
@@ -107,11 +122,11 @@ export async function seedEvalFixture(prisma: PrismaClient) {
   const promo = async (retailerId: string, storeId: string, title: string, cost: number, active: boolean, expiresInDays: number, redemptions: string[]) => {
     const p = await prisma.promotion.create({
       data: {
-        retailerId, storeId, title, description: title, pointsCost: cost, active,
+        plazaId, retailerId, storeId, title, description: title, pointsCost: cost, active,
         expiresAt: new Date(Date.now() + expiresInDays * DAY),
       },
     });
-    for (const m of redemptions) await prisma.promotionRedemption.create({ data: { promotionId: p.id, userId: users[m] } });
+    for (const m of redemptions) await prisma.promotionRedemption.create({ data: { plazaId, promotionId: p.id, userId: users[m] } });
   };
   await promo(cafeRetailer.id, stores["Café Brújula"], "Café gratis", 300, true, 30, ["Mariana", "Carlos", "Diego", "Sofía", "Lucía"]);
   await promo(cafeRetailer.id, stores["Café Brújula"], "Pan dulce 2x1", 150, false, 30, ["Diego"]);
@@ -120,11 +135,12 @@ export async function seedEvalFixture(prisma: PrismaClient) {
   await promo(pistaRetailer.id, stores["Pista Deportes"], "Tenis de temporada", 3000, true, -5, []);
 
   const coupon = await prisma.coupon.create({
-    data: { title: "15% en Moda Alameda", description: "Descuento", type: "DISCOUNT", value: "15%", expiresAt: new Date(Date.now() + 14 * DAY), storeId: stores["Moda Alameda"] },
+    data: { plazaId, title: "15% en Moda Alameda", description: "Descuento", type: "DISCOUNT", value: "15%", expiresAt: new Date(Date.now() + 14 * DAY), storeId: stores["Moda Alameda"] },
   });
-  await prisma.userCoupon.create({ data: { userId: users.Mariana, couponId: coupon.id } });
+  await prisma.userCoupon.create({ data: { plazaId, userId: users.Mariana, couponId: coupon.id } });
 
   return {
+    plazaId,
     adminId: admin.id,
     retailerId: cafeRetailer.id,
     memberId: users.Mariana,

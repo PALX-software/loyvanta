@@ -166,15 +166,39 @@ function emailOf(req: Request) {
   return normalized.length <= 254 && PLAUSIBLE_EMAIL.test(normalized) ? normalized : "";
 }
 
-// Blocks a login once the IP or the e-mail has too many failed attempts (the route
-// answered 401). A successful login clears that e-mail's counter.
-export function loginRateLimit(scope: string) {
+// Plaza slug sent by a member login: part of the per-account key, since the same e-mail may
+// have one account per plaza. Normalized like slugSchema (trimmed), so " plaza-a " and
+// "plaza-a" share one counter; only a well-formed slug is used.
+const PLAUSIBLE_SLUG = /^[a-z0-9-]{1,48}$/;
+export function plazaSlugOf(req: Request) {
+  const slug = req.body?.plazaSlug;
+  const normalized = typeof slug === "string" ? slug.trim() : "";
+  return PLAUSIBLE_SLUG.test(normalized) ? normalized : "";
+}
+
+export interface LoginLimitOptions {
+  /** Extra part of the per-account key (member logins: the plaza slug). */
+  accountPrefix?: (req: Request) => string;
+  /** Stricter limits (superadmin). Env values still win when set. */
+  failuresPerIp?: number;
+  failuresPerEmail?: number;
+}
+
+// Blocks a login once the IP or the account (e-mail, and plaza for members) has too many
+// failed attempts (the route answered 401). A successful login clears that account's counter.
+export function loginRateLimit(scope: string, options: LoginLimitOptions = {}) {
   return (req: Request, res: Response, next: NextFunction) => {
-    const { windowMs, failuresPerIp, failuresPerEmail } = settings();
+    const limits = settings();
+    const { windowMs } = limits;
+    const failuresPerIp = options.failuresPerIp ? limitFromEnv(`LOGIN_MAX_FAILURES_PER_IP_${scope.toUpperCase()}`, options.failuresPerIp) : limits.failuresPerIp;
+    const failuresPerEmail = options.failuresPerEmail
+      ? limitFromEnv(`LOGIN_MAX_FAILURES_PER_EMAIL_${scope.toUpperCase()}`, options.failuresPerEmail)
+      : limits.failuresPerEmail;
     const now = Date.now();
     const ipKey = `login:${scope}:ip:${ipRateKey(req.ip)}`;
     const email = emailOf(req);
-    const emailKey = email ? `login:${scope}:email:${email}` : null;
+    const prefix = options.accountPrefix ? options.accountPrefix(req) : "";
+    const emailKey = email ? `login:${scope}:email:${prefix ? `${prefix}:` : ""}${email}` : null;
     if (authCounters.current(ipKey, now) >= failuresPerIp || (emailKey && emailCounters.current(emailKey, now) >= failuresPerEmail)) {
       res.set("Retry-After", String(Math.ceil(windowMs / 1000)));
       return res.status(429).json({ error: TOO_MANY });
@@ -184,7 +208,9 @@ export function loginRateLimit(scope: string) {
     authCounters.hit(ipKey, windowMs, now, failuresPerIp);
     if (emailKey) emailCounters.hit(emailKey, windowMs, now, failuresPerEmail);
     res.on("finish", () => {
-      if (res.statusCode === 401) return;
+      // A 401 counts as a failure unless the route marked it as not one (e.g. "now enter
+      // your TOTP code" after a correct password).
+      if (res.statusCode === 401 && !res.locals.notALoginFailure) return;
       authCounters.undo(ipKey);
       if (emailKey) {
         if (res.statusCode === 200) emailCounters.delete(emailKey);

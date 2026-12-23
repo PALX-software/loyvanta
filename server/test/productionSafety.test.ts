@@ -20,12 +20,21 @@ describe("production config", () => {
   const valid = {
     NODE_ENV: "production",
     JWT_SECRET: "a-long-test-secret-not-a-real-credential-123",
+    TOTP_ENCRYPTION_KEY: "another-long-test-key-not-a-real-credential",
     DATABASE_URL: "postgresql://loyvanta_api:example@example.com:5432/postgres?schema=loyvanta&sslmode=require",
     CLIENT_URL: "https://loyvanta.example.com",
     CORS_ALLOWED_ORIGINS: "https://admin.example.com",
     IMAGE_STORAGE: "local",
     LOCAL_UPLOADS_PERSISTENT: "true",
   };
+  it("requires its own TOTP_ENCRYPTION_KEY of at least 32 characters", () => {
+    const { TOTP_ENCRYPTION_KEY: _omit, ...withoutKey } = valid;
+    expect(() => assertProductionEnvironment(withoutKey)).toThrow(/TOTP_ENCRYPTION_KEY/);
+    expect(() => assertProductionEnvironment({ ...valid, TOTP_ENCRYPTION_KEY: "short" })).toThrow(/TOTP_ENCRYPTION_KEY/);
+    expect(() => assertProductionEnvironment({ ...valid, TOTP_ENCRYPTION_KEY: valid.JWT_SECRET })).toThrow(/TOTP_ENCRYPTION_KEY/);
+    expect(() => assertProductionEnvironment(valid)).not.toThrow();
+  });
+
   it("requires the Mercado Pago webhook secret only once Mercado Pago is enabled", () => {
     expect(() => assertProductionEnvironment({ ...valid, MERCADOPAGO_ACCESS_TOKEN: "placeholder-token" })).toThrow(/MERCADOPAGO/);
     expect(() => assertProductionEnvironment({ ...valid, MERCADOPAGO_WEBHOOK_SECRET: "placeholder-secret-1234" })).toThrow(/MERCADOPAGO/);

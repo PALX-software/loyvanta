@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import app from "../src/app";
 import { prisma } from "../src/lib/prisma";
-import { api, bearer, createAdmin, createRetailer, createStore, registerUser, resetDb } from "./helpers";
+import { api, bearer, createAdmin, createRetailer, createStore, registerUser, resetDb, TEST_PLAZA_SLUG } from "./helpers";
 
 beforeEach(resetDb);
 afterAll(() => prisma.$disconnect());
@@ -91,7 +91,7 @@ describe("login and registration rate limits", () => {
   });
 
   const login = (path: string, email: string, password: string, ip = "203.0.113.1") =>
-    api().post(path).set("X-Forwarded-For", ip).send({ email, password });
+    api().post(path).set("X-Forwarded-For", ip).send({ plazaSlug: TEST_PLAZA_SLUG, email, password });
 
   it("locks an e-mail after repeated failures without affecting other e-mails", async () => {
     await registerUser("ana@test.com");
@@ -129,7 +129,7 @@ describe("login and registration rate limits", () => {
 
   it("limits registrations per IP", async () => {
     const register = (email: string, ip: string) =>
-      api().post("/auth/register").set("X-Forwarded-For", ip).send({ name: "Ana", email, password: "secret123" });
+      api().post("/auth/register").set("X-Forwarded-For", ip).send({ plazaSlug: TEST_PLAZA_SLUG, name: "Ana", email, password: "secret123" });
     expect((await register("a@test.com", "203.0.113.9")).status).toBe(201);
     expect((await register("b@test.com", "203.0.113.9")).status).toBe(201);
     const blocked = await register("c@test.com", "203.0.113.9");
@@ -167,17 +167,22 @@ describe("purchase retries without a receipt number (Idempotency-Key)", () => {
     expect((await prisma.user.findUniqueOrThrow({ where: { id: member.userId } })).points).toBe(150);
   });
 
-  it("replays a landed purchase even if the store was deactivated or the balance changed since", async () => {
+  it("replays a landed purchase after the store is reactivated or the balance changed since", async () => {
     const { store, member, award } = await setup();
     const key = "replay-after-change-1";
     expect((await award(key)).status).toBe(200);
 
+    // While the store is deactivated its retailer has no session at all (STORE_INACTIVE); the
+    // retry neither repeats nor loses the purchase, and replays it once reactivated.
     await prisma.store.update({ where: { id: store.id }, data: { active: false } });
     const afterDeactivation = await award(key);
-    expect(afterDeactivation.status).toBe(200);
-    expect(afterDeactivation.body).toMatchObject({ pointsEarned: 150, replayed: true });
+    expect(afterDeactivation.status).toBe(403);
+    expect(afterDeactivation.body.code).toBe("STORE_INACTIVE");
 
     await prisma.store.update({ where: { id: store.id }, data: { active: true } });
+    const afterReactivation = await award(key);
+    expect(afterReactivation.status).toBe(200);
+    expect(afterReactivation.body).toMatchObject({ pointsEarned: 150, replayed: true });
     await prisma.user.update({ where: { id: member.userId }, data: { points: 2_147_483_600 } });
     const nearLimit = await award(key);
     expect(nearLimit.status).toBe(200);
@@ -188,7 +193,7 @@ describe("purchase retries without a receipt number (Idempotency-Key)", () => {
     await prisma.store.update({ where: { id: store.id }, data: { active: false } });
     const inactive = await award("replay-after-change-2");
     expect(inactive.status).toBe(403);
-    expect(inactive.body).toEqual({ error: "Comercio inactivo", code: "STORE_INACTIVE" });
+    expect(inactive.body).toEqual({ error: "Tu comercio está desactivado. Comunícate con la administración de tu plaza.", code: "STORE_INACTIVE" });
     // Reusing the landed key for another existing member or an unknown code on the
     // inactive store gives the same 403 (no member-code oracle).
     const other = await memberWithCode("otro@test.com");

@@ -2,6 +2,8 @@ import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import "dotenv/config";
 import { assertLocalDatabaseUrl } from "../src/lib/databaseSafety";
+import { DEMO_SUPERADMIN_TOTP_SECRET } from "./demoSecrets";
+import { encryptTotpSecret } from "../src/lib/totpSecretBox";
 
 if (process.env.NODE_ENV === "production") throw new Error("La carga de datos de demostración está desactivada en producción.");
 // The web e2e suite (web/e2e) seeds its own isolated database with the same demo data.
@@ -21,6 +23,10 @@ function offset(metersNorth: number, metersEast: number) {
 
 async function main() {
   // Alerts reference stores, members and admins: remove them first so a reseed never fails.
+  await prisma.superAdminAuditLog.deleteMany();
+  await prisma.superAdmin.deleteMany();
+  await prisma.subscription.deleteMany();
+  await prisma.assistantRun.deleteMany();
   await prisma.fraudAlertEvent.deleteMany();
   await prisma.fraudAlert.deleteMany();
   await prisma.promotionRedemption.deleteMany();
@@ -31,15 +37,26 @@ async function main() {
   await prisma.coupon.deleteMany();
   await prisma.store.deleteMany();
   await prisma.user.deleteMany();
-  await prisma.plaza.deleteMany();
   await prisma.admin.deleteMany();
+  await prisma.plaza.deleteMany();
 
   const passwordHash = await bcrypt.hash("demo1234", 10);
   const inDays = (days: number) => new Date(Date.now() + days * 86_400_000);
   const validUntil = inDays(365);
 
+  // Two demo plazas (fictitious names): each one is an isolated tenant with its own stores,
+  // members and admins. The same e-mail (javier@demo.com) has one account in each plaza.
+  const alameda = await prisma.plaza.create({
+    data: { slug: "plaza-alameda", name: "Plaza Alameda", city: "Ciudad de México", status: "ACTIVE" },
+  });
+  const mirador = await prisma.plaza.create({
+    data: { slug: "plaza-mirador", name: "Plaza Mirador", city: "Guadalajara", status: "ACTIVE" },
+  });
+  const plazaId = alameda.id;
+
   const user = await prisma.user.create({
     data: {
+      plazaId,
       name: "Javier Domínguez",
       email: "javier@demo.com",
       passwordHash,
@@ -52,6 +69,7 @@ async function main() {
 
   const secondUser = await prisma.user.create({
     data: {
+      plazaId,
       name: "Ana García",
       email: "ana@demo.com",
       passwordHash,
@@ -64,25 +82,27 @@ async function main() {
 
   await prisma.admin.create({
     data: {
-      name: "Administración de la Plaza",
+      plazaId,
+      name: "Administración de Plaza Alameda",
       email: "admin@demo.com",
       passwordHash,
     },
   });
 
   const stores = await prisma.$transaction([
-    prisma.store.create({ data: { name: "Boutique Olivo", category: "Moda", location: "Nivel 1 - L204", ...offset(20, 15) } }),
-    prisma.store.create({ data: { name: "Hogar Rincón", category: "Hogar", location: "Nivel 2 - L12", ...offset(-25, 30) } }),
-    prisma.store.create({ data: { name: "Estudio Brillo", category: "Belleza", location: "Nivel 1 - L59", ...offset(40, -20) } }),
-    prisma.store.create({ data: { name: "Taller Digital", category: "Tecnología", location: "Nivel 3 - L7", ...offset(-10, -35) } }),
-    prisma.store.create({ data: { name: "Terciopelo Moda", category: "Moda", location: "Nivel 2 - L21", ...offset(15, 45) } }),
-    prisma.store.create({ data: { name: "Panadería La Espiga", category: "Comida", location: "Nivel 1 - L3", ...offset(-30, -10) } }),
-    prisma.store.create({ data: { name: "Cine Estrella", category: "Entretenimiento", location: "Nivel 4 - Terraza", ...offset(60, 50) } }),
-    prisma.store.create({ data: { name: "Café La Ceiba", category: "Comida", location: "Nivel 1 - L15", ...offset(5, -50) } }),
-    prisma.store.create({ data: { name: "Casa Brava", category: "Moda", location: "Nivel 2 - L60", ...offset(35, 10) } }),
-    prisma.store.create({ data: { name: "Nativa Moda", category: "Moda", location: "Nivel 1 - L20", ...offset(-15, 20) } }),
+    prisma.store.create({ data: { plazaId, name: "Boutique Olivo", category: "Moda", location: "Nivel 1 - L204", ...offset(20, 15) } }),
+    prisma.store.create({ data: { plazaId, name: "Hogar Rincón", category: "Hogar", location: "Nivel 2 - L12", ...offset(-25, 30) } }),
+    prisma.store.create({ data: { plazaId, name: "Estudio Brillo", category: "Belleza", location: "Nivel 1 - L59", ...offset(40, -20) } }),
+    prisma.store.create({ data: { plazaId, name: "Taller Digital", category: "Tecnología", location: "Nivel 3 - L7", ...offset(-10, -35) } }),
+    prisma.store.create({ data: { plazaId, name: "Terciopelo Moda", category: "Moda", location: "Nivel 2 - L21", ...offset(15, 45) } }),
+    prisma.store.create({ data: { plazaId, name: "Panadería La Espiga", category: "Comida", location: "Nivel 1 - L3", ...offset(-30, -10) } }),
+    prisma.store.create({ data: { plazaId, name: "Cine Estrella", category: "Entretenimiento", location: "Nivel 4 - Terraza", ...offset(60, 50) } }),
+    prisma.store.create({ data: { plazaId, name: "Café La Ceiba", category: "Comida", location: "Nivel 1 - L15", ...offset(5, -50) } }),
+    prisma.store.create({ data: { plazaId, name: "Casa Brava", category: "Moda", location: "Nivel 2 - L60", ...offset(35, 10) } }),
+    prisma.store.create({ data: { plazaId, name: "Nativa Moda", category: "Moda", location: "Nivel 1 - L20", ...offset(-15, 20) } }),
     prisma.store.create({
       data: {
+        plazaId,
         name: "Raíz Bienestar",
         category: "Bienestar",
         location: "Externo",
@@ -96,9 +116,9 @@ async function main() {
         ...offset(1800, 2600),
       },
     }),
-    prisma.store.create({ data: { name: "Calzado Andante", category: "Moda", location: "Nivel 2 - L45", ...offset(-40, 5) } }),
+    prisma.store.create({ data: { plazaId, name: "Calzado Andante", category: "Moda", location: "Nivel 2 - L45", ...offset(-40, 5) } }),
     prisma.store.create({
-      data: { name: "Horno de Barrio", category: "Comida", location: "Nivel 1 - L8", active: false, ...offset(10, -15) },
+      data: { plazaId, name: "Horno de Barrio", category: "Comida", location: "Nivel 1 - L8", active: false, ...offset(10, -15) },
     }),
   ]);
 
@@ -129,6 +149,7 @@ async function main() {
 
   await prisma.promotion.create({
     data: {
+      plazaId,
       retailerId: retailer.id,
       storeId: raizBienestar.id,
       title: "Sesión de spa con 20% de descuento",
@@ -141,6 +162,7 @@ async function main() {
   const coupons = await prisma.$transaction([
     prisma.coupon.create({
       data: {
+        plazaId,
         title: "20% de descuento",
         description: "En la nueva colección",
         type: "DISCOUNT",
@@ -151,6 +173,7 @@ async function main() {
     }),
     prisma.coupon.create({
       data: {
+        plazaId,
         title: "Café de cortesía",
         description: "Por compras de $50",
         type: "PERK",
@@ -161,6 +184,7 @@ async function main() {
     }),
     prisma.coupon.create({
       data: {
+        plazaId,
         title: "$50 de descuento",
         description: "En compras desde $500 en Nativa Moda",
         type: "DISCOUNT",
@@ -171,6 +195,7 @@ async function main() {
     }),
     prisma.coupon.create({
       data: {
+        plazaId,
         title: "10% en tu siguiente compra",
         description: "Descuento en tu siguiente compra en Calzado Andante",
         type: "DISCOUNT",
@@ -181,6 +206,7 @@ async function main() {
     }),
     prisma.coupon.create({
       data: {
+        plazaId,
         title: "Postre de cortesía",
         description: "Con tu bebida en Café La Ceiba",
         type: "PERK",
@@ -193,7 +219,7 @@ async function main() {
 
   for (const coupon of coupons) {
     await prisma.userCoupon.create({
-      data: { userId: user.id, couponId: coupon.id, status: "ACTIVE" },
+      data: { plazaId, userId: user.id, couponId: coupon.id, status: "ACTIVE" },
     });
   }
 
@@ -201,6 +227,7 @@ async function main() {
   await prisma.coupon.createMany({
     data: [
       {
+        plazaId,
         title: "Bebida de cortesía",
         description: "Elige una bebida de la carta de Raíz Bienestar.",
         type: "PERK",
@@ -210,14 +237,16 @@ async function main() {
         expiresAt: inDays(30),
       },
       {
-        title: "Cena para dos en Terraza Mirador",
-        description: "Experiencia gastronómica en el mirador de la plaza.",
+        plazaId,
+        title: "Cena para dos en la terraza",
+        description: "Experiencia gastronómica en la terraza de la plaza.",
         type: "PERK",
         value: "1 cena",
         pointsCost: 13600,
         expiresAt: inDays(90),
       },
       {
+        plazaId,
         title: "Cupón de $100",
         description: "Para usar en cualquier tienda participante de la plaza.",
         type: "CASHBACK",
@@ -234,24 +263,25 @@ async function main() {
   await prisma.pointsTransaction.createMany({
     data: [
       {
+        plazaId,
         userId: user.id,
         amount: 1200,
         type: "EARN",
         description: "Bono de bienvenida",
         createdAt: oneYearAgo,
       },
-      { userId: user.id, amount: 320, type: "EARN", description: "Check-in en el estacionamiento" },
-      { userId: user.id, amount: 150, type: "EARN", description: "Compra en Nativa Moda", storeId: nativaModa.id, amountSpent: 150 },
-      { userId: user.id, amount: -800, type: "REDEEM", description: "Canje de cupón" },
-      { userId: user.id, amount: 90, type: "EARN", description: "Visita a la plaza" },
-      { userId: user.id, amount: 60, type: "EARN", description: "Visita a Boutique Olivo", storeId: boutiqueOlivo.id, amountSpent: 60 },
-      { userId: user.id, amount: 40, type: "EARN", description: "Visita a Hogar Rincón", storeId: hogarRincon.id, amountSpent: 40 },
-      { userId: user.id, amount: 80, type: "EARN", description: "Visita a Raíz Bienestar", storeId: raizBienestar.id, amountSpent: 40 },
-      { userId: secondUser.id, amount: 100, type: "EARN", description: "Visita a Estudio Brillo", storeId: estudioBrillo.id },
-      { userId: secondUser.id, amount: 70, type: "EARN", description: "Visita a Taller Digital", storeId: tallerDigital.id },
-      { userId: secondUser.id, amount: 55, type: "EARN", description: "Visita a Raíz Bienestar", storeId: raizBienestar.id },
-      { userId: secondUser.id, amount: -200, type: "REDEEM", description: "Canje de cupón" },
-      { userId: user.id, amount: 15, type: "EARN", description: "Visita a Calzado Andante", storeId: calzadoAndante.id },
+      { plazaId, userId: user.id, amount: 320, type: "EARN", description: "Check-in en el estacionamiento" },
+      { plazaId, userId: user.id, amount: 150, type: "EARN", description: "Compra en Nativa Moda", storeId: nativaModa.id, amountSpent: 150 },
+      { plazaId, userId: user.id, amount: -800, type: "REDEEM", description: "Canje de cupón" },
+      { plazaId, userId: user.id, amount: 90, type: "EARN", description: "Visita a la plaza" },
+      { plazaId, userId: user.id, amount: 60, type: "EARN", description: "Visita a Boutique Olivo", storeId: boutiqueOlivo.id, amountSpent: 60 },
+      { plazaId, userId: user.id, amount: 40, type: "EARN", description: "Visita a Hogar Rincón", storeId: hogarRincon.id, amountSpent: 40 },
+      { plazaId, userId: user.id, amount: 80, type: "EARN", description: "Visita a Raíz Bienestar", storeId: raizBienestar.id, amountSpent: 40 },
+      { plazaId, userId: secondUser.id, amount: 100, type: "EARN", description: "Visita a Estudio Brillo", storeId: estudioBrillo.id },
+      { plazaId, userId: secondUser.id, amount: 70, type: "EARN", description: "Visita a Taller Digital", storeId: tallerDigital.id },
+      { plazaId, userId: secondUser.id, amount: 55, type: "EARN", description: "Visita a Raíz Bienestar", storeId: raizBienestar.id },
+      { plazaId, userId: secondUser.id, amount: -200, type: "REDEEM", description: "Canje de cupón" },
+      { plazaId, userId: user.id, amount: 15, type: "EARN", description: "Visita a Calzado Andante", storeId: calzadoAndante.id },
     ],
   });
 
@@ -260,20 +290,85 @@ async function main() {
   const atHour = (h: number) => new Date(today.getFullYear(), today.getMonth(), today.getDate(), h, 15);
   await prisma.pointsTransaction.createMany({
     data: [
-      { userId: user.id, amount: 20, type: "EARN", description: "Check-in mediodía", storeId: boutiqueOlivo.id, createdAt: atHour(12) },
-      { userId: secondUser.id, amount: 20, type: "EARN", description: "Check-in mediodía", storeId: nativaModa.id, createdAt: atHour(12) },
-      { userId: user.id, amount: 25, type: "EARN", description: "Check-in tarde", storeId: tallerDigital.id, createdAt: atHour(18) },
-      { userId: secondUser.id, amount: 25, type: "EARN", description: "Check-in tarde", storeId: estudioBrillo.id, createdAt: atHour(18) },
-      { userId: user.id, amount: 10, type: "EARN", description: "Check-in mañana", storeId: hogarRincon.id, createdAt: atHour(9) },
-      { userId: secondUser.id, amount: 10, type: "EARN", description: "Check-in tarde-noche", storeId: casaBrava.id, createdAt: atHour(20) },
+      { plazaId, userId: user.id, amount: 20, type: "EARN", description: "Check-in mediodía", storeId: boutiqueOlivo.id, createdAt: atHour(12) },
+      { plazaId, userId: secondUser.id, amount: 20, type: "EARN", description: "Check-in mediodía", storeId: nativaModa.id, createdAt: atHour(12) },
+      { plazaId, userId: user.id, amount: 25, type: "EARN", description: "Check-in tarde", storeId: tallerDigital.id, createdAt: atHour(18) },
+      { plazaId, userId: secondUser.id, amount: 25, type: "EARN", description: "Check-in tarde", storeId: estudioBrillo.id, createdAt: atHour(18) },
+      { plazaId, userId: user.id, amount: 10, type: "EARN", description: "Check-in mañana", storeId: hogarRincon.id, createdAt: atHour(9) },
+      { plazaId, userId: secondUser.id, amount: 10, type: "EARN", description: "Check-in tarde-noche", storeId: casaBrava.id, createdAt: atHour(20) },
     ],
   });
 
+  // ---------- Plaza Mirador: a second, smaller plaza to show the isolation ----------
+  const miradorStores = await prisma.$transaction([
+    prisma.store.create({ data: { plazaId: mirador.id, name: "Librería Cardinal", category: "Libros", location: "Nivel 1 - L5", ...offset(-900, 400) } }),
+    prisma.store.create({ data: { plazaId: mirador.id, name: "Cocina Lumbre", category: "Comida", location: "Nivel 2 - L18", ...offset(-920, 430) } }),
+    prisma.store.create({ data: { plazaId: mirador.id, name: "Óptica Clara", category: "Salud", location: "Nivel 1 - L9", ...offset(-880, 380) } }),
+  ]);
+  const [libreriaCardinal, cocinaLumbre] = miradorStores;
+  await prisma.admin.create({
+    data: { plazaId: mirador.id, name: "Administración de Plaza Mirador", email: "admin.mirador@demo.com", passwordHash },
+  });
+  const miradorRetailer = await prisma.retailer.create({
+    data: { name: "Equipo Librería Cardinal", email: "comercio.mirador@demo.com", passwordHash, storeId: libreriaCardinal.id },
+  });
+  // Same e-mail as in Plaza Alameda: a separate account with its own balance.
+  const javierMirador = await prisma.user.create({
+    data: { plazaId: mirador.id, name: "Javier Domínguez", email: "javier@demo.com", passwordHash, memberCode: "EV-5310-MR3", tier: "SILVER", points: 640, validUntil },
+  });
+  const lucia = await prisma.user.create({
+    data: { plazaId: mirador.id, name: "Lucía Herrera", email: "lucia@demo.com", passwordHash, memberCode: "EV-6620-LH4", tier: "SILVER", points: 300, validUntil },
+  });
+  await prisma.promotion.create({
+    data: {
+      plazaId: mirador.id,
+      retailerId: miradorRetailer.id,
+      storeId: libreriaCardinal.id,
+      title: "Separador de piel de cortesía",
+      description: "Canjea tus puntos por un separador hecho a mano.",
+      pointsCost: 400,
+      expiresAt: inDays(45),
+    },
+  });
+  await prisma.coupon.create({
+    data: {
+      plazaId: mirador.id,
+      title: "Postre de la casa",
+      description: "Con tu comida en Cocina Lumbre.",
+      type: "PERK",
+      value: "1 postre",
+      storeId: cocinaLumbre.id,
+      pointsCost: 350,
+      expiresAt: inDays(60),
+    },
+  });
+  await prisma.pointsTransaction.createMany({
+    data: [
+      { plazaId: mirador.id, userId: javierMirador.id, amount: 640, type: "EARN", description: "Compra en Librería Cardinal", storeId: libreriaCardinal.id, amountSpent: 640 },
+      { plazaId: mirador.id, userId: lucia.id, amount: 300, type: "EARN", description: "Compra en Cocina Lumbre", storeId: cocinaLumbre.id, amountSpent: 300 },
+    ],
+  });
+
+  // Platform superadmin for local demos and the e2e suite only (never in production: this
+  // script refuses to run there). The TOTP secret is public on purpose: demo data.
+  await prisma.superAdmin.create({
+    data: {
+      name: "Operación de la plataforma",
+      email: "superadmin@demo.com",
+      passwordHash: await bcrypt.hash("demo-superadmin-1234", 10),
+      mustChangePassword: false,
+      totpSecret: encryptTotpSecret(DEMO_SUPERADMIN_TOTP_SECRET),
+      totpEnabledAt: new Date(),
+    },
+  });
+
   console.log("Datos de demostración cargados:");
-  console.log(`  Usuario: ${user.email} / demo1234`);
-  console.log(`  Administración: admin@demo.com / demo1234`);
-  console.log(`  Comercio: retailer@demo.com / demo1234`);
-  console.log(`  Tiendas: ${stores.length}`);
+  console.log("  Plazas: plaza-alameda (Plaza Alameda) y plaza-mirador (Plaza Mirador)");
+  console.log(`  Socio (Plaza Alameda y Plaza Mirador, cuentas separadas): ${user.email} / demo1234`);
+  console.log(`  Administración: admin@demo.com (Alameda) y admin.mirador@demo.com (Mirador) / demo1234`);
+  console.log(`  Comercio: retailer@demo.com (Alameda) y comercio.mirador@demo.com (Mirador) / demo1234`);
+  console.log(`  Superadministración: superadmin@demo.com / demo-superadmin-1234 (TOTP con el secreto de demoSecrets.ts)`);
+  console.log(`  Tiendas: ${stores.length} en Plaza Alameda y ${miradorStores.length} en Plaza Mirador`);
   console.log(`  Cupones: ${coupons.length}`);
 }
 

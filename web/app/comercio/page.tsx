@@ -18,12 +18,12 @@ export default function RetailerLoginPage() {
     setError(null);
     setLoading(true);
     try {
-      const data = await apiFetch<{ token: string }>("/retailer/auth/login", RETAILER_TOKEN_KEY, {
+      const data = await apiFetch<{ token: string; retailer: { mustChangePassword: boolean } }>("/retailer/auth/login", RETAILER_TOKEN_KEY, {
         method: "POST",
         body: JSON.stringify({ email, password }),
       });
       setToken(RETAILER_TOKEN_KEY, data.token);
-      router.push("/comercio/dashboard");
+      router.push(data.retailer.mustChangePassword ? "/comercio/contrasena" : "/comercio/dashboard");
     } catch (err) {
       setError(loginErrorMessage(err));
     } finally {

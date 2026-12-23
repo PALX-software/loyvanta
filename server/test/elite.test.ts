@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import { eliteWhere, isEliteNow, notEliteWhere } from "../src/lib/elite";
 import { prisma } from "../src/lib/prisma";
 import { awardPoints, MAX_POINTS } from "../src/lib/points";
-import { api, bearer, createRetailer, createStore, registerUser, resetDb } from "./helpers";
+import { api, bearer, createRetailer, createStore, registerUser, resetDb, TEST_PLAZA_ID } from "./helpers";
 
 const DAY = 24 * 60 * 60 * 1000;
 // Elite needs a paid-through date that has not passed.
@@ -77,7 +77,7 @@ describe("Loyvanta Elite 2x on purchases", () => {
     const { token, userId, store, award } = await setup("ACTIVE");
     await award({ amountSpent: 1000 }).expect(200);
     const coupon = await prisma.coupon.create({
-      data: {
+      data: { plazaId: TEST_PLAZA_ID,
         title: "Regalo", description: "x", type: "PERK", value: "1", storeId: store.id,
         pointsCost: 500, expiresAt: new Date(Date.now() + 86400000),
       },
@@ -121,7 +121,7 @@ describe("Elite needs a paid-through date that has not passed", () => {
 
   it("stops the 2x when no renewal is confirmed: 60 days without any webhook credits 1x", async () => {
     const { userId } = await setup("ACTIVE");
-    const purchase = () => awardPoints(userId, 100, "Compra en tienda", { purchase: true });
+    const purchase = () => awardPoints(TEST_PLAZA_ID, userId, 100, "Compra en tienda", { purchase: true });
     expect((await purchase()).pointsEarned).toBe(200);
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(Date.now() + 60 * DAY);

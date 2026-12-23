@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { clearSession, useRoleSession } from "../../lib/session";
+import PlazaName from "../../components/PlazaName";
+import { clearSession, RETAILER_TOKEN_KEY, useRoleSession } from "../../lib/session";
 
 const navItems = [
   { href: "/comercio/dashboard", icon: "📊", label: "Analíticas" },
@@ -67,7 +68,10 @@ function ComercioDashboard({ children }: { children: React.ReactNode }) {
 
       <div className="min-w-0 flex-1">
         <header className="flex items-center justify-between gap-4 border-b border-black/5 bg-white px-4 py-5 md:px-8">
-          <p className="text-base font-bold tracking-wide md:text-lg">PANEL DEL LOCATARIO</p>
+          <p className="text-base font-bold tracking-wide md:text-lg">
+            PANEL DEL LOCATARIO
+            <PlazaName tokenKey={RETAILER_TOKEN_KEY} className="ml-3 text-sm font-semibold tracking-normal text-black/60" />
+          </p>
           <div className="flex items-center gap-3 text-black/50 md:gap-5">
             <span>🔔</span>
             <span>⚙️</span>

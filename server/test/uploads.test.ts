@@ -1,13 +1,16 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { api, bearer, createAdmin } from "./helpers";
+import { api, bearer, createAdmin, resetDb } from "./helpers";
 import { uploadsDir } from "../src/lib/imageStorage";
 
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aC2kAAAAASUVORK5CYII=", "base64");
 let token: string;
 let saved: string | undefined;
-beforeAll(async () => { token = await createAdmin("upload-test@example.invalid"); });
+beforeAll(async () => {
+  await resetDb();
+  token = await createAdmin("upload-test@example.invalid");
+});
 afterAll(async () => { if (saved) await fs.unlink(path.join(uploadsDir, saved.substring(9))).catch(() => {}); });
 
 describe("image upload and retrieval", () => {

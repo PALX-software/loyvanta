@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { plazaWeekdayAndHour } from "../src/lib/fraud";
 import { prisma } from "../src/lib/prisma";
-import { api, bearer, createAdmin, createRetailer, createStore, registerUser, resetDb } from "./helpers";
+import { api, bearer, createAdmin, createRetailer, createStore, registerUser, resetDb, TEST_PLAZA_ID } from "./helpers";
 
 // The API runs in UTC (Cloudflare Containers); the plaza lives in America/Mexico_City (UTC-6).
 const originalTz = process.env.TZ;
@@ -14,7 +14,7 @@ afterAll(() => prisma.$disconnect());
 
 async function earnAt(storeId: string, userId: string, iso: string) {
   await prisma.pointsTransaction.create({
-    data: { userId, storeId, amount: 10, type: "EARN", description: "Compra", amountSpent: 100, createdAt: new Date(iso) },
+    data: { plazaId: TEST_PLAZA_ID, userId, storeId, amount: 10, type: "EARN", description: "Compra", amountSpent: 100, createdAt: new Date(iso) },
   });
 }
 

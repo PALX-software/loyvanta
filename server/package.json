@@ -14,7 +14,11 @@
     "test:watch": "vitest",
     "prisma:deploy": "prisma migrate deploy",
     "eval": "tsx evals/run-eval.mjs --flow .claude/hillclimb/assistant",
-    "eval:summary": "tsx evals/summary.ts"
+    "eval:summary": "tsx evals/summary.ts",
+    "superadmin:create": "tsx scripts/superadmin-create.ts",
+    "superadmin:reset": "tsx scripts/superadmin-reset.ts",
+    "plaza:create": "tsx scripts/plaza-create.ts",
+    "plaza:suspend": "tsx scripts/plaza-suspend.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

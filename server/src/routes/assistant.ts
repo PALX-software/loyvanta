@@ -8,6 +8,7 @@ import { assistantMetrics, recordRun } from "../assistant/runs";
 import { ToolContext } from "../assistant/tools";
 import { AuthedRequest, requireAuth, requireRole } from "../middleware/auth";
 import { Role } from "../types";
+import { plazaOf } from "../lib/tenant";
 
 const router = Router();
 
@@ -29,7 +30,7 @@ router.post("/chat", requireAuth, async (req: AuthedRequest, res) => {
   const parsed = chatSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json(validationErrorBody(parsed.error));
 
-  const ctx: ToolContext = { role: req.role as Role, actorId: req.userId as string };
+  const ctx: ToolContext = { role: req.role as Role, actorId: req.userId as string, plazaId: plazaOf(req) };
   if (!allow(`${ctx.role}:${ctx.actorId}`)) {
     return res.status(429).json({ error: "Hiciste muchas preguntas seguidas. Intenta de nuevo en unos minutos." });
   }
@@ -68,7 +69,7 @@ export default router;
 
 // Mounted at /admin/assistant.
 export const assistantAdminRouter = Router();
-assistantAdminRouter.get("/metrics", requireRole("admin"), async (req, res) => {
+assistantAdminRouter.get("/metrics", requireRole("admin"), async (req: AuthedRequest, res) => {
   const days = z.coerce.number().int().min(1).max(90).catch(7).parse(req.query.days);
-  res.json(await assistantMetrics(days));
+  res.json(await assistantMetrics(plazaOf(req), days));
 });

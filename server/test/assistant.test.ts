@@ -6,7 +6,7 @@ import { costUsd } from "../src/assistant/pricing";
 import { knowledgeBase } from "../src/assistant/rag";
 import { runTool, toolDefinitions } from "../src/assistant/tools";
 import { prisma } from "../src/lib/prisma";
-import { api, bearer, createAdmin, createRetailer, createStore, registerUser, resetDb } from "./helpers";
+import { api, bearer, createAdmin, createRetailer, createStore, registerUser, resetDb, TEST_PLAZA_ID } from "./helpers";
 
 beforeEach(resetDb);
 afterEach(() => setAssistantClientForTests(null));
@@ -46,11 +46,11 @@ const text = (t: string) => ({ type: "text", text: t, citations: null }) as unkn
 
 async function seedActivity() {
   const a = await createStore({ latitude: 1, longitude: 1 });
-  const b = await prisma.store.create({ data: { name: "Café Central", category: "Restaurantes" } });
+  const b = await prisma.store.create({ data: { plazaId: TEST_PLAZA_ID, name: "Café Central", category: "Restaurantes" } });
   const { userId: u1 } = await registerUser("ana@test.com");
   const { userId: u2 } = await registerUser("luis@test.com");
   const tx = (userId: string, storeId: string, amount: number) =>
-    prisma.pointsTransaction.create({ data: { userId, storeId, amount, type: "EARN", description: "Compra en tienda" } });
+    prisma.pointsTransaction.create({ data: { plazaId: TEST_PLAZA_ID, userId, storeId, amount, type: "EARN", description: "Compra en tienda" } });
   await tx(u1, a.id, 500);
   await tx(u1, a.id, 300);
   await tx(u2, a.id, 200);
@@ -98,21 +98,21 @@ describe("tools", () => {
 
   it("refuses a tool outside the caller's role, even if the model asks for it", async () => {
     const { userId } = await registerUser();
-    await expect(runTool({ role: "user", actorId: userId }, "get_plaza_overview", { period_days: 30 })).rejects.toThrow(
+    await expect(runTool({ role: "user", actorId: userId, plazaId: TEST_PLAZA_ID }, "get_plaza_overview", { period_days: 30 })).rejects.toThrow(
       /no disponible/
     );
   });
 
   it("validates tool input", async () => {
-    const admin = await prisma.admin.create({ data: { name: "A", email: "a@a.com", passwordHash: "x" } });
+    const admin = await prisma.admin.create({ data: { plazaId: TEST_PLAZA_ID, name: "A", email: "a@a.com", passwordHash: "x" } });
     await expect(
-      runTool({ role: "admin", actorId: admin.id }, "get_plaza_overview", { period_days: 9999 })
+      runTool({ role: "admin", actorId: admin.id, plazaId: TEST_PLAZA_ID }, "get_plaza_overview", { period_days: 9999 })
     ).rejects.toThrow(/Parámetros inválidos/);
   });
 
   it("computes the store ranking and plaza KPIs from the database", async () => {
     await seedActivity();
-    const ctx = { role: "admin" as const, actorId: "admin" };
+    const ctx = { role: "admin" as const, actorId: "admin", plazaId: TEST_PLAZA_ID };
     const ranking = (await runTool(ctx, "get_store_ranking", {
       period_days: 30, metric: "points", order: "desc", limit: 5, category: "",
     })).data as { ranking: { store: string; pointsIssued: number; visits: number; uniqueCustomers: number }[] };
@@ -132,7 +132,7 @@ describe("tools", () => {
     const { a, b } = await seedActivity();
     await createRetailer(b.id, "cafe@test.com");
     const retailer = await prisma.retailer.findUniqueOrThrow({ where: { email: "cafe@test.com" } });
-    const out = (await runTool({ role: "retailer", actorId: retailer.id }, "get_my_store_performance", { period_days: 30 }))
+    const out = (await runTool({ role: "retailer", actorId: retailer.id, plazaId: TEST_PLAZA_ID }, "get_my_store_performance", { period_days: 30 }))
       .data as { store: string; current: { visits: number; pointsIssued: number } };
     expect(out.store).toBe("Café Central");
     expect(out.current).toMatchObject({ visits: 1, pointsIssued: 50 });
@@ -141,7 +141,7 @@ describe("tools", () => {
 
   it("never returns other members' emails or names from admin tools", async () => {
     await seedActivity();
-    const ctx = { role: "admin" as const, actorId: "admin" };
+    const ctx = { role: "admin" as const, actorId: "admin", plazaId: TEST_PLAZA_ID };
     const outputs = await Promise.all([
       runTool(ctx, "get_plaza_overview", { period_days: 30 }),
       runTool(ctx, "get_store_ranking", { period_days: 30, metric: "points", order: "desc", limit: 10, category: "" }),
@@ -163,7 +163,7 @@ describe("agent loop", () => {
       { content: [text("En los últimos 30 días hubo 4 visitas.")], stop: "end_turn" },
     ]);
 
-    const result = await runAgent(client, { role: "admin", actorId: "admin" }, [{ role: "user", content: "¿Cómo vamos?" }]);
+    const result = await runAgent(client, { role: "admin", actorId: "admin", plazaId: TEST_PLAZA_ID }, [{ role: "user", content: "¿Cómo vamos?" }]);
 
     expect(result.reply).toBe("En los últimos 30 días hubo 4 visitas.");
     expect(result.steps).toBe(2);
@@ -191,7 +191,7 @@ describe("agent loop", () => {
       { content: [toolUse("get_plaza_overview", { period_days: 30 })], stop: "tool_use" },
       { content: [text("No tengo acceso a esos datos.")], stop: "end_turn" },
     ]);
-    const result = await runAgent(client, { role: "user", actorId: userId }, [{ role: "user", content: "Dame las ventas de la plaza" }]);
+    const result = await runAgent(client, { role: "user", actorId: userId, plazaId: TEST_PLAZA_ID }, [{ role: "user", content: "Dame las ventas de la plaza" }]);
     expect(result.toolCalls[0].error).toMatch(/no disponible/);
     const sent = requests[1].messages.at(-1)!.content as { is_error?: boolean }[];
     expect(sent[0].is_error).toBe(true);
@@ -204,7 +204,7 @@ describe("agent loop", () => {
       stop: "tool_use" as const,
     }));
     const { client } = fakeModel(loop);
-    const result = await runAgent(client, { role: "user", actorId: "x" }, [{ role: "user", content: "hola" }], {
+    const result = await runAgent(client, { role: "user", actorId: "x", plazaId: TEST_PLAZA_ID }, [{ role: "user", content: "hola" }], {
       model: "claude-opus-5-5", effort: "low", maxSteps: 3,
     });
     expect(result.error).toBe("max_steps");
@@ -213,7 +213,7 @@ describe("agent loop", () => {
 
   it("answers a refusal with a safe message", async () => {
     const { client } = fakeModel([{ content: [], stop: "refusal" }]);
-    const result = await runAgent(client, { role: "user", actorId: "x" }, [{ role: "user", content: "..." }]);
+    const result = await runAgent(client, { role: "user", actorId: "x", plazaId: TEST_PLAZA_ID }, [{ role: "user", content: "..." }]);
     expect(result.reply).toMatch(/No puedo ayudar/);
   });
 });

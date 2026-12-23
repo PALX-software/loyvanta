@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "../src/lib/prisma";
-import { api, bearer, createAdmin, createRetailer, createStore, registerUser, resetDb } from "./helpers";
+import { api, bearer, createAdmin, createRetailer, createStore, registerUser, resetDb, TEST_PLAZA_ID } from "./helpers";
 
 beforeEach(resetDb);
 afterAll(() => prisma.$disconnect());
@@ -13,7 +13,7 @@ async function memberWithBalance(points: number) {
 
 function reward(pointsCost: number | null = 100, expiresAt = new Date(Date.now() + 86400000), storeId?: string) {
   return prisma.coupon.create({
-    data: { title: "Café", description: "Una bebida", type: "PERK", value: "1", pointsCost, expiresAt, storeId },
+    data: { plazaId: TEST_PLAZA_ID, title: "Café", description: "Una bebida", type: "PERK", value: "1", pointsCost, expiresAt, storeId },
   });
 }
 
@@ -54,7 +54,7 @@ describe("claiming catalog rewards", () => {
     await api().get("/wallet/rewards").set(bearer(token)).expect(200, []);
     await expectAccount(userId, 500, 0);
 
-    await prisma.userCoupon.create({ data: { userId, couponId: expired.id } });
+    await prisma.userCoupon.create({ data: { plazaId: TEST_PLAZA_ID, userId, couponId: expired.id } });
     const wallet = await api().get("/wallet").set(bearer(token)).expect(200);
     expect(wallet.body.activeCoupons).toEqual([]);
     const coupons = await api().get("/coupons").set(bearer(token)).expect(200);

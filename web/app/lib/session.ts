@@ -6,35 +6,88 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 export const ADMIN_TOKEN_KEY = "loyvanta_admin_token";
 export const RETAILER_TOKEN_KEY = "loyvanta_retailer_token";
 export const MEMBER_TOKEN_KEY = "loyvanta_member_token";
+export const SUPERADMIN_TOKEN_KEY = "loyvanta_superadmin_token";
 
-export type Role = "member" | "retailer" | "admin";
+export type Role = "member" | "retailer" | "admin" | "superadmin";
 
 const ROLES: Record<Role, { tokenKey: string; loginPath: string }> = {
   member: { tokenKey: MEMBER_TOKEN_KEY, loginPath: "/miembro" },
   retailer: { tokenKey: RETAILER_TOKEN_KEY, loginPath: "/comercio" },
   admin: { tokenKey: ADMIN_TOKEN_KEY, loginPath: "/admin" },
+  superadmin: { tokenKey: SUPERADMIN_TOKEN_KEY, loginPath: "/superadmin" },
 };
+
+/** Motivo por el que el servidor cerró la sesión (p. ej. plaza suspendida), para el inicio de sesión. */
+let closedReason: string | null = null;
+
+export function markSessionClosedReason(message: string) {
+  closedReason = message;
+}
+
+/**
+ * Lee el motivo sin borrarlo. Se lee durante el render, y React puede descartar un render (por
+ * ejemplo, si dos redirecciones al inicio de sesión se interrumpen entre sí); por eso el motivo
+ * se borra después, con clearSessionClosedReason, desde un efecto ya montado.
+ */
+export function peekSessionClosedReason() {
+  return closedReason;
+}
+
+export function clearSessionClosedReason() {
+  closedReason = null;
+}
 
 // El evento storage solo llega a las demás pestañas; este avisa a la pestaña actual.
 const SESSION_CHANGED = "loyvanta:session-changed";
 
+// La sesión de la superadministración vive solo en esta pestaña (sessionStorage): se pierde al
+// cerrarla y no la comparten otras pestañas. Las demás sesiones usan localStorage.
+function storageFor(key: string): Storage {
+  return key === SUPERADMIN_TOKEN_KEY ? sessionStorage : localStorage;
+}
+
 export function getToken(key: string) {
   if (typeof window === "undefined") return null;
   try {
-    return localStorage.getItem(key);
+    // Una sesión de superadministración guardada por una versión anterior en localStorage se
+    // descarta.
+    if (key === SUPERADMIN_TOKEN_KEY) localStorage.removeItem(key);
+    return storageFor(key).getItem(key);
   } catch {
     return null;
   }
 }
 
 export function setToken(key: string, value: string) {
-  localStorage.setItem(key, value);
+  storageFor(key).setItem(key, value);
   window.dispatchEvent(new Event(SESSION_CHANGED));
+}
+
+/**
+ * Token nuevo para la MISMA sesión (p. ej. tras cambiar la contraseña, que revoca el anterior).
+ * Las vistas abiertas con el token anterior siguen activas en esta pestaña.
+ */
+export function replaceToken(key: string, value: string) {
+  const previous = getToken(key);
+  if (previous) rotations.set(previous, value);
+  setToken(key, value);
+}
+
+const rotations = new Map<string, string>();
+
+/** `current` es `initial` o un token que lo sustituyó con replaceToken. */
+function continuesSession(initial: string | null, current: string | null | undefined) {
+  let token = initial;
+  for (let i = 0; token && i < 10; i++) {
+    if (token === current) return true;
+    token = rotations.get(token) ?? null;
+  }
+  return false;
 }
 
 export function clearToken(key: string) {
   try {
-    localStorage.removeItem(key);
+    storageFor(key).removeItem(key);
   } catch {
     // Sin acceso al almacenamiento no hay sesión que borrar.
   }
@@ -122,7 +175,7 @@ export function useRoleSession(role: Role) {
     () => readSession(role),
     () => undefined
   );
-  const active = !!session && session === initialSession;
+  const active = !!session && continuesSession(initialSession, session);
 
   useEffect(() => {
     if (session === undefined || active) return;
