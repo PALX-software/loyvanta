@@ -1,6 +1,9 @@
 // Contraste de los correos de marketing: cada texto (con color propio o heredado) debe
 // leerse sobre el fondo más cercano (propio o heredado) con una relación de al menos 4.5:1.
 // Un color o fondo que el escáner no sabe leer hace fallar la prueba, en vez de ignorarse.
+// También falla con lo que podría cambiar el color o el fondo sin que el escáner lo vea:
+// hojas <style>, atributos class, opacity, el atributo background y enlaces <a> sin color
+// propio (cada cliente de correo les pone su azul).
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -56,13 +59,21 @@ export function contrast(a, b) {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-// Declaraciones del atributo style, con el nombre de la propiedad en minúsculas.
-function declarations(style) {
+// Declaraciones del atributo style, con el nombre de la propiedad en minúsculas. Si una
+// propiedad se repite gana la última, salvo que una anterior lleve !important y la
+// última no (como en CSS).
+export function declarations(style) {
   const out = {};
+  const important = new Set();
   for (const part of style.split(";")) {
     const idx = part.indexOf(":");
     if (idx < 0) continue;
-    out[part.slice(0, idx).trim().toLowerCase()] = part.slice(idx + 1).replace(/!important/i, "").trim();
+    const name = part.slice(0, idx).trim().toLowerCase();
+    const raw = part.slice(idx + 1);
+    const isImportant = /!\s*important\s*$/i.test(raw.trim());
+    if (important.has(name) && !isImportant) continue;
+    if (isImportant) important.add(name);
+    out[name] = raw.replace(/!\s*important\s*$/i, "").trim();
   }
   return out;
 }
@@ -138,6 +149,13 @@ export function analyze(html) {
     let bg;
     let color;
     try {
+      if (tag === "style") throw new Error("hoja <style>: el escáner solo evalúa estilos en línea");
+      if (attr(attrs, "class") !== null) throw new Error("atributo class: el escáner solo evalúa estilos en línea");
+      if (attr(attrs, "background") !== null) throw new Error("atributo background (imagen de fondo)");
+      if (decl.opacity !== undefined) throw new Error(`opacity: ${decl.opacity}`);
+      if (tag === "a" && (decl.color === undefined || /^(inherit|initial|currentcolor)$/i.test(decl.color.trim()))) {
+        throw new Error("enlace <a> sin color en línea");
+      }
       bg = backgroundOf(decl, attrs, parent.bg);
       color = colorOf(decl, attrs, tag, parent.color);
     } catch (err) {
@@ -190,6 +208,34 @@ test("falla con colores o fondos que no sabe leer", () => {
   ]) {
     assert.throws(() => analyze(html), /escáner|semitransparente|no válido|degradado|imagen/, html);
   }
+});
+
+test("falla con <style>, class, opacity, el atributo background y enlaces sin color propio", () => {
+  for (const [html, reason] of [
+    ["<style>p { color: #94A3B8 }</style><p>x</p>", /<style>/],
+    ['<p class="tenue">x</p>', /class/],
+    ['<p style="color:#000; opacity:0.5">x</p>', /opacity/],
+    ['<td background="fondo.png"><p>x</p></td>', /background/],
+    ['<a href="#">x</a>', /enlace/],
+    ['<a href="#" style="text-decoration:none">x</a>', /enlace/],
+    ['<a href="#" style="color:inherit">x</a>', /enlace/],
+  ]) {
+    assert.throws(() => analyze(html), reason, html);
+  }
+  // Un enlace con color propio y un bgcolor siguen siendo válidos.
+  assert.deepEqual(analyze('<td bgcolor="#ffffff"><a href="#" style="color:#0F172A">x</a></td>').elements.map(({ color }) => color), ["#0f172a"]);
+});
+
+test("con declaraciones repetidas respeta !important", () => {
+  assert.equal(declarations("color:#000 !important; color:#94A3B8").color, "#000");
+  assert.equal(declarations("color:#000; color:#94A3B8").color, "#94A3B8");
+  assert.equal(declarations("color:#000 !important; color:#94A3B8 ! IMPORTANT").color, "#94A3B8");
+  assert.equal(declarations("COLOR:#111 !important;color:#222").color, "#111");
+  const [pair] = colorPairs('<p style="color:#0F172A !important; color:#94A3B8">x</p>');
+  assert.equal(pair.color, "#0f172a");
+  // También para el fondo: el !important gana aunque venga antes.
+  const { texts } = analyze('<td style="background-color:#0F172A !important; background-color:#ffffff"><p style="color:#ffffff">x</p></td>');
+  assert.deepEqual(texts.map(({ bg }) => bg), ["#0f172a"]);
 });
 
 test("evalúa el texto que hereda el color dentro de un elemento que cambia el fondo", () => {
