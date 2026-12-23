@@ -39,7 +39,7 @@ Loyvanta ya tiene su propio proyecto Supabase, en una cuenta y organización exc
 - La migración `20261223120000_leads` crea `Lead`. `loyvanta_runtime` solo recibe `INSERT` (la API usa `createMany`, que no pide `RETURNING`), con RLS y la política habitual.
 - Para el proyecto ya inicializado, el operador ejecuta [infra/supabase/migrations-manual/20261223120000_lead.sql](infra/supabase/migrations-manual/20261223120000_lead.sql) (rol `postgres`, una transacción idempotente que registra la migración con su checksum y termina con la verificación completa) y después `python3 infra/supabase/dedicated-setup.py --verify`. No se ha ejecutado contra Supabase. Se regenera con `python3 infra/supabase/dedicated-setup.py --incremental 20261223120000_leads`; CI (`infra/supabase/test-dedicated-setup.sh`) comprueba que coincide con el generador, que es idempotente y que deja el mismo esquema que una inicialización completa.
 - El origen de la landing es el mismo `CLIENT_URL` (`https://loyvanta.zeqhora.com`), así que CORS no requiere cambios. El Worker de Cloudflare ya pasa `LEADS_MAX_PER_IP`, `LEADS_RATE_WINDOW_MS`, `LEADS_MAX_GLOBAL_PER_HOUR`, `LEADS_MAX_PER_EMAIL_PER_DAY` y `LEAD_IP_HASH_KEY` si se definen.
-- **Bloqueo antes de integrar en `master`:** el aviso de privacidad (`web/app/aviso-de-privacidad/page.tsx`) muestra el marcador `[correo de privacidad pendiente]`. El responsable debe definir el correo para derechos ARCO (y confirmar domicilio, plazo de conservación de 12 meses y proveedores) antes de publicar.
+- **Aviso de privacidad:** el responsable definió el correo para derechos ARCO (hola@loyvanta.com.mx) y el domicilio en `web/app/aviso-de-privacidad/pending.ts`. Falta confirmar con el área legal el plazo de conservación de 12 meses y los proveedores. El buzón debe recibir correo antes de publicar.
 
 Pendiente de endurecer: `sslmode=require` cifra pero no valida el certificado; para validarlo, incluir la CA de Supabase en la imagen y usar `sslrootcert` con `sslaccept=strict`.
 
@@ -125,7 +125,7 @@ Configurar el proyecto Pages conectado al repositorio **PALX-software/loyvanta**
 - en Cloudflare Pages, cuando `CF_PAGES` está definida y `CF_PAGES_BRANCH` es `master` (Pages define ambas variables solo);
 - en cualquier entorno, con `LOYVANTA_PUBLIC_RELEASE=1`.
 
-Por eso **un despliegue de `master` va a FALLAR hasta que se completen el correo de privacidad y el domicilio** en `web/app/aviso-de-privacidad/pending.ts`. Es intencional: así no se publica un Aviso de privacidad incompleto. La landing que ya está publicada no cambia: Pages conserva el último despliegue correcto mientras los nuevos fallen. Las vistas previas (otras ramas) y CI siguen compilando con los marcadores. La única forma de saltarse el bloqueo es `LOYVANTA_ALLOW_PENDING_PRIVACY=1`, que no debe definirse.
+El correo y el domicilio ya están completos, así que el despliegue de `master` ya no se bloquea por este motivo. Si alguien vuelve a poner los marcadores, el despliegue fallará de nuevo. La única forma de saltarse el bloqueo es `LOYVANTA_ALLOW_PENDING_PRIVACY=1`, que no debe definirse.
 
 La compilación falla si el origen HTTPS no está configurado. El build convencional de Next.js sigue disponible sin `LOYVANTA_STATIC_EXPORT`. No añadir secretos al entorno público del frontend. Los portales estáticos no contienen información privada de los usuarios; los datos se solicitan al API, que debe seguir verificando autorización por rol y plaza. Restringir el acceso al ambiente de prueba antes de usar usuarios reales.
 
