@@ -66,6 +66,13 @@ El archivo [render.yaml](render.yaml) define un único Web Service Docker en el 
 - Correo previsto: `hola@loyvanta.com.mx` y alias `soporte@loyvanta.com.mx`. Zoho Mail ofrece una modalidad gratuita para un dominio; completar el alta con el titular, verificar el dominio y copiar exclusivamente los registros de verificación, MX, SPF y DKIM que indique su consola. Agregar DMARC y comprobar envío/recepción antes de usar la dirección para servicios. No mezclar los MX de Zoho con Cloudflare Email Routing ni contratar otro plan sin autorización.
 - Ninguno de los hosts web/API ni los buzones previstos se considera operativo hasta tener comprobaciones reales de HTTPS y correo. La compra del dominio no crea automáticamente el alojamiento ni el buzón.
 
+## Publicación temporal de la landing (23 de diciembre de 2026)
+
+- Por indicación del titular, la landing se publica en `https://loyvanta.zeqhora.com` mientras se prepara `loyvanta.com.mx`. Excepción única en la zona de Zeqhora: un registro CNAME `loyvanta` → `loyvanta.pages.dev` (proxied). No se modificó ningún otro registro ni el proyecto Pages `zeqhora`.
+- Proyecto Cloudflare Pages propio: `loyvanta` (`loyvanta.pages.dev`), conectado a **PALX-software/loyvanta**, directorio `web`, salida `out`, variables `LOYVANTA_STATIC_EXPORT=1`, `NODE_VERSION=22` y `NEXT_PUBLIC_API_URL=https://api.loyvanta.com.mx` (origen previsto; la API aún no está desplegada, así que los portales no pueden iniciar sesión).
+- Rama de producción temporal: `claude/pensive-lamport-b11bz9` (PR #11). Al integrar el PR, cambiarla a `master`.
+- Ningún dato de Loyvanta se comparte con Zeqhora: es solo un nombre de host para archivos estáticos.
+
 ## Cloudflare Pages y API
 
 Configurar el proyecto Pages conectado al repositorio **PALX-software/loyvanta**, cuando se autorice la publicación:
