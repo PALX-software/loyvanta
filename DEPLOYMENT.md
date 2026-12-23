@@ -14,6 +14,21 @@
 
 La auditoría encontró **cero filas en las 11 tablas** de Loyvanta. La opción recomendada es inicializar un proyecto Supabase dedicado gratuito, si hay capacidad disponible en PALX. Mantener el esquema y los buckets compartidos existentes intactos hasta que el nuevo ambiente haya pasado las pruebas y se apruebe el retiro por separado. En el nuevo proyecto, crear el esquema privado y el rol de grupo, aplicar las dos migraciones con un operador autorizado (no el runtime) y habilitar RLS y los permisos mínimos de las 11 tablas; comprobar que Prisma haya registrado las migraciones correctamente. No utilizar el script de renombrado del proyecto compartido en una base nueva.
 
+## Proyecto Supabase dedicado (23 de diciembre de 2026)
+
+Loyvanta ya tiene su propio proyecto Supabase, en una cuenta y organización exclusivas (organización «Loyvanta», proyecto `loyvanta`, región us-east-1, PostgreSQL 17). Está separado de Zeqhora y SchoolCoins, y el bloqueo del proyecto compartido no aplica a este.
+
+- **Esquema privado `loyvanta`** con las 13 tablas de la app y `_prisma_migrations` (6 migraciones registradas, sin diferencias con `schema.prisma`). Sin datos: no se cargó seed ni datos de prueba. `public` quedó vacío.
+- **Rol de grupo `loyvanta_runtime`** (NOLOGIN, sin BYPASSRLS): `SELECT/INSERT/UPDATE/DELETE` en las 11 tablas base, `SELECT/INSERT/UPDATE` en `FraudAlert` y `SELECT/INSERT` en `FraudAlertEvent`. Sin acceso a `_prisma_migrations` ni a `public`, y sin permiso para crear objetos.
+- **RLS activo en las 14 tablas**, con la política `loyvanta_runtime_access` solo para ese rol. `anon` y `authenticated` no tienen ningún permiso. El esquema no está expuesto por la API de datos (solo `public` y `graphql_public`). Los permisos por defecto de `public` para objetos creados por `postgres` ya no se conceden a `anon`/`authenticated`.
+- **Asesor de seguridad de Supabase**: sin errores ni advertencias (solo el aviso informativo de `_prisma_migrations` sin política, intencional).
+- **Se reproduce** con `python3 infra/supabase/dedicated-setup.py`, que genera una transacción que verifica los permisos y revierte todo si algo no cuadra. Solo para un proyecto nuevo y vacío.
+
+**Pendiente (lo hace el titular, sin compartir la contraseña):**
+1. En el SQL Editor del proyecto, crear la cuenta de conexión de la API: `CREATE ROLE loyvanta_api LOGIN PASSWORD '<contraseña larga y aleatoria>' IN ROLE loyvanta_runtime;`
+2. Guardar en Render `DATABASE_URL` con el pooler de sesión (puerto 5432), usuario `loyvanta_api.<project-ref>`, `schema=loyvanta` y `sslmode=require` (formato abajo).
+3. Las migraciones futuras se aplican con una URL de operador (rol `postgres`) guardada aparte, nunca con la cuenta del runtime. Cada tabla nueva necesita, en la misma entrega, RLS, la política y los permisos mínimos de `loyvanta_runtime`.
+
 ## Base de datos (inventario del proyecto compartido)
 
 El esquema privado ya fue creado con 11 tablas y RLS. El rol `loyvanta_runtime` es un rol de grupo NOLOGIN, sin privilegios sobre tablas de Zeqhora. No crear una cuenta de conexión en el proyecto compartido mientras siga el bloqueo de seguridad. En un proyecto dedicado y auditado, crear una cuenta de conexión restringida que herede únicamente el rol de grupo y guardar su contraseña en el almacén de secretos del entorno del API. No subir credenciales al repositorio ni compartirlas en archivos o mensajes.
