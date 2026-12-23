@@ -91,7 +91,7 @@ export default function ComercioAnalyticsPage() {
       <div className="mt-8 grid gap-6 lg:grid-cols-[1.6fr_1fr]">
         <div className="rounded-2xl bg-white p-6 shadow-sm">
           <h2 className="text-sm font-bold uppercase tracking-wide">Insights de Audiencia</h2>
-          <p className="mt-1 text-xs text-black/40">Visitas registradas por día (últimos días con actividad).</p>
+          <p className="mt-1 text-xs text-black/40">Visitas registradas por día de la semana, de lunes a domingo (hora del centro de México).</p>
 
           <div className="mt-8 flex items-end justify-between gap-4" style={{ height: 160 }}>
             {analytics.weeklyVisits.map((d) => (

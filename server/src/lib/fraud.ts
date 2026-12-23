@@ -84,6 +84,12 @@ export function plazaDayStart(at: Date = new Date()) {
   return new Date(midnightAsUtc - zoneOffsetMs(guess));
 }
 
+/** Day of week (0 = Sunday … 6 = Saturday) and hour (0–23) of `at` in Mexico City. */
+export function plazaWeekdayAndHour(at: Date) {
+  const local = new Date(at.getTime() + zoneOffsetMs(at));
+  return { weekday: local.getUTCDay(), hour: local.getUTCHours() };
+}
+
 // Serializes purchase credits for one member across all stores until the transaction ends,
 // so the daily totals read below cannot be raced by a concurrent request.
 export async function lockMemberPurchases(tx: Tx, userId: string) {
