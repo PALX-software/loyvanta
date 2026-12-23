@@ -1,7 +1,7 @@
 import { Request, Response } from "express";
 import { prisma } from "../lib/prisma";
 import { getStripe } from "../lib/stripe";
-import { currentSubscription, stripeUserState, syncCheckoutSubscription } from "../lib/eliteBilling";
+import { currentSubscription, enforceEliteStripePrice, stripeUserState, syncCheckoutSubscription } from "../lib/eliteBilling";
 import { updateStripeUser } from "../lib/subscriptions";
 import Stripe from "stripe";
 
@@ -39,10 +39,11 @@ export async function handleStripeWebhook(req: Request, res: Response) {
       const { id } = event.data.object as Stripe.Subscription;
       const tracked = await prisma.user.findMany({ where: { stripeSubscriptionId: id }, select: { id: true } });
       if (!tracked.length) break;
-      const current = await currentSubscription(stripe, id);
-      const data = stripeUserState(current);
+      let current = await currentSubscription(stripe, id);
       for (const { id: userId } of tracked) {
-        await updateStripeUser({ where: { id: userId }, data }, id);
+        // Another amount never grants Elite: it is canceled, or stops renewing (see eliteBilling).
+        current = await enforceEliteStripePrice(stripe, userId, current);
+        await updateStripeUser({ where: { id: userId }, data: stripeUserState(current) }, id);
       }
       break;
     }

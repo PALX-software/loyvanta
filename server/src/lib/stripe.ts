@@ -73,6 +73,39 @@ export function stripeUnavailableBody(message = STRIPE_UNAVAILABLE_MESSAGE) {
   return { error: message, code: STRIPE_UNAVAILABLE_CODE };
 }
 
+// Whether a Stripe subscription bills exactly Elite: a single item, quantity 1, at
+// ELITE_TOTAL_CENTS in MXN, monthly. Any other amount (e.g. an old $199 price) never
+// grants Elite (docs/adr-suscripciones-elite.md).
+export function hasEliteStripePrice(sub: Pick<Stripe.Subscription, "items"> | null | undefined) {
+  const items = sub?.items?.data ?? [];
+  if (items.length !== 1) return false;
+  const [item] = items;
+  const price = item.price;
+  return Boolean(
+    price
+      && (item.quantity ?? 1) === 1
+      && price.unit_amount === ELITE_TOTAL_CENTS
+      && price.currency === ELITE_CURRENCY
+      && price.recurring?.interval === "month"
+      && (price.recurring?.interval_count ?? 1) === 1
+  );
+}
+
+// Whether a Checkout session charges exactly Elite (its line_items must be expanded).
+export function hasEliteCheckoutAmount(session: Pick<Stripe.Checkout.Session, "line_items">) {
+  const items = session.line_items?.data ?? [];
+  if (items.length !== 1) return false;
+  const [item] = items;
+  return Boolean(
+    item.price
+      && (item.quantity ?? 1) === 1
+      && item.price.unit_amount === ELITE_TOTAL_CENTS
+      && item.price.currency === ELITE_CURRENCY
+      && item.price.recurring?.interval === "month"
+      && (item.price.recurring?.interval_count ?? 1) === 1
+  );
+}
+
 // End of the period the member already paid for, from the subscription's first item.
 export function stripePeriodEnd(sub: Pick<Stripe.Subscription, "items"> | null | undefined) {
   const end = sub?.items?.data?.[0]?.current_period_end;

@@ -13,6 +13,7 @@ import {
   isStripeResourceMissing,
   isLiveStripeStatus,
   isTerminalStripeStatus,
+  hasEliteStripePrice,
   stripePeriodEnd,
   stripeUnavailableBody,
   toLocalSubscriptionStatus,
@@ -165,6 +166,10 @@ export async function stripeResume(req: AuthedRequest, res: Response) {
       data: { subscriptionStatus: toLocalSubscriptionStatus(current?.status ?? "canceled"), subscriptionCancelAtPeriodEnd: false },
     }, user.stripeSubscriptionId);
     return res.status(409).json({ error: "Tu suscripción ya terminó. Suscríbete de nuevo para recuperar Elite." });
+  }
+  if (!hasEliteStripePrice(current)) {
+    // A subscription at another amount (an old price) is never renewed.
+    return res.status(409).json({ error: "Esta suscripción tiene un precio anterior y no se puede reanudar. Al terminar tu periodo pagado podrás suscribirte de nuevo.", code: "ELITE_OLD_PRICE" });
   }
 
   let updated: Stripe.Subscription;
