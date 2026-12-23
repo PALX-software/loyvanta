@@ -39,6 +39,10 @@ FROM pg_class c WHERE c.relnamespace = 'loyvanta'::regnamespace ORDER BY 1;
 SELECT 'pol ' || tablename || ' ' || policyname || ' ' || permissive || ' ' || cmd || ' ' || roles::text || ' ' || qual || ' ' || with_check
 FROM pg_policies WHERE schemaname = 'loyvanta' ORDER BY 1;
 SELECT 'mig ' || migration_name || ' ' || checksum FROM loyvanta."_prisma_migrations" ORDER BY 1;
+SELECT 'trg ' || tgrelid::regclass || ' ' || tgname || ' ' || pg_get_triggerdef(oid)
+FROM pg_trigger WHERE NOT tgisinternal AND tgrelid IN (SELECT oid FROM pg_class WHERE relnamespace = 'loyvanta'::regnamespace) ORDER BY 1;
+SELECT 'fn ' || n.nspname || '.' || p.proname || ' ' || md5(p.prosrc) || ' secdef=' || p.prosecdef::text || ' acl=' || coalesce(p.proacl::text, '')
+FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname LIKE 'loyvanta%' ORDER BY 1;
 SQL
 }
 
@@ -65,8 +69,9 @@ for file in infra/supabase/migrations-manual/*.sql; do
   python3 "$GEN" --until "$previous" | psql_q -d loyvanta_setup_test
   psql_q -d loyvanta_setup_test -f "$file"
   # Segunda ejecución: no debe cambiar nada ni fallar.
-  psql_q -d loyvanta_setup_test -f "$file" 2>&1 | grep -q "ya estaba aplicada" \
-    || { echo "$file no es idempotente" >&2; exit 1; }
+  # (Se guarda la salida antes de buscar: con pipefail, grep -q cortaría psql con SIGPIPE.)
+  second=$(psql_q -d loyvanta_setup_test -f "$file" 2>&1) || { echo "$file falla al repetirse" >&2; exit 1; }
+  grep -q "ya estaba aplicada" <<<"$second" || { echo "$file no es idempotente" >&2; exit 1; }
   [[ $(psql -X -At -d loyvanta_setup_test -c "SELECT count(*) FROM loyvanta._prisma_migrations WHERE migration_name = '$target'") == 1 ]]
   dump_schema > "$WORK/incremental.sql"
 
@@ -153,6 +158,48 @@ RESET ROLE;
 SQL
 echo "ok: el runtime solo inserta en SuperAdminAuditLog y no crea ni borra SuperAdmin"
 
+# Guarda de SuperAdmin: el runtime hace los pasos legítimos (configurar y confirmar TOTP, cambiar
+# la contraseña temporal, avanzar totpLastStep), pero no cambia la identidad, no quita ni cambia
+# un segundo factor activo y no vuelve a exigir cambio de contraseña. El operador sí puede.
+psql_q -d loyvanta_setup_test <<'SQL'
+INSERT INTO loyvanta."SuperAdmin" ("id", "name", "email", "passwordHash", "mustChangePassword")
+VALUES ('sa3', 'Operadora', 'op3@example.invalid', 'temporal', true);
+SET ROLE loyvanta_runtime;
+UPDATE loyvanta."SuperAdmin" SET "totpSecret" = 'v1:a:b:c', "totpLastStep" = NULL WHERE "id" = 'sa3';
+UPDATE loyvanta."SuperAdmin" SET "totpSecret" = 'v1:d:e:f', "totpLastStep" = NULL WHERE "id" = 'sa3';
+UPDATE loyvanta."SuperAdmin" SET "totpLastStep" = 10 WHERE "id" = 'sa3';
+UPDATE loyvanta."SuperAdmin" SET "totpEnabledAt" = now(), "passwordHash" = 'definitiva', "mustChangePassword" = false,
+  "passwordChangedAt" = now() WHERE "id" = 'sa3';
+UPDATE loyvanta."SuperAdmin" SET "totpLastStep" = 11, "totpEnabledAt" = "totpEnabledAt" WHERE "id" = 'sa3';
+DO $check$
+DECLARE
+  change text;
+BEGIN
+  FOREACH change IN ARRAY ARRAY[
+    '"email" = ''otro@example.invalid''', '"name" = ''Otra''', '"id" = ''sa4''', '"createdAt" = now() - interval ''1 day''',
+    '"totpEnabledAt" = NULL', '"totpEnabledAt" = now() + interval ''1 day''', '"totpSecret" = ''v1:x:y:z''',
+    '"totpSecret" = NULL', '"mustChangePassword" = true'] LOOP
+    BEGIN
+      EXECUTE format('UPDATE loyvanta."SuperAdmin" SET %s WHERE "id" = ''sa3''', change);
+      RAISE EXCEPTION 'El runtime pudo hacer: %', change;
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+  END LOOP;
+END $check$;
+RESET ROLE;
+DO $check$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM loyvanta."SuperAdmin" WHERE "id" = 'sa3' AND "email" = 'op3@example.invalid'
+                 AND "totpSecret" = 'v1:d:e:f' AND "totpEnabledAt" IS NOT NULL AND NOT "mustChangePassword"
+                 AND "totpLastStep" = 11) THEN
+    RAISE EXCEPTION 'La guarda cambió el resultado de los pasos legítimos';
+  END IF;
+END $check$;
+-- El operador (dueño de la tabla) restablece el segundo factor.
+UPDATE loyvanta."SuperAdmin" SET "totpSecret" = NULL, "totpEnabledAt" = NULL, "totpLastStep" = NULL,
+  "mustChangePassword" = true, "passwordChangedAt" = now() WHERE "id" = 'sa3';
+SQL
+echo "ok: la guarda de SuperAdmin limita al runtime y no al operador"
+
 # Multitenant con datos: la migración manual asigna todo a «plaza-principal» (ACTIVE).
 MT=infra/supabase/migrations-manual/20261224120000_multitenant.sql
 reset_cluster
@@ -171,3 +218,19 @@ psql_q -d loyvanta_setup_test -f "$MT"
 [[ $(psql -X -At -d loyvanta_setup_test -c "SELECT slug || ' ' || status FROM loyvanta.\"Plaza\"") == "plaza-principal ACTIVE" ]] \
   || { echo "$MT no creó la plaza por omisión" >&2; exit 1; }
 echo "ok: $MT con datos existentes"
+
+# La verificación detecta una guarda de SuperAdmin alterada, desactivada o accesible al runtime.
+expect_verify_fails() {
+  reset_cluster
+  python3 "$GEN" | psql_q -d loyvanta_setup_test >/dev/null
+  psql_q -d loyvanta_setup_test -c "$1" >/dev/null
+  if python3 "$GEN" --verify | psql_q -d loyvanta_setup_test >/dev/null 2>&1; then
+    echo "--verify aceptó una guarda alterada: $1" >&2; exit 1
+  fi
+}
+expect_verify_fails 'CREATE OR REPLACE FUNCTION loyvanta_guard.superadmin_update_guard() RETURNS trigger LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog AS $f$ BEGIN RETURN NEW; END $f$'
+expect_verify_fails 'ALTER TABLE loyvanta."SuperAdmin" DISABLE TRIGGER loyvanta_superadmin_guard'
+expect_verify_fails 'DROP TRIGGER loyvanta_superadmin_guard ON loyvanta."SuperAdmin"'
+expect_verify_fails 'GRANT USAGE ON SCHEMA loyvanta_guard TO loyvanta_runtime'
+expect_verify_fails 'GRANT EXECUTE ON FUNCTION loyvanta_guard.superadmin_update_guard() TO loyvanta_runtime'
+echo "ok: --verify rechaza una guarda de SuperAdmin alterada"
