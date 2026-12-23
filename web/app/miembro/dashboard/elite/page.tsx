@@ -20,20 +20,29 @@ interface SubscriptionData {
   defaultProvider: Provider;
 }
 
-const PROVIDER_LABEL: Record<Provider, string> = { mercadopago: "Mercado Pago", stripe: "Tarjeta (Stripe)" };
-const PROVIDER_HINT: Record<Provider, string> = {
-  mercadopago: "Tarjeta de crédito o débito, o tu cuenta de Mercado Pago.",
-  stripe: "Tarjeta de crédito o débito.",
+const PROVIDER_LABEL: Record<Provider, string> = {
+  mercadopago: "Mercado Pago (tarjeta o saldo)",
+  stripe: "Tarjeta de crédito o débito",
 };
+const SUBSCRIBE_LABEL: Record<Provider, string> = {
+  mercadopago: "Suscribirme con Mercado Pago",
+  stripe: "Suscribirme con tarjeta",
+};
+const PENDING_LABEL: Record<Provider, string> = { mercadopago: "Mercado Pago", stripe: "tarjeta" };
+
+// Mismos textos que la app móvil (mobile/src/screens/ProfileScreen.tsx).
+const CANCEL_CONFIRM =
+  "¿Cancelar tu suscripción Loyvanta Elite?\n\nYa no se te volverá a cobrar. Conservas Elite y el doble de puntos hasta el fin del periodo que ya pagaste.";
+const CANCEL_CONFIRM_MP =
+  "Con Mercado Pago la cancelación es definitiva: no podrás reanudarla, pero podrás suscribirte de nuevo cuando termine el periodo.";
 
 const formatDate = (iso: string) =>
   new Date(iso).toLocaleDateString("es-MX", { day: "2-digit", month: "long", year: "numeric" });
 
+// Solo lo que el producto hace hoy.
 const BENEFITS = [
-  "2x puntos en todas tus compras, sin importar tu nivel",
-  "Acceso a lounges y valet parking premium",
-  "Personal Shopper ilimitado en tiendas seleccionadas",
-  "Preventas y eventos exclusivos para miembros Elite",
+  "El doble de puntos en cada compra registrada en locales participantes",
+  "Lo conservas hasta el fin del periodo pagado aunque canceles",
 ];
 
 // useSearchParams needs a Suspense boundary for the production build.
@@ -53,6 +62,8 @@ function EliteContent() {
   const [banner, setBanner] = useState<string | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [choice, setChoice] = useState<Provider | null>(null);
+  // «Elegir otra forma de pago» con un pago pendiente: el siguiente checkout lo reemplaza.
+  const [replacing, setReplacing] = useState(false);
 
   function retry() {
     setLoadFailed(false);
@@ -110,7 +121,7 @@ function EliteContent() {
     try {
       const { url } = await apiFetch<{ url: string }>("/member/elite/checkout", MEMBER_TOKEN_KEY, {
         method: "POST",
-        body: JSON.stringify({ provider: selected }),
+        body: JSON.stringify(sub?.pendingCheckout ? { provider: selected, replacePending: true } : { provider: selected }),
       });
       window.location.href = url;
     } catch (err) {
@@ -122,10 +133,7 @@ function EliteContent() {
   }
 
   async function cancel() {
-    const confirmed = window.confirm(
-      "¿Cancelar tu suscripción Loyvanta Elite?\n\nYa no se te volverá a cobrar. Conservas los beneficios Elite (incluido el 2x en puntos) hasta el fin del periodo que ya pagaste." +
-        (sub?.provider === "mercadopago" ? "\n\nCon Mercado Pago la cancelación no se puede deshacer; podrás suscribirte de nuevo al terminar el periodo." : "")
-    );
+    const confirmed = window.confirm(CANCEL_CONFIRM + (sub?.provider === "mercadopago" ? `\n\n${CANCEL_CONFIRM_MP}` : ""));
     if (!confirmed) return;
     setError(null);
     setLoading(true);
@@ -160,8 +168,8 @@ function EliteContent() {
     <div className="mx-auto max-w-2xl px-8 py-10">
       <p className="text-xs font-bold tracking-wide text-mp-gold-dark">★ MEMBRESÍA PREMIUM</p>
       <h1 className="mt-1 text-3xl font-bold text-mp-navy">Loyvanta Elite</h1>
-      <p className="mt-2 text-sm text-mp-navy/60">
-        Beneficios premium instantáneos, sin esperar a subir de nivel por puntos.
+      <p className="mt-2 text-sm text-mp-navy/70">
+        Gana el doble de puntos en tus compras, sin esperar a subir de nivel.
       </p>
 
       {banner && (
@@ -185,9 +193,10 @@ function EliteContent() {
           ) : (
             <>
               <p className="text-4xl font-bold">
-                ${sub.priceMxn.toLocaleString("es-MX")} <span className="text-base font-medium text-white/70">MXN al mes</span>
+                ${sub.priceMxn.toLocaleString("es-MX")}{" "}
+                <span className="text-base font-medium text-white/80">MXN al mes, IVA incluido</span>
               </p>
-              <p className="mt-1 text-sm text-white/70">
+              <p className="mt-1 text-sm text-white/80">
                 Se renueva cada mes. Si cancelas, conservas Elite hasta el fin del periodo pagado.
               </p>
             </>
@@ -209,23 +218,42 @@ function EliteContent() {
           )}
 
           {!sub.isElite && sub.pendingCheckout && (
-            <div className="mt-6 rounded-lg bg-white/10 px-3 py-3 text-xs text-white/85">
-              Tienes un pago con {PROVIDER_LABEL[sub.pendingCheckout.provider]} en proceso.{" "}
-              <a href={sub.pendingCheckout.url} className="font-bold text-mp-gold underline">
-                Continuar pago
-              </a>
+            <div className="mt-6 rounded-lg bg-white/10 px-4 py-4 text-sm text-white/90">
+              <p>Tienes un pago con {PENDING_LABEL[sub.pendingCheckout.provider]} sin terminar.</p>
+              {!replacing && (
+                <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                  <a
+                    href={sub.pendingCheckout.url}
+                    className="flex-1 rounded-lg bg-mp-gold py-2.5 text-center text-sm font-bold text-mp-navy hover:opacity-90"
+                  >
+                    Continuar pago
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => setReplacing(true)}
+                    className="flex-1 rounded-lg border border-white/30 py-2.5 text-sm font-bold hover:bg-white/10"
+                  >
+                    Elegir otra forma de pago
+                  </button>
+                </div>
+              )}
+              {replacing && (
+                <p className="mt-1 text-xs text-white/80">
+                  Al continuar, cerramos el pago pendiente y abrimos uno nuevo con la forma de pago que elijas.
+                </p>
+              )}
             </div>
           )}
 
-          {!sub.isElite && !sub.pendingCheckout && available.length > 1 && (
+          {!sub.isElite && (!sub.pendingCheckout || replacing) && available.length > 1 && (
             <fieldset className="mt-6">
               <legend className="text-xs font-bold tracking-wide text-white/80">FORMA DE PAGO</legend>
               <div className="mt-2 space-y-2">
                 {available.map((p) => (
                   <label
                     key={p}
-                    className={`flex cursor-pointer items-start gap-3 rounded-lg border px-3 py-2.5 text-sm ${
-                      selected === p ? "border-mp-gold bg-white/10" : "border-white/20"
+                    className={`flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-3 text-sm ${
+                      selected === p ? "border-mp-gold bg-white/10" : "border-white/30"
                     }`}
                   >
                     <input
@@ -234,15 +262,9 @@ function EliteContent() {
                       value={p}
                       checked={selected === p}
                       onChange={() => setChoice(p)}
-                      className="mt-1 accent-mp-gold"
+                      className="accent-mp-gold"
                     />
-                    <span>
-                      <span className="block font-semibold">
-                        {PROVIDER_LABEL[p]}
-                        {p === sub.defaultProvider && <span className="ml-2 text-xs font-medium text-mp-gold">Recomendado</span>}
-                      </span>
-                      <span className="block text-xs text-white/70">{PROVIDER_HINT[p]}</span>
-                    </span>
+                    <span className="font-semibold">{PROVIDER_LABEL[p]}</span>
                   </label>
                 ))}
               </div>
@@ -272,20 +294,22 @@ function EliteContent() {
               >
                 {loading ? "Cancelando..." : "Cancelar suscripción"}
               </button>
-              <p className="mt-2 text-center text-xs text-white/50">
-                Al cancelar conservas Elite hasta el fin del periodo pagado y ya no se renueva.
+              <p className="mt-2 text-center text-xs text-white/80">
+                {sub.provider === "mercadopago"
+                  ? "Al cancelar conservas Elite hasta el fin del periodo pagado. Con Mercado Pago la cancelación es definitiva; después podrás suscribirte de nuevo."
+                  : "Al cancelar conservas Elite hasta el fin del periodo pagado y ya no se renueva."}
               </p>
             </>
-          ) : (
+          ) : sub.pendingCheckout && !replacing ? null : (
             <button
               onClick={subscribe}
-              disabled={loading || !selected || Boolean(sub.pendingCheckout)}
+              disabled={loading || !selected}
               className="mt-8 w-full rounded-lg bg-mp-gold py-3 text-sm font-bold text-mp-navy hover:opacity-90 disabled:opacity-40"
             >
               {loading
                 ? "Redirigiendo a pago seguro..."
                 : selected
-                  ? `Suscribirme con ${PROVIDER_LABEL[selected]}`
+                  ? SUBSCRIBE_LABEL[selected]
                   : "Suscribirme a Loyvanta Elite"}
             </button>
           )}
