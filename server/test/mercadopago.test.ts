@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { prisma } from "../src/lib/prisma";
 import { verifyMercadoPagoSignature } from "../src/lib/mercadopago";
 import { api, bearer, createAdmin, createRetailer, createStore, registerUser, resetDb } from "./helpers";
@@ -18,6 +18,9 @@ const mp = {
   calls: [] as { method: string; path: string; body?: any; headers: Record<string, string> }[],
   failWith: null as number | null,
   counter: 0,
+  // When set, the init_point Mercado Pago returns for new preapprovals.
+  initPoint: null as string | null,
+  refunds: [] as { paymentId: string; key: string }[],
 };
 
 async function fakeFetch(input: string | URL | Request, init: RequestInit = {}) {
@@ -31,6 +34,11 @@ async function fakeFetch(input: string | URL | Request, init: RequestInit = {}) 
   if (headers.authorization !== `Bearer ${MP_TOKEN}`) return json(401, { message: "unauthorized" });
   if (mp.failWith) return json(mp.failWith, { message: "error" });
 
+  const refund = /^\/v1\/payments\/([^/]+)\/refunds$/.exec(url.pathname);
+  if (refund && method === "POST") {
+    mp.refunds.push({ paymentId: refund[1], key: headers["x-idempotency-key"] });
+    return json(201, { id: 1000 + mp.refunds.length, payment_id: Number(refund[1]), status: "approved" });
+  }
   const [, resource, id] = url.pathname.split("/");
   if (resource === "preapproval" && method === "POST" && !id) {
     mp.counter += 1;
@@ -40,7 +48,7 @@ async function fakeFetch(input: string | URL | Request, init: RequestInit = {}) 
       status: "pending",
       external_reference: body.external_reference,
       payer_email: body.payer_email,
-      init_point: `https://www.mercadopago.com.mx/subscriptions/checkout?preapproval_id=${pid}`,
+      init_point: mp.initPoint ?? `https://www.mercadopago.com.mx/subscriptions/checkout?preapproval_id=${pid}`,
       auto_recurring: body.auto_recurring,
       summarized: { charged_quantity: 0, last_charged_date: null },
       next_payment_date: null,
@@ -93,6 +101,10 @@ const fakeStripe = vi.hoisted(() => ({
   subs: {} as Record<string, any>,
   customerSubs: [] as any[],
   sessions: {} as Record<string, any>,
+  // What checkout.sessions.list returns (open sessions of the customer).
+  openSessions: [] as any[],
+  sessionUrl: null as string | null,
+  sessionCount: 0,
   calls: [] as { method: string; args: unknown[] }[],
 }));
 vi.mock("../src/lib/stripe", async (importOriginal) => {
@@ -108,18 +120,21 @@ vi.mock("../src/lib/stripe", async (importOriginal) => {
     checkout: {
       sessions: {
         create: rec("checkout.sessions.create", () => {
-          const s = { id: "cs_test_new", url: "https://checkout.stripe.test/cs_test_new", status: "open", mode: "subscription", metadata: { userId: fakeStripe.userId } };
+          fakeStripe.sessionCount += 1;
+          const id = fakeStripe.sessionCount === 1 ? "cs_test_new" : `cs_test_new_${fakeStripe.sessionCount}`;
+          const s = { id, url: fakeStripe.sessionUrl ?? `https://checkout.stripe.com/c/pay/${id}`, status: "open", mode: "subscription", metadata: { userId: fakeStripe.userId } };
           fakeStripe.sessions[s.id] = s;
           return s;
         }),
-        list: rec("checkout.sessions.list", () => ({ data: [] })),
+        list: rec("checkout.sessions.list", () => ({ data: fakeStripe.openSessions })),
         retrieve: rec("checkout.sessions.retrieve", (id: string) => {
           if (!fakeStripe.sessions[id]) throw missing();
           return fakeStripe.sessions[id];
         }),
         expire: rec("checkout.sessions.expire", (id: string) => {
-          fakeStripe.sessions[id].status = "expired";
-          return fakeStripe.sessions[id];
+          const session = fakeStripe.sessions[id] ?? fakeStripe.openSessions.find((s) => s.id === id);
+          session.status = "expired";
+          return session;
         }),
       },
     },
@@ -157,7 +172,12 @@ beforeEach(async () => {
   fakeStripe.subs = {};
   fakeStripe.customerSubs = [];
   fakeStripe.sessions = {};
+  fakeStripe.openSessions = [];
+  fakeStripe.sessionUrl = null;
+  fakeStripe.sessionCount = 0;
   fakeStripe.calls = [];
+  mp.initPoint = null;
+  mp.refunds = [];
   process.env.MERCADOPAGO_ACCESS_TOKEN = MP_TOKEN;
   process.env.MERCADOPAGO_WEBHOOK_SECRET = MP_SECRET;
   process.env.STRIPE_WEBHOOK_SECRET = STRIPE_WEBHOOK_SECRET;
@@ -232,7 +252,7 @@ describe("POST /member/elite/checkout", () => {
     const { token, userId } = await member();
     const res = await api().post("/member/elite/checkout").set(bearer(token)).send({ provider: "stripe" });
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ url: "https://checkout.stripe.test/cs_test_new", provider: "stripe" });
+    expect(res.body).toEqual({ url: "https://checkout.stripe.com/c/pay/cs_test_new", provider: "stripe" });
     expect(mp.calls).toEqual([]);
     const row = await prisma.subscription.findFirstOrThrow({ where: { userId } });
     expect(row).toMatchObject({ provider: "STRIPE", status: "PENDING", providerCheckoutId: "cs_test_new", checkoutUrl: res.body.url });
@@ -309,6 +329,9 @@ describe("POST /member/elite/checkout", () => {
   });
 
   it("concurrent checkouts of one member open exactly one subscription, across providers", async () => {
+    // Above the per-member checkout rate limit, tested on its own below.
+    process.env.ELITE_CHECKOUT_MAX_PER_WINDOW = "100";
+    onTestFinished(() => { delete process.env.ELITE_CHECKOUT_MAX_PER_WINDOW; });
     // Repeated with fresh members: races only show up in some interleavings.
     for (let round = 0; round < 6; round += 1) {
       const { token, userId } = await member(`ana${round}@test.com`);
@@ -580,7 +603,8 @@ describe("Mercado Pago cancellation takes effect at the end of the paid period",
   it("a member whose payments lapsed (past due) loses Elite and can start again; the old one is canceled", async () => {
     const { token, userId, pid } = await activeMpMember(new Date(Date.now() + 1 * DAY));
     vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(Date.now() + 2 * DAY);
+    // Past the paid-through date and its 3-day grace for the renewal charge.
+    vi.setSystemTime(Date.now() + 5 * DAY);
     // Mercado Pago keeps retrying a failed charge: no new approved charge, period over.
     expect((await api().get("/member/elite").set(bearer(token))).body).toMatchObject({ isElite: false, status: "PAST_DUE" });
     const res = await api().post("/member/elite/checkout").set(bearer(token)).send({});
@@ -685,5 +709,356 @@ describe("verifyMercadoPagoSignature", () => {
     expect(verifyMercadoPagoSignature({ signature: `ts=${ts},v1=${v1}`, requestId: "r1", dataId: "ABC123", secret: MP_SECRET, now })).toEqual({ ok: true });
     expect(verifyMercadoPagoSignature({ signature: `ts=${ts},v1=${v1.toUpperCase()}`, requestId: "r1", dataId: "abc123", secret: MP_SECRET, now })).toEqual({ ok: true });
     expect(verifyMercadoPagoSignature({ signature: `ts=${ts},v1=${v1}`, requestId: "r1", dataId: "abc124", secret: MP_SECRET, now })).toEqual({ ok: false, reason: "mismatch" });
+  });
+});
+
+// ---- Round 3 regressions ----
+const sendStripeEvent = (event: object) => {
+  const payload = JSON.stringify(event);
+  const signer = new (require("stripe"))("sk_test_offline_only");
+  const signature = signer.webhooks.generateTestHeaderString({ payload, secret: STRIPE_WEBHOOK_SECRET });
+  return api().post("/subscription/webhook").set("Content-Type", "application/json").set("Stripe-Signature", signature).send(payload);
+};
+
+// A member that paid Elite with Stripe (sub_old, now canceled) and switched to Mercado Pago.
+async function switchedToMercadoPago() {
+  const m = await member();
+  await prisma.user.update({ where: { id: m.userId }, data: { stripeCustomerId: "cus_test_1", stripeSubscriptionId: "sub_old", subscriptionStatus: "CANCELED" } });
+  fakeStripe.subs.sub_old = stripeSub("sub_old", "canceled");
+  fakeStripe.customerSubs = [fakeStripe.subs.sub_old];
+  const { pid, row } = await startMp(m.token);
+  authorize(pid);
+  expect((await notify(pid)).status).toBe(200);
+  const user = await prisma.user.findUniqueOrThrow({ where: { id: m.userId } });
+  expect(user).toMatchObject({ subscriptionStatus: "ACTIVE", stripeSubscriptionId: null });
+  return { ...m, pid, row };
+}
+
+async function expectStillMercadoPagoElite(userId: string, token: string) {
+  const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+  expect(user).toMatchObject({ subscriptionStatus: "ACTIVE", subscriptionCancelAtPeriodEnd: false, stripeSubscriptionId: null });
+  expect((await api().get("/member/elite").set(bearer(token))).body).toMatchObject({ isElite: true, provider: "mercadopago" });
+  const award = await purchaseAward(userId);
+  expect((await award(100)).body).toMatchObject({ pointsEarned: 200 });
+}
+
+describe("late Stripe events never take Elite away from a member paying with Mercado Pago", () => {
+  it("a late checkout.session.completed for the old Stripe subscription keeps Elite and the 2x", async () => {
+    const { userId, token } = await switchedToMercadoPago();
+    const res = await sendStripeEvent({ type: "checkout.session.completed", data: { object: { metadata: { userId }, subscription: "sub_old" } } });
+    expect(res.status).toBe(200);
+    await expectStillMercadoPagoElite(userId, token);
+    expect(await prisma.subscription.count({ where: { userId, provider: "STRIPE", status: { in: ["PENDING", "ACTIVE"] } } })).toBe(0);
+  });
+
+  it("/member/elite/confirm with the old Stripe session keeps Elite and the 2x", async () => {
+    const { userId, token } = await switchedToMercadoPago();
+    fakeStripe.sessions.cs_old = { id: "cs_old", payment_status: "paid", subscription: "sub_old", status: "complete", metadata: { userId } };
+    const res = await api().get("/member/elite/confirm?session_id=cs_old").set(bearer(token));
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ status: "ACTIVE", isElite: true });
+    await expectStillMercadoPagoElite(userId, token);
+  });
+
+  it("a Stripe update for a subscription still stored on the member is ignored while Mercado Pago is open", async () => {
+    const { userId, token } = await switchedToMercadoPago();
+    // Legacy data: the old Stripe subscription id was never detached.
+    await prisma.user.update({ where: { id: userId }, data: { stripeSubscriptionId: "sub_old" } });
+    expect((await sendStripeEvent({ type: "customer.subscription.deleted", data: { object: { id: "sub_old" } } })).status).toBe(200);
+    const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    expect(user.subscriptionStatus).toBe("ACTIVE");
+    expect((await api().get("/member/elite").set(bearer(token))).body).toMatchObject({ isElite: true });
+  });
+});
+
+describe("abandoned or replaced checkouts never lock the member", () => {
+  it("GET /member/elite no longer offers a pending checkout older than an hour (Mercado Pago and Stripe)", async () => {
+    for (const provider of ["mercadopago", "stripe"]) {
+      await resetDb();
+      const { token, userId } = await member(`${provider}@test.com`);
+      await api().post("/member/elite/checkout").set(bearer(token)).send({ provider }).expect(200);
+      const fresh = await api().get("/member/elite").set(bearer(token));
+      expect(fresh.body.pendingCheckout).toMatchObject({ provider });
+      await prisma.subscription.updateMany({ where: { userId }, data: { createdAt: new Date(Date.now() - 61 * 60 * 1000) } });
+      const old = await api().get("/member/elite").set(bearer(token));
+      expect(old.body.pendingCheckout).toBeNull();
+    }
+  });
+
+  it("an abandoned Stripe checkout older than an hour is closed (session expired) before a new Stripe one", async () => {
+    const { token, userId } = await member();
+    await api().post("/member/elite/checkout").set(bearer(token)).send({ provider: "stripe" }).expect(200);
+    await prisma.subscription.updateMany({ where: { userId }, data: { createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000) } });
+    const res = await api().post("/member/elite/checkout").set(bearer(token)).send({ provider: "stripe" });
+    expect(res.status).toBe(200);
+    expect(fakeStripe.sessions.cs_test_new.status).toBe("expired");
+    expect(res.body.url).toBe("https://checkout.stripe.com/c/pay/cs_test_new_2");
+    const rows = await prisma.subscription.findMany({ where: { userId }, orderBy: { createdAt: "asc" } });
+    expect(rows.map((r) => r.status)).toEqual(["CANCELED", "PENDING"]);
+    // Each attempt has its own idempotency key, so Stripe does not replay the expired session.
+    const keys = fakeStripe.calls.filter((c) => c.method === "checkout.sessions.create").map((c) => (c.args[1] as any).idempotencyKey);
+    expect(new Set(keys).size).toBe(2);
+  });
+
+  it("Stripe sessions can be paid for one hour, like the pending checkout", async () => {
+    const { token } = await member();
+    const before = Math.floor(Date.now() / 1000);
+    await api().post("/member/elite/checkout").set(bearer(token)).send({ provider: "stripe" }).expect(200);
+    const params = fakeStripe.calls.find((c) => c.method === "checkout.sessions.create")?.args[0] as any;
+    expect(params.expires_at - before).toBeGreaterThanOrEqual(3600);
+    expect(params.expires_at - before).toBeLessThanOrEqual(3605);
+  });
+
+  it("«Elegir otra forma de pago»: a recent Stripe checkout is expired and Mercado Pago opens", async () => {
+    const { token, userId } = await member();
+    await api().post("/member/elite/checkout").set(bearer(token)).send({ provider: "stripe" }).expect(200);
+    const res = await api().post("/member/elite/checkout").set(bearer(token)).send({ provider: "mercadopago", replacePending: true });
+    expect(res.status).toBe(200);
+    expect(res.body.provider).toBe("mercadopago");
+    expect(fakeStripe.sessions.cs_test_new.status).toBe("expired");
+    const open = await prisma.subscription.findMany({ where: { userId, status: { in: ["PENDING", "ACTIVE"] } } });
+    expect(open).toHaveLength(1);
+    expect(open[0].provider).toBe("MERCADOPAGO");
+  });
+
+  it("«Elegir otra forma de pago»: a recent Mercado Pago checkout is canceled in Mercado Pago and Stripe opens", async () => {
+    const { token, userId } = await member();
+    const first = await startMp(token);
+    const res = await api().post("/member/elite/checkout").set(bearer(token)).send({ provider: "stripe", replacePending: true });
+    expect(res.status).toBe(200);
+    expect(res.body.provider).toBe("stripe");
+    expect(mp.preapprovals[first.pid].status).toBe("cancelled");
+    expect((await prisma.subscription.findUniqueOrThrow({ where: { id: first.row.id } })).status).toBe("CANCELED");
+    expect(await prisma.subscription.count({ where: { userId, status: "PENDING", provider: "STRIPE" } })).toBe(1);
+  });
+
+  it("«Elegir otra forma de pago» does not replace a checkout Mercado Pago already charged: it activates it", async () => {
+    const { token, userId } = await member();
+    const first = await startMp(token);
+    authorize(first.pid);
+    const res = await api().post("/member/elite/checkout").set(bearer(token)).send({ provider: "stripe", replacePending: true });
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe("ELITE_ACTIVE");
+    expect(stripeMethods()).not.toContain("checkout.sessions.create");
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: userId } })).subscriptionStatus).toBe("ACTIVE");
+  });
+
+  it("without replacePending a recent checkout still blocks a second one", async () => {
+    const { token } = await member();
+    await startMp(token);
+    const res = await api().post("/member/elite/checkout").set(bearer(token)).send({ provider: "stripe" });
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe("ELITE_CHECKOUT_PENDING");
+    expect((await api().post("/member/elite/checkout").set(bearer(token)).send({ replacePending: "yes" })).status).toBe(400);
+  });
+});
+
+describe("no call to Mercado Pago or Stripe while a database transaction is open, and per-member rate limits", () => {
+  function trackTransactions() {
+    const state = { depth: 0, externalInTx: [] as string[] };
+    const original = prisma.$transaction.bind(prisma) as (...args: any[]) => any;
+    const spy = vi.spyOn(prisma, "$transaction").mockImplementation(((arg: any, opts: any) => {
+      if (typeof arg !== "function") return original(arg, opts);
+      return original(async (tx: unknown) => {
+        state.depth += 1;
+        try {
+          return await arg(tx);
+        } finally {
+          state.depth -= 1;
+        }
+      }, opts);
+    }) as any);
+    onTestFinished(() => spy.mockRestore());
+    const inner = fetchSpy.getMockImplementation() as typeof fetch;
+    fetchSpy.mockImplementation((async (input: any, init?: any) => {
+      if (state.depth > 0) state.externalInTx.push(`fetch ${String(input)}`);
+      return inner(input, init);
+    }) as typeof fetch);
+    const calls = fakeStripe.calls;
+    const push = calls.push.bind(calls);
+    calls.push = (...items: { method: string; args: unknown[] }[]) => {
+      if (state.depth > 0) state.externalInTx.push(...items.map((i) => `stripe ${i.method}`));
+      return push(...items);
+    };
+    return state;
+  }
+
+  it("checkout, webhook sync, GET sync, replacement and cancel read Mercado Pago outside transactions", async () => {
+    const tracked = trackTransactions();
+    const { token, userId } = await member();
+    const first = await startMp(token);
+    await api().get("/member/elite").set(bearer(token)).expect(200);
+    await api().post("/member/elite/checkout").set(bearer(token)).send({ provider: "stripe", replacePending: true }).expect(200);
+    await api().post("/member/elite/checkout").set(bearer(token)).send({ provider: "mercadopago", replacePending: true }).expect(200);
+    const row = await prisma.subscription.findFirstOrThrow({ where: { userId, provider: "MERCADOPAGO", status: "PENDING" } });
+    authorize(row.providerSubscriptionId as string);
+    expect((await notify(row.providerSubscriptionId as string)).status).toBe(200);
+    mp.payments["9100"] = { id: 9100, preapproval_id: first.pid, status: "processed", payment: { id: 555, status: "approved" } };
+    authorize(first.pid);
+    expect((await notify("9100", "subscription_authorized_payment")).status).toBe(200);
+    expect((await api().post("/member/elite/cancel").set(bearer(token))).body).toMatchObject({ cancelAtPeriodEnd: true });
+    expect(mp.calls.length).toBeGreaterThan(5);
+    expect(tracked.externalInTx).toEqual([]);
+  });
+
+  it("GET /member/elite reads Mercado Pago at most once every 30 seconds per member", async () => {
+    const { token } = await member();
+    const { pid } = await startMp(token);
+    mp.calls = [];
+    vi.useFakeTimers({ toFake: ["Date"] });
+    for (let i = 0; i < 4; i += 1) await api().get("/member/elite").set(bearer(token)).expect(200);
+    expect(mpCalls("GET").filter((c) => c.path === `/preapproval/${pid}`)).toHaveLength(1);
+    vi.setSystemTime(Date.now() + 31 * 1000);
+    await api().get("/member/elite").set(bearer(token)).expect(200);
+    expect(mpCalls("GET").filter((c) => c.path === `/preapproval/${pid}`)).toHaveLength(2);
+  });
+
+  it("limits checkout attempts to 5 every 10 minutes per member", async () => {
+    const { token } = await member();
+    const other = await member("otra@test.com");
+    for (let i = 0; i < 5; i += 1) {
+      expect((await api().post("/member/elite/checkout").set(bearer(token)).send({ provider: "stripe" })).status).not.toBe(429);
+    }
+    const blocked = await api().post("/member/elite/checkout").set(bearer(token)).send({ provider: "stripe" });
+    expect(blocked.status).toBe(429);
+    expect(blocked.headers["retry-after"]).toBe("600");
+    expect((await api().post("/subscription/checkout").set(bearer(token))).status).toBe(429);
+    // Other members are not affected.
+    expect((await api().post("/member/elite/checkout").set(bearer(other.token)).send({})).status).toBe(200);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 10 * 60 * 1000 + 1000);
+    expect((await api().post("/member/elite/checkout").set(bearer(token)).send({ provider: "stripe" })).status).not.toBe(429);
+  });
+});
+
+describe("switching between providers", () => {
+  it("expires the customer's open Stripe Checkout sessions before a Mercado Pago checkout", async () => {
+    const { token, userId } = await member();
+    await prisma.user.update({ where: { id: userId }, data: { stripeCustomerId: "cus_test_1" } });
+    fakeStripe.openSessions = [{ id: "cs_forgotten", status: "open", mode: "subscription", metadata: { userId } }];
+    const res = await api().post("/member/elite/checkout").set(bearer(token)).send({});
+    expect(res.status).toBe(200);
+    expect(fakeStripe.openSessions[0].status).toBe("expired");
+    expect(fakeStripe.calls.find((c) => c.method === "checkout.sessions.list")?.args[0]).toMatchObject({ customer: "cus_test_1", status: "open" });
+  });
+
+  it("a Stripe payment completed while Mercado Pago is only pending keeps Stripe and closes the pending checkout", async () => {
+    const { token, userId } = await member();
+    const { row, pid } = await startMp(token);
+    fakeStripe.subs.sub_paid = stripeSub("sub_paid", "active", {
+      latest_invoice: { id: "in_paid", status: "paid", payments: { data: [{ status: "paid", payment: { payment_intent: "pi_paid" } }] } },
+    });
+    fakeStripe.customerSubs = [fakeStripe.subs.sub_paid];
+    const res = await sendStripeEvent({ type: "checkout.session.completed", data: { object: { metadata: { userId }, subscription: "sub_paid" } } });
+    expect(res.status).toBe(200);
+    expect(stripeMethods()).not.toContain("refunds.create");
+    expect(stripeMethods()).not.toContain("subscriptions.cancel");
+    expect(mp.preapprovals[pid].status).toBe("cancelled");
+    expect((await prisma.subscription.findUniqueOrThrow({ where: { id: row.id } })).status).toBe("CANCELED");
+    const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    expect(user).toMatchObject({ subscriptionStatus: "ACTIVE", stripeSubscriptionId: "sub_paid" });
+    expect(await prisma.subscription.findFirstOrThrow({ where: { userId, status: "ACTIVE" } })).toMatchObject({ provider: "STRIPE", providerSubscriptionId: "sub_paid" });
+  });
+
+  it("but if that pending Mercado Pago checkout was charged too, Mercado Pago is kept and Stripe refunded", async () => {
+    const { token, userId } = await member();
+    const { pid } = await startMp(token);
+    authorize(pid);
+    fakeStripe.subs.sub_paid = stripeSub("sub_paid", "active", {
+      latest_invoice: { id: "in_paid", status: "paid", payments: { data: [{ status: "paid", payment: { payment_intent: "pi_paid" } }] } },
+    });
+    await sendStripeEvent({ type: "checkout.session.completed", data: { object: { metadata: { userId }, subscription: "sub_paid" } } }).expect(200);
+    expect(stripeMethods()).toEqual(expect.arrayContaining(["refunds.create", "subscriptions.cancel"]));
+    expect(await prisma.subscription.findFirstOrThrow({ where: { userId, status: "ACTIVE" } })).toMatchObject({ provider: "MERCADOPAGO" });
+  });
+});
+
+describe("Mercado Pago renewals and late charges", () => {
+  it("stays active during the 3-day grace after the paid-through date (renewal charged a bit late)", async () => {
+    const { token, userId } = await activeMpMember(new Date(Date.now() + 1 * DAY));
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 2 * DAY);
+    expect((await api().get("/member/elite").set(bearer(token))).body).toMatchObject({ isElite: true, status: "ACTIVE" });
+    expect((await prisma.subscription.findFirstOrThrow({ where: { userId } })).status).toBe("ACTIVE");
+  });
+
+  it("refunds a charge approved for a checkout we had already closed (old payment link paid late)", async () => {
+    const { token, userId } = await member();
+    const first = await startMp(token);
+    await api().post("/member/elite/checkout").set(bearer(token)).send({ replacePending: true }).expect(200);
+    expect(mp.preapprovals[first.pid].status).toBe("cancelled");
+    // The old link is paid anyway, and Mercado Pago notifies the approved payment.
+    authorize(first.pid);
+    mp.payments["9200"] = { id: 9200, preapproval_id: first.pid, status: "processed", payment: { id: 777001, status: "approved" } };
+    expect((await notify("9200", "subscription_authorized_payment")).status).toBe(200);
+    expect(mp.refunds).toEqual([{ paymentId: "777001", key: "elite-refund:777001" }]);
+    expect(mp.preapprovals[first.pid].status).toBe("cancelled");
+    expect((await prisma.subscription.findUniqueOrThrow({ where: { id: first.row.id } })).status).toBe("CANCELED");
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: userId } })).subscriptionStatus).toBe("NONE");
+    // A repeated notification asks for the refund with the same idempotency key.
+    await notify("9200", "subscription_authorized_payment").expect(200);
+    expect(new Set(mp.refunds.map((r) => r.key))).toEqual(new Set(["elite-refund:777001"]));
+  });
+
+  it("never refunds automatically a charge of a subscription that granted Elite (left for manual review)", async () => {
+    const { token, pid } = await activeMpMember();
+    await api().post("/member/elite/cancel").set(bearer(token)).expect(200);
+    authorize(pid);
+    mp.payments["9300"] = { id: 9300, preapproval_id: pid, status: "processed", payment: { id: 777002, status: "approved" } };
+    expect((await notify("9300", "subscription_authorized_payment")).status).toBe(200);
+    expect(mp.refunds).toEqual([]);
+  });
+});
+
+describe("checkout links are only returned for allowed payment hosts", () => {
+  it("answers 502 and frees the slot when Mercado Pago returns a link outside its domains", async () => {
+    const { token, userId } = await member();
+    mp.initPoint = "https://mercadopago.com.mx.evil.example/checkout";
+    const res = await api().post("/member/elite/checkout").set(bearer(token)).send({});
+    expect(res.status).toBe(502);
+    expect(JSON.stringify(res.body)).not.toContain("evil");
+    expect(await prisma.subscription.count({ where: { userId, status: "PENDING" } })).toBe(0);
+    expect(Object.values(mp.preapprovals)[0].status).toBe("cancelled");
+  });
+
+  it("answers 502 and expires the session when Stripe returns a link outside checkout.stripe.com", async () => {
+    const { token, userId } = await member();
+    fakeStripe.sessionUrl = "http://checkout.stripe.com/c/pay/cs_test_new";
+    const res = await api().post("/member/elite/checkout").set(bearer(token)).send({ provider: "stripe" });
+    expect(res.status).toBe(502);
+    expect(fakeStripe.sessions.cs_test_new.status).toBe("expired");
+    expect(await prisma.subscription.count({ where: { userId, status: "PENDING" } })).toBe(0);
+  });
+
+  it("isAllowedCheckoutUrl accepts only https on the allowlist", async () => {
+    const { isAllowedCheckoutUrl } = await import("../src/lib/checkoutUrl");
+    for (const ok of [
+      "https://www.mercadopago.com.mx/subscriptions/checkout?preapproval_id=1",
+      "https://mercadopago.com.mx/x",
+      "https://sandbox.mercadopago.com/x",
+      "https://checkout.stripe.com/c/pay/cs_1",
+    ]) expect(isAllowedCheckoutUrl(ok)).toBe(true);
+    for (const bad of [
+      "http://www.mercadopago.com.mx/x",
+      "https://mercadopago.com/x",
+      "https://evilmercadopago.com/x",
+      "https://www.mercadopago.com.mx.evil.example/x",
+      "https://checkout.stripe.com.evil.example/x",
+      "https://user:pass@checkout.stripe.com/x",
+      "https://checkout.stripe.com:8443/x",
+      "javascript:alert(1)",
+      "",
+      null,
+    ]) expect(isAllowedCheckoutUrl(bad)).toBe(false);
+  });
+
+  it("a stored pending link outside the allowlist is not offered by GET /member/elite", async () => {
+    const { token, userId } = await member();
+    await startMp(token);
+    await prisma.subscription.updateMany({ where: { userId }, data: { checkoutUrl: "https://evil.example/pay" } });
+    expect((await api().get("/member/elite").set(bearer(token))).body.pendingCheckout).toBeNull();
+    const res = await api().post("/member/elite/checkout").set(bearer(token)).send({});
+    expect(res.status).toBe(409);
+    expect(res.body.checkoutUrl).toBeNull();
   });
 });

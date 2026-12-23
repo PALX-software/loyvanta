@@ -19,6 +19,8 @@ import {
 import { currentSubscription, listCustomerSubscriptions, retireBillableSubscription, syncCheckoutSubscription } from "../lib/eliteBilling";
 import { updateStripeUser } from "../lib/subscriptions";
 import { startEliteCheckout } from "../lib/eliteCheckout";
+import { eliteCheckoutRateLimit } from "../lib/authRateLimit";
+import { CHECKOUT_URL_INVALID_BODY, isAllowedCheckoutUrl } from "../lib/checkoutUrl";
 
 const router = Router();
 
@@ -43,8 +45,9 @@ router.get("/", async (req: AuthedRequest, res) => {
 });
 
 // Legacy Stripe-only checkout path; it goes through the same open-subscription claim.
-router.post("/checkout", async (req: AuthedRequest, res) => {
+router.post("/checkout", eliteCheckoutRateLimit, async (req: AuthedRequest, res) => {
   const result = await startEliteCheckout(req.userId as string, "STRIPE");
+  if (result.status === 200 && !isAllowedCheckoutUrl(result.body.url)) return res.status(502).json(CHECKOUT_URL_INVALID_BODY);
   res.status(result.status).json(result.body);
 });
 
@@ -114,7 +117,7 @@ export async function stripeCancel(req: AuthedRequest, res: Response) {
     await updateStripeUser({
       where: { id: user.id },
       data: { subscriptionStatus: "CANCELED", subscriptionCancelAtPeriodEnd: false },
-    });
+    }, user.stripeSubscriptionId);
     return res.json({ status: "CANCELED", cancelAtPeriodEnd: false, activeUntil: null });
   }
 
@@ -134,7 +137,7 @@ export async function stripeCancel(req: AuthedRequest, res: Response) {
       subscriptionCancelAtPeriodEnd: true,
       ...(activeUntil ? { subscriptionRenewsAt: activeUntil } : {}),
     },
-  });
+  }, user.stripeSubscriptionId);
   res.json({ status: "ACTIVE", cancelAtPeriodEnd: true, activeUntil });
 }
 router.post("/cancel", stripeCancel);
@@ -157,7 +160,7 @@ export async function stripeResume(req: AuthedRequest, res: Response) {
     await updateStripeUser({
       where: { id: user.id },
       data: { subscriptionStatus: toLocalSubscriptionStatus(current?.status ?? "canceled"), subscriptionCancelAtPeriodEnd: false },
-    });
+    }, user.stripeSubscriptionId);
     return res.status(409).json({ error: "Tu suscripción ya terminó. Suscríbete de nuevo para recuperar Elite." });
   }
 
@@ -173,7 +176,7 @@ export async function stripeResume(req: AuthedRequest, res: Response) {
   await updateStripeUser({
     where: { id: user.id },
     data: { subscriptionStatus: "ACTIVE", subscriptionCancelAtPeriodEnd: false, ...(renewsAt ? { subscriptionRenewsAt: renewsAt } : {}) },
-  });
+  }, user.stripeSubscriptionId);
   res.json({ status: "ACTIVE", cancelAtPeriodEnd: false, renewsAt });
 }
 router.post("/resume", stripeResume);

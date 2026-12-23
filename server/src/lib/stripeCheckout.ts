@@ -12,7 +12,7 @@ import {
   toLocalSubscriptionStatus,
 } from "./stripe";
 import { listCustomerSubscriptions, retireBillableSubscription } from "./eliteBilling";
-import { updateStripeUser } from "./subscriptions";
+import { setStripeCustomer, updateStripeUser } from "./subscriptions";
 
 // Window in which repeated checkouts of one member reuse the same Stripe idempotency key.
 const CHECKOUT_IDEMPOTENCY_WINDOW_MS = 10 * 60 * 1000;
@@ -26,7 +26,14 @@ const reply = (status: number, body: Record<string, unknown>, sessionId?: string
 
 // Stripe Checkout for Elite. Called after the member's open-subscription slot was claimed
 // (see lib/eliteCheckout.ts), so another provider's subscription is never open here.
-export async function runStripeCheckout(userId: string): Promise<CheckoutResult> {
+// A Checkout session can be paid for this long, like a pending Mercado Pago checkout
+// (PENDING_CHECKOUT_TTL_MS); Stripe accepts 30 minutes to 24 hours.
+const CHECKOUT_SESSION_TTL_S = 60 * 60;
+
+// attemptId: our pending Subscription row for this checkout. It is part of the idempotency
+// key, so a checkout started after the member abandoned (and we expired) the previous
+// session gets a new session instead of Stripe replaying the expired one.
+export async function runStripeCheckout(userId: string, attemptId?: string): Promise<CheckoutResult> {
   const stripe = getStripe();
   if (!stripe) {
     return reply(503, {
@@ -50,7 +57,7 @@ export async function runStripeCheckout(userId: string): Promise<CheckoutResult>
         subscriptionCancelAtPeriodEnd: cancelPending,
         ...(periodEnd ? { subscriptionRenewsAt: periodEnd } : {}),
       },
-    });
+    }, sub.id);
     return cancelPending
       ? reply(409, { error: PENDING_CANCEL, code: "ELITE_CANCEL_PENDING" })
       : reply(409, { error: ALREADY_ELITE });
@@ -93,7 +100,7 @@ export async function runStripeCheckout(userId: string): Promise<CheckoutResult>
       if (result !== "canceled") {
         const status = result === "live" ? "ACTIVE" : local;
         if (user.subscriptionStatus !== status) {
-          await updateStripeUser({ where: { id: user.id }, data: { subscriptionStatus: status } });
+          await updateStripeUser({ where: { id: user.id }, data: { subscriptionStatus: status } }, user.stripeSubscriptionId);
         }
         if (result === null) return reply(503, stripeUnavailableBody(STRIPE_UNAVAILABLE));
         return reply(409, { error: result === "live" ? ALREADY_ELITE : PAYMENT_SETTLING });
@@ -103,7 +110,7 @@ export async function runStripeCheckout(userId: string): Promise<CheckoutResult>
       await updateStripeUser({
         where: { id: user.id },
         data: { subscriptionStatus: "CANCELED", subscriptionCancelAtPeriodEnd: false },
-      });
+      }, user.stripeSubscriptionId);
     }
   } else if (user.subscriptionStatus === "ACTIVE") {
     // Cannot be verified with Stripe; keep refusing rather than risk a double charge.
@@ -119,7 +126,7 @@ export async function runStripeCheckout(userId: string): Promise<CheckoutResult>
       { email: user.email, name: user.name, metadata: { userId: user.id } },
       { idempotencyKey: replaces ? `elite-customer:${user.id}:replaces:${replaces}` : `elite-customer:${user.id}` }
     );
-    await updateStripeUser({ where: { id: user.id }, data: { stripeCustomerId: customer.id } });
+    await setStripeCustomer(user.id, customer.id);
     return customer.id;
   };
 
@@ -185,7 +192,7 @@ export async function runStripeCheckout(userId: string): Promise<CheckoutResult>
           currency: ELITE_CURRENCY,
           product_data: {
             name: "Loyvanta Elite",
-            description: "Beneficios premium instantáneos: duplicación de puntos, acceso VIP y más.",
+            description: "El doble de puntos en cada compra registrada en locales participantes.",
           },
           unit_amount: ELITE_PRICE_MXN_CENTS,
           recurring: { interval: "month" },
@@ -196,6 +203,7 @@ export async function runStripeCheckout(userId: string): Promise<CheckoutResult>
     success_url: `${clientUrl}/miembro/dashboard/elite?success=true&session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: `${clientUrl}/miembro/dashboard/elite?canceled=true`,
     metadata: { userId: user.id },
+    expires_at: Math.floor(Date.now() / 1000) + CHECKOUT_SESSION_TTL_S,
   }, {
     // The previous subscription id is part of the key so a renewal right after a
     // completed or canceled Checkout does not replay that old session.
@@ -204,6 +212,7 @@ export async function runStripeCheckout(userId: string): Promise<CheckoutResult>
       user.id,
       customerId,
       user.stripeSubscriptionId ?? "none",
+      attemptId ?? "none",
       Math.floor(Date.now() / CHECKOUT_IDEMPOTENCY_WINDOW_MS),
     ].join(":"),
   });

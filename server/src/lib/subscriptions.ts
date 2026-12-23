@@ -1,10 +1,12 @@
 import { Prisma, Subscription } from "@prisma/client";
 import { prisma } from "./prisma";
+import { ELITE_RENEWAL_GRACE_MS } from "./elite";
 import {
   cancelPreapproval,
   getPreapproval,
   hasEliteTerms,
   MpPreapproval,
+  refundPayment,
 } from "./mercadopago";
 
 // Provider-agnostic Elite subscriptions (docs/adr-suscripciones-elite.md).
@@ -18,10 +20,11 @@ export type SubscriptionStatus = "PENDING" | "ACTIVE" | "PAST_DUE" | "CANCELED";
 export const OPEN_STATUSES: SubscriptionStatus[] = ["PENDING", "ACTIVE"];
 // A checkout left unpaid this long no longer blocks a new one (the old one is closed first).
 export const PENDING_CHECKOUT_TTL_MS = 60 * 60 * 1000;
-// Grace after the last approved charge's month, for Mercado Pago's own retry timing.
-const PAYMENT_GRACE_MS = 3 * 24 * 60 * 60 * 1000;
-// The lock is held while Mercado Pago is asked for the current state.
-const SYNC_TX_OPTIONS = { timeout: 25_000, maxWait: 10_000 };
+// Grace after the end of a paid period, for the provider's renewal charge and retries.
+export const PAYMENT_GRACE_MS = ELITE_RENEWAL_GRACE_MS;
+// Mercado Pago is never called while a row is locked: its state is read first, and then
+// applied under the lock only if the row did not change meanwhile (else read again).
+const SYNC_ATTEMPTS = 3;
 
 type Tx = Prisma.TransactionClient;
 
@@ -38,22 +41,59 @@ async function lockRow(tx: Tx, id: string) {
   return tx.subscription.findUniqueOrThrow({ where: { id } });
 }
 
-// Writes the member's effective Elite state from one subscription, unless another of the
-// member's subscriptions is the open (current) one. A PENDING checkout changes nothing.
+async function lockUser(tx: Tx, userId: string) {
+  await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
+}
+
+// Where a change to the member's Elite columns comes from.
+type EliteSource =
+  | { provider: "MERCADOPAGO"; rowId: string }
+  // subscriptionId: the Stripe subscription the change is about.
+  | { provider: "STRIPE"; subscriptionId: string | null };
+
+// The single writer of the member's effective Elite state (User.subscriptionStatus,
+// subscriptionRenewsAt, subscriptionCancelAtPeriodEnd and stripeSubscriptionId). With the
+// member's row locked, it applies the change only if it comes from the member's current
+// subscription:
+// - another open (PENDING or ACTIVE) subscription of the member, of another provider or
+//   (for Mercado Pago) another row, always wins;
+// - a Stripe change must be about User.stripeSubscriptionId. A different subscription
+//   (or none stored, e.g. after switching to Mercado Pago) may only claim the member when
+//   Stripe reports it live (the Stripe flow decided to keep it), or when it closes the
+//   member's own pending Stripe checkout.
+// Returns whether the change was applied. Late, repeated or out-of-order provider events
+// therefore cannot take Elite away from a member paying with the other provider.
+export async function writeUserElite(tx: Tx, userId: string, source: EliteSource, data: Prisma.UserUpdateInput): Promise<boolean> {
+  await lockUser(tx, userId);
+  const user = await tx.user.findUnique({ where: { id: userId }, select: { stripeSubscriptionId: true } });
+  if (!user) return false;
+  const open = await tx.subscription.findMany({ where: { userId, status: { in: OPEN_STATUSES } }, select: { id: true, provider: true, status: true, providerSubscriptionId: true } });
+
+  if (source.provider === "MERCADOPAGO") {
+    if (open.some((o) => o.id !== source.rowId)) return false;
+  } else {
+    if (open.some((o) => o.provider !== "STRIPE")) return false;
+    if (user.stripeSubscriptionId !== source.subscriptionId) {
+      const claims = source.subscriptionId !== null && data.stripeSubscriptionId === source.subscriptionId;
+      if (!claims) return false;
+      const live = data.subscriptionStatus === "ACTIVE";
+      const ownPendingCheckout = user.stripeSubscriptionId === null
+        && open.some((o) => o.provider === "STRIPE" && o.status === "PENDING" && o.providerSubscriptionId === null);
+      if (!live && !ownPendingCheckout) return false;
+    }
+  }
+  await tx.user.update({ where: { id: userId }, data });
+  return true;
+}
+
+// Writes the member's effective Elite state from one Mercado Pago subscription (see
+// writeUserElite). A PENDING checkout changes nothing.
 async function applyToUser(tx: Tx, row: Subscription) {
   if (row.status === "PENDING") return;
-  const other = await tx.subscription.findFirst({
-    where: { userId: row.userId, id: { not: row.id }, status: { in: OPEN_STATUSES } },
-    select: { id: true },
-  });
-  if (other) return;
-  await tx.user.update({
-    where: { id: row.userId },
-    data: {
-      subscriptionStatus: row.status,
-      subscriptionCancelAtPeriodEnd: row.status === "ACTIVE" && row.cancelAtPeriodEnd,
-      ...(row.currentPeriodEnd ? { subscriptionRenewsAt: row.currentPeriodEnd } : {}),
-    },
+  await writeUserElite(tx, row.userId, { provider: "MERCADOPAGO", rowId: row.id }, {
+    subscriptionStatus: row.status,
+    subscriptionCancelAtPeriodEnd: row.status === "ACTIVE" && row.cancelAtPeriodEnd,
+    ...(row.currentPeriodEnd ? { subscriptionRenewsAt: row.currentPeriodEnd } : {}),
   });
 }
 
@@ -144,7 +184,10 @@ export function mercadoPagoNextState(
         return { kind: "update", status: row.status as SubscriptionStatus, currentPeriodEnd: row.currentPeriodEnd, cancelAtPeriodEnd: false, cancelAtProvider: false };
       }
       const end = mercadoPagoPeriodEnd(p, row.currentPeriodEnd, now);
-      return { kind: "update", status: end > now ? "ACTIVE" : "PAST_DUE", currentPeriodEnd: end, cancelAtPeriodEnd: false, cancelAtProvider: false };
+      // The renewal is charged on (or a little after) the end date: within the grace the
+      // subscription stays active, so a renewal on time never leaves a gap without Elite.
+      const active = end.getTime() + PAYMENT_GRACE_MS > now.getTime();
+      return { kind: "update", status: active ? "ACTIVE" : "PAST_DUE", currentPeriodEnd: end, cancelAtPeriodEnd: false, cancelAtProvider: false };
     }
     case "pending":
       return { kind: "update", status: row.status as SubscriptionStatus, currentPeriodEnd: row.currentPeriodEnd, cancelAtPeriodEnd: row.cancelAtPeriodEnd, cancelAtProvider: false };
@@ -156,77 +199,140 @@ export function mercadoPagoNextState(
   }
 }
 
-export type MpSyncResult = { row: Subscription; ignored?: string };
+export type MpSyncResult = { row: Subscription; ignored?: string; refunded?: boolean };
+export type MpSyncOptions = { approvedPayment?: boolean; paymentId?: string };
 
-// Re-reads the preapproval from Mercado Pago and saves its state, with the row locked so
-// concurrent or repeated notifications are applied one at a time (each one from a fresh
-// read). Idempotent: the same Mercado Pago state always produces the same row.
-export async function syncMercadoPagoSubscription(id: string, opts: { approvedPayment?: boolean } = {}): Promise<MpSyncResult> {
-  const result = await prisma.$transaction(async (tx) => {
-    const row = await lockRow(tx, id);
-    if (!row.providerSubscriptionId) return { row, ignored: "no_preapproval", cancelAtProvider: false };
-    const p = await getPreapproval(row.providerSubscriptionId);
-    const next = mercadoPagoNextState(row, p, opts);
-    if (next.kind === "ignore") return { row, ignored: next.reason, cancelAtProvider: false };
-    const updated = await tx.subscription.update({
-      where: { id: row.id },
-      data: { status: next.status, currentPeriodEnd: next.currentPeriodEnd, cancelAtPeriodEnd: next.cancelAtPeriodEnd },
+type SyncOutcome =
+  | { stale: Subscription }
+  | { row: Subscription | null; ignored?: string; cancelAtProvider: boolean; refund: boolean };
+
+const sameState = (a: Subscription, b: Subscription) =>
+  a.status === b.status
+  && a.cancelAtPeriodEnd === b.cancelAtPeriodEnd
+  && a.providerSubscriptionId === b.providerSubscriptionId
+  && (a.currentPeriodEnd?.getTime() ?? null) === (b.currentPeriodEnd?.getTime() ?? null);
+
+// Re-reads the preapproval from Mercado Pago and saves its state. Mercado Pago is read
+// outside any transaction; the row is then locked and the new state written only if the
+// row still is what that read was based on. Otherwise (a concurrent sync or cancel won)
+// Mercado Pago is read again, a few times, before answering "busy". Idempotent: the same
+// Mercado Pago state always produces the same row.
+export async function syncMercadoPagoSubscription(id: string, opts: MpSyncOptions = {}): Promise<MpSyncResult> {
+  let snapshot = await prisma.subscription.findUniqueOrThrow({ where: { id } });
+  for (let attempt = 0; attempt < SYNC_ATTEMPTS; attempt += 1) {
+    if (!snapshot.providerSubscriptionId) return { row: snapshot, ignored: "no_preapproval" };
+    const p = await getPreapproval(snapshot.providerSubscriptionId);
+    const base = snapshot;
+    const result = await prisma.$transaction(async (tx): Promise<SyncOutcome> => {
+      const row = await lockRow(tx, id);
+      if (!sameState(row, base)) return { stale: row };
+      const next = mercadoPagoNextState(row, p, opts);
+      if (next.kind === "ignore") return { row, ignored: next.reason, cancelAtProvider: false, refund: false };
+      // A charge approved for a subscription we had already closed without ever granting
+      // Elite (a replaced or abandoned checkout paid late): the member got nothing for it.
+      const refund = Boolean(opts.approvedPayment && opts.paymentId && row.status === "CANCELED" && !row.currentPeriodEnd);
+      const updated = await tx.subscription.update({
+        where: { id: row.id },
+        data: { status: next.status, currentPeriodEnd: next.currentPeriodEnd, cancelAtPeriodEnd: next.cancelAtPeriodEnd },
+      });
+      await applyToUser(tx, updated);
+      return { row: updated, cancelAtProvider: next.cancelAtProvider && p?.status === "authorized", refund };
+    }).catch((err): SyncOutcome => {
+      // Reopening a lapsed (PAST_DUE) subscription while the member already opened another.
+      if (isUniqueViolation(err)) return { row: null, ignored: "another_open", cancelAtProvider: true, refund: false };
+      throw err;
     });
-    await applyToUser(tx, updated);
-    return { row: updated, cancelAtProvider: next.cancelAtProvider && p?.status === "authorized" };
-  }, SYNC_TX_OPTIONS).catch((err) => {
-    // Reopening a lapsed (PAST_DUE) subscription while the member already opened another.
-    if (isUniqueViolation(err)) return { row: null as Subscription | null, ignored: "another_open", cancelAtProvider: true };
-    throw err;
-  });
 
-  if (result.cancelAtProvider) {
+    if ("stale" in result) {
+      snapshot = result.stale;
+      continue;
+    }
+    if (!result.cancelAtProvider && !result.refund) return { row: result.row as Subscription, ignored: result.ignored };
+
     const row = result.row ?? (await prisma.subscription.findUniqueOrThrow({ where: { id } }));
-    // Ids only in the logs.
-    console.warn("[elite] Mercado Pago reporta autorizada una suscripción cerrada; se cancela", { subscription: row.id });
-    if (row.providerSubscriptionId) await cancelPreapproval(row.providerSubscriptionId);
+    if (result.cancelAtProvider) {
+      // Ids only in the logs.
+      console.warn("[elite] Mercado Pago reporta autorizada una suscripción cerrada; se cancela", { subscription: row.id });
+      if (row.providerSubscriptionId) await cancelPreapproval(row.providerSubscriptionId);
+    }
+    if (result.refund) {
+      const refund = await refundPayment(opts.paymentId as string);
+      if (refund) console.warn("[elite] Cobro de Mercado Pago sin Elite reembolsado", { subscription: row.id, payment: opts.paymentId });
+      else console.error("[elite] Mercado Pago no encontró el pago a reembolsar; revisar a mano", { subscription: row.id, payment: opts.paymentId });
+      return { row, ignored: "closed", refunded: Boolean(refund) };
+    }
+    if (opts.approvedPayment) {
+      // A charge after the member's own cancellation (or on a reopened subscription):
+      // left for a person to review, never refunded automatically.
+      console.error("[elite] Cobro aprobado de una suscripción cerrada; revisar y reembolsar a mano si procede", {
+        subscription: row.id,
+        payment: opts.paymentId ?? null,
+      });
+    }
     return { row, ignored: result.ignored ?? "closed" };
   }
-  return { row: result.row as Subscription, ignored: result.ignored };
+  return { row: snapshot, ignored: "busy" };
+}
+
+// A pending Mercado Pago checkout that has to give way (the member chose another payment,
+// or Stripe completed a payment meanwhile): re-read it first, since it may have just been
+// paid, then cancel the preapproval in Mercado Pago and close the row.
+export async function closeMercadoPagoPending(id: string): Promise<{ result: "closed" | "active" | "not_pending"; row: Subscription }> {
+  const { row } = await syncMercadoPagoSubscription(id);
+  if (row.status === "ACTIVE") return { result: "active", row };
+  if (row.status !== "PENDING") return { result: "not_pending", row };
+  if (row.providerSubscriptionId) await cancelPreapproval(row.providerSubscriptionId);
+  await prisma.subscription.updateMany({ where: { id, status: "PENDING" }, data: { status: "CANCELED" } });
+  return { result: "closed", row: await prisma.subscription.findUniqueOrThrow({ where: { id } }) };
 }
 
 export type CancelResult = { status: SubscriptionStatus; cancelAtPeriodEnd: boolean; activeUntil: Date | null };
 
+const cancelOutcome = (row: Subscription): CancelResult => {
+  if (row.status === "ACTIVE" && row.cancelAtPeriodEnd) return { status: "ACTIVE", cancelAtPeriodEnd: true, activeUntil: row.currentPeriodEnd };
+  return { status: row.status as SubscriptionStatus, cancelAtPeriodEnd: false, activeUntil: null };
+};
+
 // End-of-period cancel for Mercado Pago. Mercado Pago only cancels immediately, so the
 // preapproval is canceled now (no further charges) and Elite stays until currentPeriodEnd
-// in our database. A pending checkout is simply closed.
+// in our database. A pending checkout is simply closed. Mercado Pago is read and the
+// preapproval canceled before the row is locked; the lock only covers our own write.
 export async function cancelMercadoPagoSubscription(id: string, now = new Date()): Promise<CancelResult> {
+  const snapshot = await prisma.subscription.findUniqueOrThrow({ where: { id } });
+  if (snapshot.status === "ACTIVE" && snapshot.cancelAtPeriodEnd) return cancelOutcome(snapshot);
+  if (snapshot.status !== "ACTIVE" && snapshot.status !== "PENDING") return cancelOutcome(snapshot);
+
+  let current = snapshot;
+  if (snapshot.providerSubscriptionId) {
+    const p = await getPreapproval(snapshot.providerSubscriptionId);
+    const next = mercadoPagoNextState(snapshot, p, {}, now);
+    if (next.kind === "update") {
+      current = { ...snapshot, status: next.status, currentPeriodEnd: next.currentPeriodEnd, cancelAtPeriodEnd: next.cancelAtPeriodEnd };
+    }
+    if (p && (p.status === "authorized" || p.status === "pending" || p.status === "paused")) {
+      await cancelPreapproval(snapshot.providerSubscriptionId);
+    }
+  }
+
   return prisma.$transaction(async (tx) => {
     const row = await lockRow(tx, id);
-    if (row.status === "ACTIVE" && row.cancelAtPeriodEnd) {
-      return { status: "ACTIVE", cancelAtPeriodEnd: true, activeUntil: row.currentPeriodEnd };
-    }
-    if (row.status !== "ACTIVE" && row.status !== "PENDING") {
-      return { status: row.status as SubscriptionStatus, cancelAtPeriodEnd: false, activeUntil: null };
-    }
-    let current = row;
-    if (row.providerSubscriptionId) {
-      const p = await getPreapproval(row.providerSubscriptionId);
-      const next = mercadoPagoNextState(row, p, {}, now);
-      if (next.kind === "update") {
-        current = { ...row, status: next.status, currentPeriodEnd: next.currentPeriodEnd, cancelAtPeriodEnd: next.cancelAtPeriodEnd };
-      }
-      if (p && (p.status === "authorized" || p.status === "pending" || p.status === "paused")) {
-        await cancelPreapproval(row.providerSubscriptionId);
-      }
-    }
-    const keeps = current.status === "ACTIVE" && Boolean(current.currentPeriodEnd && current.currentPeriodEnd > now);
+    // A concurrent sync or cancel changed the row meanwhile: its state is fresher than
+    // our read. The preapproval is canceled either way.
+    const base = sameState(row, snapshot) ? current : row;
+    if (base.status === "ACTIVE" && base.cancelAtPeriodEnd) return cancelOutcome(base);
+    if (base.status !== "ACTIVE" && base.status !== "PENDING") return cancelOutcome(base);
+    const keeps = base.status === "ACTIVE" && Boolean(base.currentPeriodEnd && base.currentPeriodEnd > now);
     const updated = await tx.subscription.update({
       where: { id: row.id },
       data: {
         status: keeps ? "ACTIVE" : "CANCELED",
         cancelAtPeriodEnd: keeps,
-        currentPeriodEnd: current.currentPeriodEnd,
+        currentPeriodEnd: base.currentPeriodEnd,
       },
     });
     await applyToUser(tx, updated);
     return { status: updated.status as SubscriptionStatus, cancelAtPeriodEnd: keeps, activeUntil: keeps ? updated.currentPeriodEnd : null };
-  }, SYNC_TX_OPTIONS);
+  });
 }
 
 // Mirrors the member's Stripe subscription (kept on User by the Stripe flow) into the
@@ -276,9 +382,25 @@ export async function mirrorStripeUser(userId: string) {
   }
 }
 
-// prisma.user.update for the Stripe flow, followed by the mirror into Subscription.
-export async function updateStripeUser(args: { where: { id: string }; data: Prisma.UserUpdateInput }) {
-  const user = await prisma.user.update(args);
-  await mirrorStripeUser(args.where.id);
-  return user;
+// Elite changes from the Stripe flow, about one Stripe subscription: applied through
+// writeUserElite (so only when that subscription is the member's current one), then
+// mirrored into Subscription. Returns whether the change was applied.
+export async function updateStripeUser(
+  args: { where: { id: string }; data: Prisma.UserUpdateInput },
+  subscriptionId: string | null
+): Promise<boolean> {
+  const userId = args.where.id;
+  const applied = await prisma.$transaction((tx) => writeUserElite(tx, userId, { provider: "STRIPE", subscriptionId }, args.data));
+  if (!applied) {
+    // Ids only in the logs.
+    console.warn("[elite] Cambio de Stripe ignorado: no es la suscripción actual del miembro", { user: userId, subscription: subscriptionId });
+    return false;
+  }
+  await mirrorStripeUser(userId);
+  return true;
+}
+
+// The member's Stripe customer id is not Elite state: it is saved directly.
+export async function setStripeCustomer(userId: string, customerId: string) {
+  await prisma.user.update({ where: { id: userId }, data: { stripeCustomerId: customerId } });
 }

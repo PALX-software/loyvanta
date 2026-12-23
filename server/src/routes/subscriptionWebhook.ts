@@ -51,7 +51,7 @@ export async function handleStripeWebhook(req: Request, res: Response) {
             subscriptionCancelAtPeriodEnd: status === "ACTIVE" && Boolean(current?.cancel_at_period_end),
             ...(periodEnd ? { subscriptionRenewsAt: new Date(periodEnd * 1000) } : {}),
           },
-        });
+        }, id);
       }
       break;
     }

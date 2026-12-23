@@ -192,7 +192,34 @@ export function takeLeadQuota(email: string, now = Date.now()) {
 
 export const TOO_MANY_REQUESTS = TOO_MANY;
 
+// Elite: per member, so one account cannot make the API hammer Mercado Pago or Stripe.
+const eliteCounters = new RateCounters();
+export const ELITE_SYNC_INTERVAL_MS = 30 * 1000;
+const ELITE_CHECKOUT_WINDOW_MS = 10 * 60 * 1000;
+
+/** True (and counted) when GET /member/elite may read the provider now: once per 30 s per member. */
+export function takeEliteSyncSlot(userId: string, now = Date.now()) {
+  const key = `elite:sync:${userId}`;
+  if (eliteCounters.current(key, now) >= 1) return false;
+  eliteCounters.hit(key, ELITE_SYNC_INTERVAL_MS, now);
+  return true;
+}
+
+/** Checkout attempts per member: 5 every 10 minutes by default (ELITE_CHECKOUT_MAX_PER_WINDOW). */
+export function eliteCheckoutRateLimit(req: Request & { userId?: string }, res: Response, next: NextFunction) {
+  const max = limitFromEnv("ELITE_CHECKOUT_MAX_PER_WINDOW", 5);
+  const now = Date.now();
+  const key = `elite:checkout:${req.userId ?? "unknown"}`;
+  if (eliteCounters.current(key, now) >= max) {
+    res.set("Retry-After", String(Math.ceil(ELITE_CHECKOUT_WINDOW_MS / 1000)));
+    return res.status(429).json({ error: TOO_MANY, code: "RATE_LIMITED" });
+  }
+  eliteCounters.hit(key, ELITE_CHECKOUT_WINDOW_MS, now);
+  next();
+}
+
 export function resetAuthRateLimits() {
+  eliteCounters.clear();
   authCounters.clear();
   leadCounters.clear();
   authCounters.setMaxKeys(DEFAULT_MAX_KEYS);

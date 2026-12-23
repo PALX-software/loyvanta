@@ -106,6 +106,17 @@ export function cancelPreapproval(id: string) {
   return mpRequest<MpPreapproval>("PUT", `/preapproval/${safeId(id)}`, { status: "cancelled" });
 }
 
+// Full refund of one payment (POST /v1/payments/{id}/refunds). The idempotency key is the
+// payment id, so a retried refund never refunds twice.
+export function refundPayment(paymentId: string) {
+  return mpRequest<{ id: number | string; status?: string }>(
+    "POST",
+    `/v1/payments/${safeId(paymentId)}/refunds`,
+    {},
+    `elite-refund:${paymentId}`
+  );
+}
+
 export function getAuthorizedPayment(id: string) {
   return mpRequest<MpAuthorizedPayment>("GET", `/authorized_payments/${safeId(id)}`);
 }

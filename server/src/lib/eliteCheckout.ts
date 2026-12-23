@@ -9,7 +9,9 @@ import {
   isMercadoPagoConfigured,
   mercadoPagoUnavailableBody,
 } from "./mercadopago";
+import { CHECKOUT_URL_INVALID_BODY, isAllowedCheckoutUrl, safeCheckoutUrl } from "./checkoutUrl";
 import {
+  closeMercadoPagoPending,
   expireLapsed,
   isUniqueViolation,
   openSubscription,
@@ -38,35 +40,39 @@ function activeConflict(row: Subscription): CheckoutResult {
 }
 
 const pendingConflict = (row: Subscription) =>
-  conflict({ error: CHECKOUT_PENDING, code: "ELITE_CHECKOUT_PENDING", provider: row.provider, checkoutUrl: row.checkoutUrl });
+  conflict({ error: CHECKOUT_PENDING, code: "ELITE_CHECKOUT_PENDING", provider: row.provider, checkoutUrl: safeCheckoutUrl(row.checkoutUrl) });
 
-const isFresh = (row: Subscription) => Date.now() - row.createdAt.getTime() < PENDING_CHECKOUT_TTL_MS;
+// A pending checkout younger than the TTL can still be paid and blocks a new one, unless
+// the member explicitly chose another payment ("Elegir otra forma de pago").
+export const isFreshPending = (row: Pick<Subscription, "createdAt">, now = Date.now()) =>
+  now - row.createdAt.getTime() < PENDING_CHECKOUT_TTL_MS;
+const isFresh = (row: Subscription) => isFreshPending(row);
 
 async function closePending(id: string) {
   await prisma.subscription.updateMany({ where: { id, status: "PENDING" }, data: { status: "CANCELED" } });
 }
 
-// An unpaid Mercado Pago checkout: re-read it (it may have just been paid); a fresh one
-// blocks a new checkout, an old one is canceled in Mercado Pago and closed.
-async function releaseMercadoPagoPending(open: Subscription): Promise<Outcome> {
-  let row = open;
+// An unpaid Mercado Pago checkout: it is re-read first (it may have just been paid). A
+// fresh one blocks a new checkout; an old one, or one the member chose to replace, is
+// canceled in Mercado Pago and closed.
+async function releaseMercadoPagoPending(open: Subscription, replace: boolean): Promise<Outcome> {
   try {
-    if (open.providerSubscriptionId) row = (await syncMercadoPagoSubscription(open.id)).row;
-    if (row.status === "ACTIVE") return activeConflict(row);
-    if (row.status !== "PENDING") return null;
-    if (isFresh(row)) return pendingConflict(row);
-    if (row.providerSubscriptionId) await cancelPreapproval(row.providerSubscriptionId);
+    if (!replace && isFresh(open)) {
+      const row = open.providerSubscriptionId ? (await syncMercadoPagoSubscription(open.id)).row : open;
+      if (row.status === "ACTIVE") return activeConflict(row);
+      return row.status === "PENDING" ? pendingConflict(row) : null;
+    }
+    const { result, row } = await closeMercadoPagoPending(open.id);
+    return result === "active" ? activeConflict(row) : null;
   } catch {
     return { status: 503, body: mercadoPagoUnavailableBody() };
   }
-  await closePending(row.id);
-  return null;
 }
 
-// An unpaid Stripe checkout when the member now wants Mercado Pago: a fresh one blocks;
-// an old one has its Checkout session expired in Stripe first, so it can no longer be paid.
-async function releaseStripePending(open: Subscription): Promise<Outcome> {
-  if (isFresh(open)) return pendingConflict(open);
+// An unpaid Stripe checkout: a fresh one blocks (unless the member chose to replace it);
+// otherwise its Checkout session is expired in Stripe first, so it can no longer be paid.
+async function releaseStripePending(open: Subscription, replace: boolean): Promise<Outcome> {
+  if (!replace && isFresh(open)) return pendingConflict(open);
   if (open.providerCheckoutId) {
     const stripe = getStripe();
     if (!stripe) return pendingConflict(open);
@@ -131,6 +137,22 @@ async function releaseStripeForMercadoPago(userId: string): Promise<Outcome> {
           const outcome = await retire(billable.id);
           if (outcome) return outcome;
         }
+        // An unpaid Checkout session of the customer could still be paid after the switch
+        // and open a Stripe subscription next to the Mercado Pago one: expire them all.
+        let sessions: Awaited<ReturnType<typeof stripe.checkout.sessions.list>>["data"] = [];
+        try {
+          sessions = (await stripe.checkout.sessions.list({ customer: user.stripeCustomerId, status: "open", limit: 100 })).data;
+        } catch (err) {
+          if (!isStripeResourceMissing(err)) throw err;
+        }
+        for (const session of sessions) {
+          try {
+            await stripe.checkout.sessions.expire(session.id);
+          } catch (err) {
+            // Completed or expired meanwhile: a completed one is handled by its webhook.
+            if (!isStripeResourceMissing(err) && (err as { code?: string } | null)?.code !== "checkout_session_not_open") throw err;
+          }
+        }
       }
     } catch {
       return { status: 503, body: stripeUnavailableBody() };
@@ -139,9 +161,9 @@ async function releaseStripeForMercadoPago(userId: string): Promise<Outcome> {
 
   // Nothing bills in Stripe any more.
   if (user.stripeSubscriptionId) {
-    await updateStripeUser({ where: { id: userId }, data: { subscriptionStatus: "CANCELED", subscriptionCancelAtPeriodEnd: false } });
+    await updateStripeUser({ where: { id: userId }, data: { subscriptionStatus: "CANCELED", subscriptionCancelAtPeriodEnd: false } }, user.stripeSubscriptionId);
     // Late Stripe events for the old subscription must not touch the member's new one.
-    await prisma.user.update({ where: { id: userId }, data: { stripeSubscriptionId: null } });
+    await updateStripeUser({ where: { id: userId }, data: { stripeSubscriptionId: null } }, user.stripeSubscriptionId);
   }
   await prisma.subscription.updateMany({
     where: { userId, provider: "STRIPE", status: "ACTIVE" },
@@ -172,6 +194,8 @@ async function stripeCheckout(userId: string): Promise<CheckoutResult> {
   // (which keeps the Subscription rows in sync); otherwise the slot is claimed first.
   let claimedId: string | null = null;
   const open = await openSubscription(userId);
+  // The member's open Stripe row identifies this checkout attempt (see runStripeCheckout).
+  let attemptId = open?.id;
   // Another provider claimed the slot since the checks in startEliteCheckout.
   if (open && open.provider !== "STRIPE") return open.status === "ACTIVE" ? activeConflict(open) : pendingConflict(open);
   if (!open) {
@@ -181,10 +205,22 @@ async function stripeCheckout(userId: string): Promise<CheckoutResult> {
       if (!isUniqueViolation(err)) throw err;
       const winner = await openSubscription(userId);
       if (winner && winner.provider !== "STRIPE") return winner.status === "ACTIVE" ? activeConflict(winner) : pendingConflict(winner);
+      attemptId = winner?.id;
     }
   }
 
-  const result = await runStripeCheckout(userId);
+  const result = await runStripeCheckout(userId, claimedId ?? attemptId);
+  if (result.status === 200 && !isAllowedCheckoutUrl(result.body.url)) {
+    // Never hand out a payment link outside the allowed hosts: the session is expired and
+    // the slot freed.
+    if (result.sessionId) await getStripe()?.checkout.sessions.expire(result.sessionId).catch(() => undefined);
+    await prisma.subscription.updateMany({
+      where: { userId, provider: "STRIPE", status: "PENDING", providerSubscriptionId: null },
+      data: { status: "CANCELED" },
+    });
+    console.error("[elite] Stripe devolvió un enlace de pago fuera de los dominios permitidos", { user: userId });
+    return { status: 502, body: CHECKOUT_URL_INVALID_BODY };
+  }
   if (result.status === 200) {
     const data = { checkoutUrl: result.body.url as string, providerCheckoutId: result.sessionId ?? null };
     const pending = await prisma.subscription.findFirst({ where: { userId, provider: "STRIPE", status: "PENDING", providerSubscriptionId: null } });
@@ -233,6 +269,12 @@ async function mercadoPagoCheckout(userId: string): Promise<CheckoutResult> {
       payerEmail: user.email,
       backUrl: `${clientUrl}/miembro/dashboard/elite?provider=mercadopago`,
     });
+    if (!isAllowedCheckoutUrl(created.init_point)) {
+      await cancelPreapproval(created.id).catch(() => undefined);
+      await closePending(row.id);
+      console.error("[elite] Mercado Pago devolvió un enlace de pago fuera de los dominios permitidos", { subscription: row.id });
+      return { status: 502, body: CHECKOUT_URL_INVALID_BODY };
+    }
     await prisma.subscription.update({
       where: { id: row.id },
       data: { providerSubscriptionId: created.id, checkoutUrl: created.init_point },
@@ -247,7 +289,14 @@ async function mercadoPagoCheckout(userId: string): Promise<CheckoutResult> {
 
 // Starts an Elite checkout with the given provider, enforcing one open subscription per
 // member across providers (also in the database, through the partial unique index).
-export async function startEliteCheckout(userId: string, provider: Provider): Promise<CheckoutResult> {
+// replacePending: the member chose «Elegir otra forma de pago» while a checkout was still
+// pending: that checkout is closed with its provider first, even if it is recent.
+export async function startEliteCheckout(
+  userId: string,
+  provider: Provider,
+  opts: { replacePending?: boolean } = {}
+): Promise<CheckoutResult> {
+  const replace = Boolean(opts.replacePending);
   if (provider === "MERCADOPAGO" && !isMercadoPagoConfigured()) {
     return { status: 503, body: { error: MP_NOT_CONFIGURED, code: "PROVIDER_NOT_CONFIGURED" } };
   }
@@ -259,10 +308,11 @@ export async function startEliteCheckout(userId: string, provider: Provider): Pr
   const open = await openSubscription(userId);
   if (open?.provider === "MERCADOPAGO") {
     if (open.status === "ACTIVE") return activeConflict(open);
-    const outcome = await releaseMercadoPagoPending(open);
+    const outcome = await releaseMercadoPagoPending(open, replace);
     if (outcome) return outcome;
-  } else if (open?.provider === "STRIPE" && provider === "MERCADOPAGO" && open.status === "PENDING") {
-    const outcome = await releaseStripePending(open);
+  } else if (open?.provider === "STRIPE" && open.status === "PENDING" && (provider === "MERCADOPAGO" || replace || !isFresh(open))) {
+    // A recent Stripe checkout with Stripe asked again is reused (same open session).
+    const outcome = await releaseStripePending(open, replace);
     if (outcome) return outcome;
   }
 
