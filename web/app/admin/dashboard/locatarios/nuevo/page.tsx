@@ -82,7 +82,7 @@ export default function NuevoLocatarioPage() {
   if (credentials) {
     return (
       <div className="mx-auto max-w-xl px-8 py-16 text-center">
-        <p className="text-sm font-bold text-mp-gold">★ PLATINUM PARTNER PROGRAM</p>
+        <p className="text-sm font-bold text-mp-gold">★ ALTA DE LOCATARIO</p>
         <h1 className="mt-2 text-2xl font-bold text-mp-navy">Comercio registrado con éxito</h1>
         <div className="mt-6 rounded-2xl bg-white p-6 text-left shadow-sm">
           <p className="text-sm text-mp-navy/60">
@@ -106,12 +106,12 @@ export default function NuevoLocatarioPage() {
   return (
     <form onSubmit={handleSubmit} className="mx-auto max-w-4xl px-8 py-10">
       <p className="flex items-center gap-1.5 text-xs font-bold tracking-wide text-mp-gold">
-        <span>★</span> PLATINUM PARTNER PROGRAM
+        <span>★</span> ALTA DE LOCATARIO
       </p>
       <h1 className="mt-2 text-3xl font-bold text-mp-navy">Registrar Nuevo Locatario</h1>
       <p className="mt-3 max-w-xl text-sm text-mp-navy/60">
-        Complete los detalles para integrar una nueva marca al ecosistema Loyvanta Malls. Asegúrese de que toda la
-        información legal y administrativa sea precisa para el proceso de onboarding premium.
+        Completa los datos para integrar una nueva marca al programa de la plaza. Asegúrate de que toda la
+        información legal y administrativa sea precisa para completar el alta.
       </p>
 
       {/* 1 */}
@@ -121,7 +121,7 @@ export default function NuevoLocatarioPage() {
           <p className="mt-1 text-sm text-mp-navy/50">Datos fiscales y de identidad de marca para el registro oficial.</p>
         </div>
         <div className="grid gap-6 rounded-2xl bg-white p-8 shadow-sm sm:grid-cols-2">
-          <Field label="Razón Social del Negocio" placeholder="Ej. Luxury Retail Group S.A. de C.V." value={legalName} onChange={setLegalName} className="sm:col-span-2" />
+          <Field label="Razón Social del Negocio" placeholder="Ej. Comercializadora Ejemplo S.A. de C.V." value={legalName} onChange={setLegalName} className="sm:col-span-2" />
           <Field label="RFC / ID Legal" placeholder="LRG900101-ABC" value={taxId} onChange={setTaxId} />
           <Field label="Nombre Comercial (Brand Name)" placeholder="Ej. Loyvanta Couture" value={brandName} onChange={setBrandName} required />
         </div>
@@ -131,7 +131,7 @@ export default function NuevoLocatarioPage() {
       <section className="mt-10 grid gap-8 md:grid-cols-[260px_1fr]">
         <div>
           <h2 className="font-bold text-mp-navy">Clasificación y Ubicación</h2>
-          <p className="mt-1 text-sm text-mp-navy/50">Defina la categoría comercial y el espacio físico asignado dentro del mall.</p>
+          <p className="mt-1 text-sm text-mp-navy/50">Define la categoría comercial y el espacio físico asignado dentro de la plaza.</p>
         </div>
         <div className="grid gap-6 rounded-2xl bg-white p-8 shadow-sm sm:grid-cols-3">
           <label className="block">
@@ -168,7 +168,7 @@ export default function NuevoLocatarioPage() {
       <section className="mt-10 grid gap-8 md:grid-cols-[260px_1fr]">
         <div>
           <h2 className="font-bold text-mp-navy">Configuración de Recompensas</h2>
-          <p className="mt-1 text-sm text-mp-navy/50">Defina los incentivos iniciales para los miembros del programa Loyvanta Rewards.</p>
+          <p className="mt-1 text-sm text-mp-navy/50">Define los incentivos iniciales para los socios del programa de la plaza.</p>
         </div>
         <div className="rounded-2xl bg-white p-8 shadow-sm">
           <p className="text-xs font-bold uppercase tracking-wide text-mp-navy/50">Multiplicador de Puntos Inicial</p>

@@ -134,10 +134,12 @@ export default function MemberHomePage() {
                     </p>
                   </div>
                 </div>
-                <p className="text-right text-xs font-bold text-mp-gold-dark">
-                  GANAS {s.pointsPerUnit}x
-                  <span className="block font-normal text-mp-navy/40">pts por compra</span>
-                </p>
+                {s.pointsPerUnit > 1 && (
+                  <p className="text-right text-xs font-bold text-mp-gold-dark">
+                    ★ GANA {s.pointsPerUnit}x
+                    <span className="block font-normal text-mp-navy/40">pts por compra</span>
+                  </p>
+                )}
               </div>
             ))}
           </div>

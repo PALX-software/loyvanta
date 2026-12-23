@@ -133,9 +133,9 @@ export default function DirectoryScreen() {
               <LinearGradient colors={CARD_GRADIENTS[index % CARD_GRADIENTS.length]} style={styles.cardImage}>
                 <Text style={styles.cardImageInitial}>{item.name.charAt(0)}</Text>
               </LinearGradient>
-              {item.pointsPerUnit >= 2 && (
-                <View style={styles.premiumBadge}>
-                  <Text style={styles.premiumBadgeText}>★ GANA {item.pointsPerUnit}x</Text>
+              {item.pointsPerUnit > 1 && (
+                <View style={styles.multiplierBadge}>
+                  <Text style={styles.multiplierBadgeText}>★ GANA {item.pointsPerUnit}x</Text>
                 </View>
               )}
               <View style={styles.cardBody}>
@@ -212,7 +212,7 @@ const styles = StyleSheet.create({
   },
   cardImage: { width: "100%", height: 140, alignItems: "center", justifyContent: "center" },
   cardImageInitial: { fontSize: 32, fontWeight: "800", color: "rgba(255,255,255,0.5)" },
-  premiumBadge: {
+  multiplierBadge: {
     position: "absolute",
     top: spacing.sm,
     right: spacing.sm,
@@ -221,7 +221,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.sm,
     paddingVertical: 4,
   },
-  premiumBadgeText: { fontSize: 10, fontWeight: "700", color: colors.primary },
+  multiplierBadgeText: { fontSize: 10, fontWeight: "700", color: colors.primary },
   cardBody: { flexDirection: "row", padding: spacing.md },
   cardCategory: { fontSize: 10, fontWeight: "700", color: colors.secondaryDark, letterSpacing: 0.5 },
   cardName: { fontSize: 15, fontWeight: "700", color: colors.textPrimary, marginTop: 2 },

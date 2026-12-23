@@ -166,10 +166,10 @@ function EliteContent() {
 
   return (
     <div className="mx-auto max-w-2xl px-8 py-10">
-      <p className="text-xs font-bold tracking-wide text-mp-gold-dark">★ MEMBRESÍA PREMIUM</p>
+      <p className="text-xs font-bold tracking-wide text-mp-gold-dark">★ SUSCRIPCIÓN MENSUAL</p>
       <h1 className="mt-1 text-3xl font-bold text-mp-navy">Loyvanta Elite</h1>
       <p className="mt-2 text-sm text-mp-navy/70">
-        Gana el doble de puntos en tus compras, sin esperar a subir de nivel.
+        Gana el doble de puntos en cada compra registrada en locales participantes.
       </p>
 
       {banner && (

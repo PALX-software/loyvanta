@@ -156,8 +156,8 @@ export default function AdminAnalyticsPage() {
             )}
             <Alert
               color="border-mp-navy"
-              label="REPORTE LISTO"
-              title="Análisis de Fin de Semana"
+              label="ACCESO RÁPIDO"
+              title="Reportes financieros"
               description="Consulta el resumen financiero del programa."
             />
           </div>
@@ -210,7 +210,7 @@ export default function AdminAnalyticsPage() {
                       s.engagement >= 90 ? "bg-mp-gold/20 text-mp-gold-dark" : "bg-black/5 text-mp-navy/60"
                     }`}
                   >
-                    {s.engagement >= 90 ? "ALTO ENGAGEMENT" : "ACTIVO"}
+                    {s.engagement >= 90 ? "ALTA PARTICIPACIÓN" : "ACTIVO"}
                   </span>
                 </td>
               </tr>

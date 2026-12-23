@@ -76,9 +76,11 @@ export default function MemberDirectoryPage() {
             {filtered.map((s, i) => (
               <div key={s.id} className="overflow-hidden rounded-2xl bg-white shadow-sm">
                 <div className="relative flex h-32 items-center justify-center" style={{ background: GRADIENTS[i % GRADIENTS.length] }}>
-                  <span className="absolute right-3 top-3 flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[10px] font-bold text-mp-navy">
-                    GANA {s.pointsPerUnit}x ★
-                  </span>
+                  {s.pointsPerUnit > 1 && (
+                    <span className="absolute right-3 top-3 flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[10px] font-bold text-mp-navy">
+                      ★ GANA {s.pointsPerUnit}x
+                    </span>
+                  )}
                   <span className="text-2xl font-bold text-white/70">{s.name.charAt(0)}</span>
                 </div>
                 <div className="p-4">
