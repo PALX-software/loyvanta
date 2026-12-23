@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, onTestFinished, 
 import app from "../src/app";
 import { RateCounters, ipRateKey, ipv6Block48, setRateLimitCapacityForTests } from "../src/lib/authRateLimit";
 import { prisma } from "../src/lib/prisma";
-import { HONEYPOT_FIELD, hashIp } from "../src/routes/publicLeads";
+import { HONEYPOT_FIELD, hashEmailForLog, hashIp } from "../src/routes/publicLeads";
 import { api, resetDb } from "./helpers";
 
 beforeEach(async () => {
@@ -223,6 +223,30 @@ describe("POST /public/leads", () => {
     expect(hashIp("203.0.113.7")).not.toBe(derived);
   });
 
+  it("logs a keyed hash of a capped e-mail, never the e-mail", async () => {
+    process.env.LEADS_MAX_PER_EMAIL_PER_DAY = "1";
+    process.env.LEAD_IP_HASH_KEY = "fixture-lead-ip-key-0123456789abcdef";
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    onTestFinished(() => warn.mockRestore());
+    expect((await api().post("/public/leads").send(validLead())).status).toBe(201);
+    expect((await api().post("/public/leads").send(validLead())).status).toBe(201);
+    expect((await api().post("/public/leads").send({ ...validLead(), email: "Otra@Plaza.example" })).status).toBe(201);
+    expect((await api().post("/public/leads").send({ ...validLead(), email: "otra@plaza.example" })).status).toBe(201);
+    const dropped = warn.mock.calls.filter((c) => String(c[0]).includes("límite diario por correo"));
+    expect(dropped).toHaveLength(2);
+    const logged = JSON.stringify(warn.mock.calls);
+    expect(logged).not.toMatch(/mariana|otra|plaza\.example/i);
+    const [first, second] = dropped.map((c) => (c[1] as { emailHash: string }).emailHash);
+    expect(first).toMatch(/^[0-9a-f]{16}$/);
+    expect(second).toMatch(/^[0-9a-f]{16}$/);
+    expect(first).not.toBe(second);
+    // Not a plain hash of the e-mail: it depends on the key.
+    expect(createHash("sha256").update("mariana@plaza.example").digest("hex")).not.toContain(first);
+    expect(hashEmailForLog("mariana@plaza.example")).toBe(first);
+    process.env.LEAD_IP_HASH_KEY = "another-fixture-key-fedcba9876543210";
+    expect(hashEmailForLog("mariana@plaza.example")).not.toBe(first);
+  });
+
   it("a capped e-mail does not use up the hourly budget", async () => {
     process.env.LEADS_MAX_GLOBAL_PER_HOUR = "4";
     process.env.LEADS_MAX_PER_EMAIL_PER_DAY = "1";
@@ -336,6 +360,29 @@ describe("ipRateKey", () => {
     expect(ipRateKey("2001:db8::")).toBe("2001:db8:0:0::/64");
     expect(ipRateKey("64:ff9b::203.0.113.7")).toBe("64:ff9b:0:0::/64");
     expect(ipRateKey(undefined)).toBe("unknown");
+  });
+
+  it("normalizes the hexadecimal spelling of IPv4-mapped IPv6 too (one counter per IPv4)", () => {
+    for (const spelled of ["::ffff:cb00:7107", "::FFFF:CB00:7107", "0:0:0:0:0:ffff:cb00:7107", "::ffff:cb00:7107%eth0"]) {
+      expect(ipRateKey(spelled)).toBe("203.0.113.7");
+      expect(ipv6Block48(spelled)).toBeNull();
+    }
+    expect(ipRateKey("::ffff:0102:0304")).toBe("1.2.3.4");
+    expect(hashIp("::ffff:cb00:7107")).toBe(hashIp("203.0.113.7"));
+    // Not mapped: other prefixes stay IPv6.
+    expect(ipRateKey("::fffe:cb00:7107")).toBe("0:0:0:0::/64");
+    expect(ipRateKey("1::ffff:cb00:7107")).toBe("1:0:0:0::/64");
+  });
+
+  it("rate-limits the hexadecimal spelling of a mapped IPv4 together with the dotted one", async () => {
+    process.env.LEADS_MAX_PER_IP = "1";
+    app.set("trust proxy", true);
+    onTestFinished(() => app.set("trust proxy", false));
+    const from = (ip: string, body: object) => api().post("/public/leads").set("X-Forwarded-For", ip).send(body);
+    expect((await from("::ffff:203.0.113.7", validLead())).status).toBe(201);
+    expect((await from("::ffff:cb00:7107", { ...validLead(), email: "otra@plaza.example" })).status).toBe(429);
+    expect((await from("203.0.113.7", { ...validLead(), email: "tercera@plaza.example" })).status).toBe(429);
+    expect((await from("203.0.113.8", { ...validLead(), email: "cuarta@plaza.example" })).status).toBe(201);
   });
 });
 

@@ -86,13 +86,25 @@ const leadIpCounters = new RateCounters();
 let leadGlobal = { count: 0, resetAt: 0 };
 
 /**
- * Rate-limit key for an address: IPv4-mapped IPv6 ("::ffff:1.2.3.4") becomes plain IPv4 and
+ * The plain IPv4 address behind an IPv4-mapped IPv6 address, in any spelling
+ * ("::ffff:1.2.3.4", "::ffff:0102:0304", "0:0:0:0:0:ffff:102:304"), or null.
+ */
+export function mappedIpv4(ip: string | undefined): string | null {
+  if (!ip || isIP(ip) !== 6) return null;
+  const groups = expandIpv6(ip.split("%")[0].toLowerCase());
+  if (groups.length !== 8 || groups.slice(0, 5).some((g) => g !== "0") || groups[5] !== "ffff") return null;
+  const [hi, lo] = [parseInt(groups[6], 16), parseInt(groups[7], 16)];
+  return [hi >> 8, hi & 0xff, lo >> 8, lo & 0xff].join(".");
+}
+
+/**
+ * Rate-limit key for an address: IPv4-mapped IPv6 (dotted or hex) becomes plain IPv4 and
  * IPv6 is grouped by its /64 prefix, the block a single subscriber usually controls.
  */
 export function ipRateKey(ip: string | undefined): string {
   if (!ip) return "unknown";
-  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(ip);
-  if (mapped && isIP(mapped[1]) === 4) return mapped[1];
+  const v4 = mappedIpv4(ip);
+  if (v4) return v4;
   if (isIP(ip) !== 6) return ip;
   const groups = expandIpv6(ip.split("%")[0].toLowerCase());
   return `${groups.slice(0, 4).join(":")}::/64`;
@@ -100,7 +112,7 @@ export function ipRateKey(ip: string | undefined): string {
 
 /** The /48 block of an IPv6 address (a typical site allocation), or null for IPv4. */
 export function ipv6Block48(ip: string | undefined): string | null {
-  if (!ip || /^::ffff:\d/i.test(ip) || isIP(ip) !== 6) return null;
+  if (!ip || mappedIpv4(ip) || isIP(ip) !== 6) return null;
   const groups = expandIpv6(ip.split("%")[0].toLowerCase());
   return `${groups.slice(0, 3).join(":")}::/48`;
 }
