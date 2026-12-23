@@ -8,8 +8,9 @@ export const REQUIRED_KEYS = ["DATABASE_URL", "JWT_SECRET", "CLIENT_URL", "IMAGE
 
 /**
  * Variables opcionales que lee server/src. Solo se pasan si están definidas y no vacías.
- * Secretos: STRIPE_*, ANTHROPIC_API_KEY, LEAD_IP_HASH_KEY, LOYVANTA_STORAGE_EMAIL y
- * LOYVANTA_STORAGE_PASSWORD.
+ * Secretos: STRIPE_*, ANTHROPIC_API_KEY, LEAD_IP_HASH_KEY, TOTP_ENCRYPTION_KEY,
+ * LOYVANTA_STORAGE_EMAIL y LOYVANTA_STORAGE_PASSWORD. TOTP_ENCRYPTION_KEY es opcional aquí, pero
+ * la API con plazas no arranca en producción sin ella (server/src/lib/productionConfig.ts).
  * El resto es configuración. LOCAL_UPLOADS_PERSISTENT se excluye a propósito: el disco
  * del contenedor es efímero. PORT y NODE_ENV se fijan aquí.
  */
@@ -35,6 +36,7 @@ export const OPTIONAL_KEYS = [
   "LEADS_MAX_GLOBAL_PER_HOUR",
   "LEADS_MAX_PER_EMAIL_PER_DAY",
   "LEAD_IP_HASH_KEY",
+  "TOTP_ENCRYPTION_KEY",
   "PURCHASE_MXN_DAILY_LIMIT_PER_STORE",
   "PURCHASE_MXN_DAILY_LIMIT_PER_MEMBER",
   "PURCHASES_DAILY_LIMIT_PER_STORE",
