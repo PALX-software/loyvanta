@@ -26,6 +26,9 @@ export default function BrandProfilePage() {
   const [loadFailed, setLoadFailed] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const logoInputRef = useRef<HTMLInputElement>(null);
+  // Imágenes tal como están guardadas: solo se envían si cambian, para que un valor antiguo
+  // que ya no pasa la validación no impida guardar el tagline o los perks.
+  const savedImages = useRef({ logoUrl: "", coverUrl: "" });
 
   function retry() {
     setLoadFailed(false);
@@ -40,6 +43,7 @@ export default function BrandProfilePage() {
         setPerks(store.perks ?? "");
         setLogoUrl(store.logoUrl ?? "");
         setCoverUrl(store.coverUrl ?? "");
+        savedImages.current = { logoUrl: store.logoUrl ?? "", coverUrl: store.coverUrl ?? "" };
       })
       .catch(() => setLoadFailed(true));
   }
@@ -66,10 +70,14 @@ export default function BrandProfilePage() {
     setSaved(false);
     setActionError(null);
     try {
+      const body: Record<string, string> = { tagline, perks };
+      if (logoUrl !== savedImages.current.logoUrl) body.logoUrl = logoUrl;
+      if (coverUrl !== savedImages.current.coverUrl) body.coverUrl = coverUrl;
       await apiFetch("/retailer/store", RETAILER_TOKEN_KEY, {
         method: "PATCH",
-        body: JSON.stringify({ tagline, perks, logoUrl, coverUrl }),
+        body: JSON.stringify(body),
       });
+      savedImages.current = { logoUrl, coverUrl };
       setSaved(true);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : "No se pudieron guardar los cambios.");

@@ -131,6 +131,7 @@ jobs:
         run: node ../design/check-contrast.mjs
       - run: npm ci
       - run: npm run lint
+      - run: npm test
       - run: npx tsc --noEmit
       - run: npm run build
       - name: Verify Cloudflare Pages static export
