@@ -20,7 +20,7 @@ describe("production config", () => {
   const valid = {
     NODE_ENV: "production",
     JWT_SECRET: "a-long-test-secret-not-a-real-credential-123",
-    DATABASE_URL: "postgresql://loyvanta_app:example@example.com:5432/postgres?schema=loyvanta&sslmode=require",
+    DATABASE_URL: "postgresql://loyvanta_api:example@example.com:5432/postgres?schema=loyvanta&sslmode=require",
     CLIENT_URL: "https://loyvanta.example.com",
     CORS_ALLOWED_ORIGINS: "https://admin.example.com",
     IMAGE_STORAGE: "local",
@@ -33,11 +33,18 @@ describe("production config", () => {
   it("rejects a connection to public, a legacy schema, and an elevated Postgres login", () => {
     expect(() => assertProductionEnvironment({ ...valid, DATABASE_URL: valid.DATABASE_URL.replace("schema=loyvanta", "schema=public") })).toThrow();
     expect(() => assertProductionEnvironment({ ...valid, DATABASE_URL: valid.DATABASE_URL.replace("schema=loyvanta", "schema=elevva") })).toThrow();
-    expect(() => assertProductionEnvironment({ ...valid, DATABASE_URL: valid.DATABASE_URL.replace("loyvanta_app", "postgres") })).toThrow();
+    expect(() => assertProductionEnvironment({ ...valid, DATABASE_URL: valid.DATABASE_URL.replace("loyvanta_api", "postgres") })).toThrow();
+    for (const login of ["supabase_admin", "service_role", "authenticator", "loyvanta_runtime", "loyvanta_api_admin", "postgres.loyvanta_api"]) {
+      expect(() => assertProductionEnvironment({ ...valid, DATABASE_URL: valid.DATABASE_URL.replace("loyvanta_api", login) })).toThrow(/loyvanta_api login/);
+    }
+    expect(() => assertProductionEnvironment({
+      ...valid,
+      DATABASE_URL: "postgresql://loyvanta_api.abcdefghijklmnopqrst:example@aws-0-us-east-1.pooler.supabase.com:5432/postgres?schema=loyvanta&sslmode=require",
+    })).not.toThrow();
   });
   it.each([
-    "postgresql://loyvanta_app:example@db.xbdowxyqbukfeewmimgo.supabase.co:5432/postgres?schema=loyvanta&sslmode=require",
-    "postgresql://loyvanta_app.xbdowxyqbukfeewmimgo:example@aws-0-us-west-2.pooler.supabase.com:5432/postgres?schema=loyvanta&sslmode=require",
+    "postgresql://loyvanta_api:example@db.xbdowxyqbukfeewmimgo.supabase.co:5432/postgres?schema=loyvanta&sslmode=require",
+    "postgresql://loyvanta_api.xbdowxyqbukfeewmimgo:example@aws-0-us-west-2.pooler.supabase.com:5432/postgres?schema=loyvanta&sslmode=require",
   ])("rejects the shared Zeqhora project even with a restricted login", (DATABASE_URL) => {
     expect(() => assertProductionEnvironment({ ...valid, DATABASE_URL })).toThrow(/shared Zeqhora database/);
   });

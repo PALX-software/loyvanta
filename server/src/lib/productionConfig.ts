@@ -26,8 +26,10 @@ export function assertProductionEnvironment(env: NodeJS.ProcessEnv = process.env
   }
   if (!["postgresql:", "postgres:"].includes(db.protocol) || db.searchParams.get("schema") !== "loyvanta"
     || db.searchParams.get("sslmode") !== "require"
-    || !db.username || ["postgres", "supabase_admin", "service_role"].includes(db.username.split(".")[0])) {
-    throw new Error("Production DATABASE_URL must use a restricted database login, SSL, and schema=loyvanta.");
+    // Only the restricted API login (member of loyvanta_runtime) is accepted;
+    // on the Supabase pooler the user name is "loyvanta_api.<project-ref>".
+    || decodeURIComponent(db.username).split(".")[0] !== "loyvanta_api") {
+    throw new Error("Production DATABASE_URL must use the restricted loyvanta_api login, SSL, and schema=loyvanta.");
   }
   // The shared Zeqhora project has PUBLIC-executable SECURITY DEFINER
   // functions. An external SQL login must not be enabled there until its
