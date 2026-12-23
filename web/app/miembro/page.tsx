@@ -15,6 +15,7 @@ export default function MemberLoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [unavailable, setUnavailable] = useState(false);
 
   // Preselecciona la plaza de `?plaza=` o la última usada, si sigue disponible; con una sola plaza, esa.
   useEffect(() => {
@@ -22,7 +23,9 @@ export default function MemberLoginPage() {
     if (!list) return;
     const preferred = preferredPlaza();
     const match = list.find((p) => p.slug === preferred) ?? (list.length === 1 ? list[0] : undefined);
+    // La plaza de `?plaza=` o la recordada ya no está en la lista (suspendida o dada de baja).
     // eslint-disable-next-line react-hooks/set-state-in-effect -- la lista llega de la API
+    setUnavailable(!!preferred && !list.some((p) => p.slug === preferred));
     if (match) setPlazaSlug((current) => current || match.slug);
   }, [plazas.plazas]);
 
@@ -65,7 +68,8 @@ export default function MemberLoginPage() {
               id="login-plaza"
               value={plazaSlug}
               onChange={(e) => setPlazaSlug(e.target.value)}
-              disabled={!plazas.plazas}
+              disabled={!plazas.plazas || plazas.plazas.length === 0}
+              aria-describedby={unavailable ? "login-plaza-unavailable" : undefined}
               className="mt-1 w-full rounded-lg border border-black/10 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-mp-navy"
             >
               <option value="">{plazas.plazas ? "Elige tu plaza" : "Cargando plazas…"}</option>
@@ -75,6 +79,14 @@ export default function MemberLoginPage() {
                 </option>
               ))}
             </select>
+            {unavailable && (
+              <p id="login-plaza-unavailable" role="status" className="mt-1 text-xs font-semibold text-red-700">
+                La plaza que elegiste ya no está disponible. Elige otra o comunícate con la administración de tu plaza.
+              </p>
+            )}
+            {plazas.plazas?.length === 0 && (
+              <p role="status" className="mt-1 text-xs text-mp-navy/70">Todavía no hay plazas disponibles.</p>
+            )}
             {plazas.failed && (
               <p role="alert" className="mt-1 text-xs text-red-600">
                 No pudimos cargar las plazas.{" "}
