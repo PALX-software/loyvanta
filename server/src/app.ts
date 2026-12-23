@@ -4,7 +4,7 @@ import express, { NextFunction, Response } from "express";
 import "express-async-errors";
 import multer from "multer";
 import { serveUpload } from "./lib/upload";
-import { ImageError } from "./lib/imageStorage";
+import { ImageError, imageStore } from "./lib/imageStorage";
 import adminRouter from "./routes/admin";
 import assistantRouter, { assistantAdminRouter } from "./routes/assistant";
 import adminAuthRouter from "./routes/adminAuth";
@@ -42,7 +42,12 @@ app.post("/subscription/webhook", express.raw({ type: "application/json" }), han
 app.use(express.json());
 app.get("/uploads/:filename", serveUpload);
 
-app.get("/health", (_req, res) => res.json({ ok: true }));
+// imageUploads is a non-secret capability flag so clients can hide upload controls.
+app.get("/health", (_req, res) => {
+  let imageUploads = false;
+  try { imageUploads = imageStore().uploadsEnabled; } catch { /* misconfigured storage: report uploads as unavailable */ }
+  res.json({ ok: true, imageUploads });
+});
 app.get("/ready", async (_req, res) => {
   try {
     await prisma.user.findFirst({ select: { id: true } });

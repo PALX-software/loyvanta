@@ -4,7 +4,7 @@ import { z } from "zod";
 import { DAILY_LIMIT_MESSAGE, DailyLimitError, recordLimitAlert } from "../lib/fraud";
 import { awardLedgerId, awardPoints, BalanceLimitError, InactiveStoreError, MAX_POINTS } from "../lib/points";
 import { prisma } from "../lib/prisma";
-import { saveUpload, upload } from "../lib/upload";
+import { requireImageUploads, saveUpload, upload } from "../lib/upload";
 import { AuthedRequest, requireRole } from "../middleware/auth";
 
 const router = Router();
@@ -289,6 +289,6 @@ router.post("/points/award", async (req: AuthedRequest, res) => {
   }
 });
 
-router.post("/upload", upload.single("file"), saveUpload);
+router.post("/upload", requireImageUploads, upload.single("file"), saveUpload);
 
 export default router;
