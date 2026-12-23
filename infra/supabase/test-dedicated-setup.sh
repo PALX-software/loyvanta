@@ -113,3 +113,48 @@ END $check$;
 RESET ROLE;
 SQL
 echo "ok: el runtime solo inserta en Lead"
+
+# El runtime solo inserta en SuperAdminAuditLog: la bitácora no se lee, cambia ni borra.
+psql_q -d loyvanta_setup_test <<'SQL'
+INSERT INTO loyvanta."SuperAdmin" ("id", "name", "email", "passwordHash") VALUES ('sa', 'Operador', 'op@example.invalid', 'x');
+SET ROLE loyvanta_runtime;
+INSERT INTO loyvanta."SuperAdminAuditLog" ("id", "superAdminId", "action", "ipHash") VALUES ('log', 'sa', 'PLAZA_CREATE', repeat('0', 64));
+DO $check$ BEGIN
+  BEGIN
+    PERFORM 1 FROM loyvanta."SuperAdminAuditLog";
+    RAISE EXCEPTION 'El runtime pudo leer SuperAdminAuditLog';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    UPDATE loyvanta."SuperAdminAuditLog" SET "action" = 'X';
+    RAISE EXCEPTION 'El runtime pudo cambiar SuperAdminAuditLog';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    DELETE FROM loyvanta."SuperAdminAuditLog";
+    RAISE EXCEPTION 'El runtime pudo borrar SuperAdminAuditLog';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+END $check$;
+RESET ROLE;
+SQL
+echo "ok: el runtime solo inserta en SuperAdminAuditLog"
+
+# Multitenant con datos: la migración manual asigna todo a «plaza-principal» (ACTIVE).
+MT=infra/supabase/migrations-manual/20261224120000_multitenant.sql
+reset_cluster
+python3 "$GEN" --until 20261223150000_provider_subscriptions | psql_q -d loyvanta_setup_test
+psql_q -d loyvanta_setup_test <<'SQL'
+INSERT INTO loyvanta."Admin" ("id", "name", "email", "passwordHash") VALUES ('ad', 'Admin', 'admin@example.invalid', 'x');
+INSERT INTO loyvanta."Store" ("id", "name", "category") VALUES ('st', 'Tienda', 'Moda');
+INSERT INTO loyvanta."User" ("id", "email", "passwordHash", "name", "memberCode", "validUntil")
+VALUES ('us', 'socio@example.invalid', 'x', 'Socio', 'EV-0000-AAA', now());
+INSERT INTO loyvanta."PointsTransaction" ("id", "userId", "amount", "type", "description", "storeId")
+VALUES ('tx', 'us', 10, 'EARN', 'Compra', 'st');
+SQL
+psql_q -d loyvanta_setup_test -f "$MT"
+[[ $(psql -X -At -d loyvanta_setup_test -c "SELECT string_agg(\"plazaId\", ',' ORDER BY 1) FROM (SELECT \"plazaId\" FROM loyvanta.\"Admin\" UNION ALL SELECT \"plazaId\" FROM loyvanta.\"Store\" UNION ALL SELECT \"plazaId\" FROM loyvanta.\"User\" UNION ALL SELECT \"plazaId\" FROM loyvanta.\"PointsTransaction\") t") == "plaza_principal,plaza_principal,plaza_principal,plaza_principal" ]] \
+  || { echo "$MT no asignó los datos a la plaza por omisión" >&2; exit 1; }
+[[ $(psql -X -At -d loyvanta_setup_test -c "SELECT slug || ' ' || status FROM loyvanta.\"Plaza\"") == "plaza-principal ACTIVE" ]] \
+  || { echo "$MT no creó la plaza por omisión" >&2; exit 1; }
+echo "ok: $MT con datos existentes"

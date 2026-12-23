@@ -39,6 +39,11 @@ GRANTS["FraudAlertEvent"] = ("SELECT", "INSERT")
 GRANTS["Lead"] = ("INSERT",)
 # Suscripciones Elite: nunca se borran (se cierran con status CANCELED).
 GRANTS["Subscription"] = ("SELECT", "INSERT", "UPDATE")
+# Superadministradores de plataforma: se crean por CLI y nunca se borran.
+GRANTS["SuperAdmin"] = ("SELECT", "INSERT", "UPDATE")
+# Bitácora del superadministrador: la API solo inserta (createMany, sin RETURNING) y nunca lee,
+# cambia ni borra; se consulta directamente en la base.
+GRANTS["SuperAdminAuditLog"] = ("INSERT",)
 
 
 def migrations(until=None):
