@@ -131,6 +131,15 @@ La compilación falla si el origen HTTPS no está configurado. El build convenci
 
 La API dispone de un contenedor Node.js 22 / Prisma que se puede construir desde `server` con `docker build -t loyvanta-api .`. La imagen no incluye credenciales y ejecuta un usuario no privilegiado. Necesita variables de producción y configurar `IMAGE_STORAGE=supabase` o `IMAGE_STORAGE=disabled` para alojamiento con disco efímero. Solo se admite `IMAGE_STORAGE=local` en producción si se declara `LOCAL_UPLOADS_PERSISTENT=true` y se monta realmente el volumen en `/app/uploads`. Para el primer lanzamiento en Cloudflare Containers se usará `IMAGE_STORAGE=disabled`: la API arranca sin almacenamiento de imágenes, `POST /admin/plaza/upload` y `POST /retailer/upload` responden 503 ("La carga de imágenes aún no está disponible") antes de leer el archivo, `/uploads/*` responde 404 y `/health` devuelve `imageUploads: false`. Los comercios y la plaza se pueden guardar sin logo ni portada. Las imágenes se activarán después con Supabase Storage según `infra/supabase/storage-setup.md`. Si `IMAGE_STORAGE` falta o tiene un valor desconocido, el arranque en producción falla; `disabled` nunca es el valor por omisión. El endpoint `/health` comprueba el proceso y `/ready` la conexión a PostgreSQL. CI comprueba únicamente el arranque de la imagen, sin conectarse a Supabase. No se ha contratado Cloudflare Containers (requiere Workers Paid); la configuración está lista en la sección siguiente. Ni esa configuración ni el Blueprint alternativo de Render crean recursos por sí solos ni demuestran que la API esté desplegada.
 
+### Orden de despliegue: primero la API, después la web
+
+La web identifica los errores de la API por su campo `code` (`FORBIDDEN`, `STORE_INACTIVE`, `TICKET_DUPLICATE`, `BALANCE_LIMIT`, `IDEMPOTENCY_MISMATCH`, `DAILY_LIMIT`, `COUPON_EXPIRED`, `VALIDATION_ERROR`), no por el texto. Una API anterior no envía esos códigos: con ella, la pantalla de compras del comercio cierra la sesión ante «Comercio inactivo» y muestra los rechazos como «sin confirmar». Por eso:
+
+1. Despliega primero la API y comprueba que todas sus instancias ya responden con `code` (por ejemplo, un 403 de otro rol debe traer `"code":"FORBIDDEN"`).
+2. Después integra o publica la web.
+
+Mientras la API no esté publicada, los portales no funcionan con ninguna versión, así que la primera publicación no tiene este problema. Solo `isSessionRejected` acepta temporalmente el texto «Forbidden» de la API anterior.
+
 ## API en Cloudflare Containers
 
 El Worker de [infra/cloudflare-api](infra/cloudflare-api/README.md) (`loyvanta-api`) arranca la imagen de `server/Dockerfile` en Cloudflare Containers (política `durable_object`, dos instancias `basic`) y le reenvía el tráfico. No cambia el código de la API. Nada de esto está desplegado todavía.
