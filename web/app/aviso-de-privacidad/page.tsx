@@ -22,7 +22,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 function EmailLink() {
   return (
-    <a className="font-semibold text-lv-primary underline underline-offset-2" href={`mailto:${PRIVACY_EMAIL}`}>
+    <a className="font-semibold text-lv-primary underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lv-primary" href={`mailto:${PRIVACY_EMAIL}`}>
       {PRIVACY_EMAIL}
     </a>
   );
@@ -66,7 +66,7 @@ export default function AvisoDePrivacidad() {
             <li>Tu rol (administración de plaza, locatario u otro), el plan que te interesa y tu mensaje.</li>
           </ul>
           <p>
-            Para prevenir abusos también registramos la fecha de envío, el identificador del navegador (user agent) y una huella
+            Para prevenir abusos también registramos la fecha de envío y de aceptación de este aviso, el identificador del navegador (user agent) y una huella
             cifrada (seudonimizada) de la dirección IP, a partir de la cual no podemos ver la dirección. No guardamos la dirección IP. No solicitamos datos personales
             sensibles ni financieros.
           </p>
@@ -126,7 +126,7 @@ export default function AvisoDePrivacidad() {
         </Section>
 
         <p>
-          <Link href="/" className="text-label-lg text-lv-primary underline underline-offset-2">
+          <Link href="/" className="text-label-lg text-lv-primary underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lv-primary">
             Volver al inicio
           </Link>
         </p>
