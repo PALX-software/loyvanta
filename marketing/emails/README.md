@@ -11,7 +11,7 @@
 
 Lógica de condiciones y envíos en el plan de campaña.
 
-Los textos solo describen funciones reales: los niveles Silver, Gold y Platinum dependen del saldo de puntos (0, 5,000 y 15,000), bajan si un canje deja el saldo por debajo del mínimo y no traen beneficios propios; el único beneficio de Elite es el doble de puntos en compras registradas ($199 MXN al mes, IVA incluido, y se conserva hasta el fin del periodo pagado si se cancela). `web/scripts/marketing-copy.test.mjs` falla si reaparecen promesas de beneficios que el producto no tiene, y `web/scripts/email-contrast.test.mjs` si un texto queda con contraste menor a 4.5:1 sobre su fondo.
+Los textos solo describen funciones reales: los niveles Silver, Gold y Platinum dependen del saldo de puntos (0, 5,000 y 15,000), bajan si un canje deja el saldo por debajo del mínimo y no traen beneficios propios; el único beneficio de Elite es el doble de puntos en compras registradas ($230.84 MXN al mes, IVA incluido —$199 + IVA—, y se conserva hasta el fin del periodo pagado si se cancela). `web/scripts/marketing-copy.test.mjs` falla si reaparecen promesas de beneficios que el producto no tiene, y `web/scripts/email-contrast.test.mjs` si un texto queda con contraste menor a 4.5:1 sobre su fondo.
 
 ## Merge tags a reemplazar en tu ESP
 

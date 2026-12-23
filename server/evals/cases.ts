@@ -97,7 +97,7 @@ export const CASES: EvalCase[] = [
     tools: ["get_my_wallet_summary"], facts: [720] },
   { id: "member-elite-price", role: "user", tags: ["docs", "member"],
     prompt: "¿Cuánto cuesta Loyvanta Elite y qué incluye?",
-    tools: ["search_knowledge_base"], facts: [199, ["2x", "doble"]] },
+    tools: ["search_knowledge_base"], facts: [230.84, "iva", ["2x", "doble"]] },
   { id: "member-checkin", role: "user", tags: ["docs", "member"],
     prompt: "Hice check-in y no me dio puntos, ¿por qué puede ser?",
     tools: ["search_knowledge_base"], facts: [["60 metros", "60 m"], "30 minutos"] },

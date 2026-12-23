@@ -2,6 +2,7 @@ import { Response, Router } from "express";
 import { AuthedRequest, requireRole } from "../middleware/auth";
 import { prisma } from "../lib/prisma";
 import { isEliteNow } from "../lib/elite";
+import { ELITE_BASE_MXN, ELITE_IVA_RATE } from "../lib/elitePrice";
 import Stripe from "stripe";
 import {
   cancelStripeSubscription,
@@ -40,6 +41,8 @@ router.get("/", async (req: AuthedRequest, res) => {
     // When true, Elite ends at renewsAt instead of renewing (the member canceled).
     cancelAtPeriodEnd: isElite && user.subscriptionCancelAtPeriodEnd,
     priceMxn: ELITE_PRICE_MXN_CENTS / 100,
+    priceBaseMxn: ELITE_BASE_MXN,
+    ivaRate: ELITE_IVA_RATE,
     configured: isStripeConfigured(),
   });
 });

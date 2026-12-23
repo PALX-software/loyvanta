@@ -67,7 +67,7 @@ describe("knowledge base retrieval", () => {
   it("finds Elite pricing", () => {
     const [top] = knowledgeBase().search("cuánto cuesta loyvanta elite al mes", "user");
     expect(top.docId).toBe("elite");
-    expect(top.text).toContain("199");
+    expect(top.text).toContain("$230.84 MXN al mes, IVA incluido");
   });
 
   it("explains the daily purchase limit to a retailer without the admin details", () => {
