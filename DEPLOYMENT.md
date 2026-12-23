@@ -33,6 +33,14 @@ Loyvanta ya tiene su propio proyecto Supabase, en una cuenta y organización exc
 4. Tras el primer despliegue, comprobar a través del pooler `current_setting('search_path')` = `loyvanta` y probar el asistente (usa consultas SQL sin esquema).
 5. Las migraciones futuras se aplican con una URL de operador (rol `postgres`) guardada aparte, nunca con la cuenta del runtime. Cada tabla nueva necesita, en la misma entrega, RLS, la política y los permisos mínimos de `loyvanta_runtime`, y su entrada en `GRANTS` de `infra/supabase/dedicated-setup.py`.
 
+### Formulario de contacto de la landing (tabla `Lead`)
+
+- La landing pública envía el formulario «Agenda una demo» a `POST /public/leads` (sin autenticación, validación estricta, honeypot, aviso de privacidad obligatorio y límite por IP: `LEADS_MAX_PER_IP`, 5 por defecto, en una ventana de `LEADS_RATE_WINDOW_MS`, 1 hora). La IP nunca se guarda: solo un HMAC con una clave derivada de `JWT_SECRET`. No hay endpoint de lectura; por ahora las solicitudes se consultan directamente en la base con una cuenta de operador.
+- La migración `20261223120000_leads` crea `Lead`. `loyvanta_runtime` solo recibe `INSERT` (la API usa `createMany`, que no pide `RETURNING`), con RLS y la política habitual.
+- Para el proyecto ya inicializado, el operador ejecuta [infra/supabase/migrations-manual/20261223120000_lead.sql](infra/supabase/migrations-manual/20261223120000_lead.sql) (rol `postgres`, una transacción idempotente que registra la migración con su checksum y termina con la verificación completa) y después `python3 infra/supabase/dedicated-setup.py --verify`. No se ha ejecutado contra Supabase. Se regenera con `python3 infra/supabase/dedicated-setup.py --incremental 20261223120000_leads`; CI (`infra/supabase/test-dedicated-setup.sh`) comprueba que coincide con el generador, que es idempotente y que deja el mismo esquema que una inicialización completa.
+- El origen de la landing es el mismo `CLIENT_URL` (`https://loyvanta.zeqhora.com`), así que CORS no requiere cambios. El Worker de Cloudflare ya pasa `LEADS_MAX_PER_IP` y `LEADS_RATE_WINDOW_MS` si se definen.
+- **Bloqueo antes de integrar en `master`:** el aviso de privacidad (`web/app/aviso-de-privacidad/page.tsx`) muestra el marcador `[correo de privacidad pendiente]`. El responsable debe definir el correo para derechos ARCO (y confirmar domicilio, plazo de conservación de 12 meses y proveedores) antes de publicar.
+
 Pendiente de endurecer: `sslmode=require` cifra pero no valida el certificado; para validarlo, incluir la CA de Supabase en la imagen y usar `sslrootcert` con `sslaccept=strict`.
 
 ## Base de datos (inventario del proyecto compartido)

@@ -21,10 +21,30 @@ const jetBrainsMono = JetBrains_Mono({
   display: "swap",
 });
 
+const TITLE = "Loyvanta — Programa de lealtad para plazas comerciales en México";
+const DESCRIPTION =
+  "Programa de lealtad por puntos para plazas comerciales: tus visitantes suman puntos en cada local participante y los canjean dentro de la plaza. Mide visitas y recompras por local sin instalar nada en caja.";
+
 export const metadata: Metadata = {
-  title: "Loyvanta by Zeqhora — Tu membresía de beneficios",
-  description:
-    "Acumula puntos, desbloquea niveles y disfruta beneficios exclusivos en tus tiendas favoritas del centro comercial con Loyvanta.",
+  metadataBase: new URL("https://loyvanta.zeqhora.com"),
+  title: { default: TITLE, template: "%s · Loyvanta" },
+  description: DESCRIPTION,
+  applicationName: "Loyvanta",
+  openGraph: {
+    type: "website",
+    locale: "es_MX",
+    siteName: "Loyvanta by Zeqhora",
+    title: TITLE,
+    description: DESCRIPTION,
+    url: "/",
+    images: [{ url: "/og.png", width: 1200, height: 630, alt: "Loyvanta, programa de lealtad para plazas comerciales" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: TITLE,
+    description: DESCRIPTION,
+    images: ["/og.png"],
+  },
 };
 
 export default function RootLayout({
@@ -34,7 +54,7 @@ export default function RootLayout({
 }>) {
   return (
     <html
-      lang="es"
+      lang="es-MX"
       className={`${fraunces.variable} ${plusJakartaSans.variable} ${jetBrainsMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col bg-mp-surface font-sans text-lv-on-surface">{children}</body>
