@@ -1,0 +1,89 @@
+# Plazas: alta, cuentas y suspensión
+
+Cómo da de alta y administra plazas la superadministración de la plataforma. El diseño está en
+[docs/adr-multitenant.md](../adr-multitenant.md). Aplica solo a Loyvanta: no se mezcla con los
+datos de Zeqhora ni de SchoolCoins.
+
+## Qué es una plaza
+
+- Cada plaza es un inquilino aislado: sus socios, saldos, locatarios, cupones, campañas,
+  alertas y métricas no se comparten con otras plazas.
+- Un socio tiene una cuenta por plaza. El mismo correo puede registrarse en dos plazas y
+  tendrá dos cuentas con saldos distintos.
+- Estados:
+  - **En preparación (`DRAFT`)**: solo entra su administración. No aparece en la lista de
+    plazas de la app ni del inicio de sesión de socios, y sus locatarios no pueden entrar.
+  - **Activa (`ACTIVE`)**: abierta a socios y locatarios.
+  - **Suspendida (`SUSPENDED`)**: nadie de la plaza puede entrar; las sesiones abiertas se
+    cierran en la siguiente petición con el mensaje «Esta plaza está suspendida». No se borra
+    ningún dato.
+
+## Desde el portal `/superadmin` (forma habitual)
+
+1. Inicia sesión con tu correo, contraseña y el código de tu app de autenticación.
+2. **Nueva plaza**: nombre, identificador (minúsculas, números y guiones; aparece en el inicio
+   de sesión y en los enlaces `?plaza=`) y ciudad. Créala en preparación mientras la
+   administración carga el perfil y los locatarios; actívala cuando esté lista.
+3. En el detalle de la plaza:
+   - **Crear cuenta de administración**: nombre y correo. La contraseña temporal se muestra
+     **una sola vez**: cópiala y entrégala por un medio seguro (no por chat grupal ni correo
+     sin cifrar). Al entrar por primera vez, la persona debe cambiarla.
+   - **Crear locatario**: datos del local y de su responsable. Igual que arriba, la contraseña
+     temporal se muestra una sola vez y se cambia en el primer acceso.
+   - **Activar o desactivar** un locatario.
+   - **Suspender** o **activar** la plaza, y corregir su nombre o ciudad.
+4. El perfil completo de la plaza (razón social, RFC, contacto, logotipo) lo mantiene su propia
+   administración en `/admin/plaza`. El identificador y el estado solo los cambia la
+   superadministración.
+
+La superadministración no ve datos personales de socios (solo conteos), no lee las solicitudes
+de demo y no puede mover puntos ni canjear.
+
+## Respaldo por línea de comandos (operador)
+
+Desde `server/`, con la cadena de conexión de operador en `DATABASE_URL`. Sin `--production`
+los scripts se niegan a usar una base que no sea local.
+
+```bash
+# Primer superadministrador (no hay alta por HTTP)
+npm run superadmin:create -- --email <correo> --name "<nombre>" --production
+
+# Plaza con su primera cuenta de administración (activa; --draft para dejarla en preparación)
+npm run plaza:create -- --slug plaza-centro --name "Plaza Centro" --city Puebla \
+  --admin-email <correo> --admin-name "<nombre>" --production
+
+# Suspender y reactivar
+npm run plaza:suspend -- --slug plaza-centro --production
+npm run plaza:suspend -- --slug plaza-centro --reactivate --production
+```
+
+Las contraseñas temporales se imprimen una sola vez y no quedan guardadas en claro. Las acciones
+por línea de comandos no pasan por la bitácora del portal: anota quién y cuándo en el registro
+de operación del equipo.
+
+## Bitácora
+
+Cada acción del portal (`LOGIN`, `SETUP_COMPLETE`, `PLAZA_CREATE`, `PLAZA_UPDATE`,
+`PLAZA_SUSPEND`, `PLAZA_ACTIVATE`, `ADMIN_CREATE`, `STORE_CREATE`, `STORE_ACTIVATE`,
+`STORE_DEACTIVATE`) queda en `SuperAdminAuditLog` en la misma transacción. La API solo puede
+insertar en esa tabla. Para revisarla, usa la conexión de operador en una transacción de solo
+lectura:
+
+```sql
+BEGIN TRANSACTION READ ONLY;
+SET LOCAL statement_timeout = '15s';
+SELECT l."createdAt", s.email AS superadmin, l.action, p.slug AS plaza, l."targetType", l."targetId"
+FROM loyvanta."SuperAdminAuditLog" l
+JOIN loyvanta."SuperAdmin" s ON s.id = l."superAdminId"
+LEFT JOIN loyvanta."Plaza" p ON p.id = l."plazaId"
+ORDER BY l."createdAt" DESC
+LIMIT 100;
+ROLLBACK;
+```
+
+## Si se pierde el segundo factor
+
+No hay recuperación por el portal ni, por ahora, un script de restablecimiento (pendiente). Mientras
+tanto, otra persona con superadministración sigue operando, y un operador crea una cuenta nueva con
+`npm run superadmin:create -- … --production` para quien perdió el acceso. Registra el cambio en el
+registro de operación del equipo.
