@@ -12,10 +12,6 @@ const multipliers = [
   { value: 3, label: "3.0x" },
 ];
 
-function generatePassword() {
-  return Math.random().toString(36).slice(2, 10) + "!A1";
-}
-
 export default function NuevoLocatarioPage() {
   const router = useRouter();
   const [legalName, setLegalName] = useState("");
@@ -55,9 +51,10 @@ export default function NuevoLocatarioPage() {
     e.preventDefault();
     setError(null);
     setSaving(true);
-    const password = generatePassword();
     try {
-      await apiFetch("/admin/stores", ADMIN_TOKEN_KEY, {
+      // La contraseña temporal la genera la API; se muestra solo aquí y el locatario debe
+      // cambiarla al entrar por primera vez.
+      const created = await apiFetch<{ retailer: { email: string } | null; temporaryPassword?: string }>("/admin/stores", ADMIN_TOKEN_KEY, {
         method: "POST",
         body: JSON.stringify({
           name: brandName,
@@ -68,10 +65,11 @@ export default function NuevoLocatarioPage() {
           logoUrl: logoUrl || undefined,
           coverUrl: coverUrl || undefined,
           pointsPerUnit: multiplier,
-          retailer: { name: repName, email: repEmail, password },
+          retailer: { name: repName, email: repEmail },
         }),
       });
-      setCredentials({ email: repEmail, password });
+      if (!created.temporaryPassword) throw new Error("El comercio se registró, pero no recibimos la contraseña temporal. Pide a la administración de la plataforma que genere una nueva.");
+      setCredentials({ email: created.retailer?.email ?? repEmail, password: created.temporaryPassword });
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo registrar el comercio");
     } finally {
@@ -85,12 +83,16 @@ export default function NuevoLocatarioPage() {
         <p className="text-sm font-bold text-mp-gold">★ ALTA DE LOCATARIO</p>
         <h1 className="mt-2 text-2xl font-bold text-mp-navy">Comercio registrado con éxito</h1>
         <div className="mt-6 rounded-2xl bg-white p-6 text-left shadow-sm">
-          <p className="text-sm text-mp-navy/60">
-            Comparte estas credenciales temporales con el locatario para que acceda al Panel de comercio.
+          <p role="status" className="text-sm text-mp-navy/70">
+            Entrega estas credenciales al locatario por un medio seguro. La contraseña temporal solo se muestra ahora;
+            al entrar al Panel de comercio se le pedirá cambiarla por una de al menos 8 caracteres.
           </p>
           <div className="mt-4 rounded-lg bg-mp-surface p-4 text-sm">
             <p><span className="font-semibold text-mp-navy">Correo:</span> {credentials.email}</p>
-            <p className="mt-1"><span className="font-semibold text-mp-navy">Contraseña temporal:</span> {credentials.password}</p>
+            <p className="mt-1">
+              <span className="font-semibold text-mp-navy">Contraseña temporal:</span>{" "}
+              <span data-testid="retailer-temporary-password" className="select-all font-mono font-bold text-mp-navy">{credentials.password}</span>
+            </p>
           </div>
         </div>
         <button
