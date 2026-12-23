@@ -2,13 +2,14 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { api, isUnauthorized, setUnauthorizedHandler } from "../api/client";
 import { AuthUser } from "../api/types";
+import { savePlaza } from "../lib/plazaStorage";
 import { clearToken, getToken, migrateLegacyToken, setToken } from "../lib/tokenStorage";
 
 interface AuthContextValue {
   user: AuthUser | null;
   isLoading: boolean;
-  login: (email: string, password: string) => Promise<void>;
-  register: (name: string, email: string, password: string) => Promise<void>;
+  login: (plazaSlug: string, email: string, password: string) => Promise<void>;
+  register: (plazaSlug: string, name: string, email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -80,14 +81,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(authUser);
   }
 
-  async function login(email: string, password: string) {
-    const { data } = await api.post("/auth/login", { email, password });
-    await persistSession(data.token, data.user);
+  async function login(plazaSlug: string, email: string, password: string) {
+    const { data } = await api.post("/auth/login", { plazaSlug, email, password });
+    await savePlaza(plazaSlug);
+    await persistSession(data.token, { ...data.user, plaza: data.plaza });
   }
 
-  async function register(name: string, email: string, password: string) {
-    const { data } = await api.post("/auth/register", { name, email, password });
-    await persistSession(data.token, data.user);
+  async function register(plazaSlug: string, name: string, email: string, password: string) {
+    const { data } = await api.post("/auth/register", { plazaSlug, name, email, password });
+    await savePlaza(plazaSlug);
+    await persistSession(data.token, { ...data.user, plaza: data.plaza });
   }
 
   return (
