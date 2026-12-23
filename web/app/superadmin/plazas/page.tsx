@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { apiFetch, SUPERADMIN_TOKEN_KEY } from "../../lib/api";
+import { ApiError, apiFetch, SUPERADMIN_TOKEN_KEY } from "../../lib/api";
 import { LoadingState, useApiResource } from "../../lib/resource";
-import { Field, StatusBadge } from "../ui";
+import { Field, FormError, StatusBadge } from "../ui";
+import { slugFromName } from "../../lib/slug";
 
 interface PlazaSummary {
   id: string;
@@ -16,17 +17,6 @@ interface PlazaSummary {
 }
 
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-
-/** Propone un identificador a partir del nombre: minúsculas, sin acentos y con guiones. */
-function slugFromName(name: string) {
-  return name
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 48);
-}
 
 export default function SuperAdminPlazasPage() {
   const plazas = useApiResource<PlazaSummary[]>("superadmin", "/superadmin/plazas");
@@ -91,7 +81,7 @@ function NewPlazaForm({ onCreated }: { onCreated: () => void }) {
   const [slugTouched, setSlugTouched] = useState(false);
   const [city, setCity] = useState("");
   const [status, setStatus] = useState<"ACTIVE" | "DRAFT">("DRAFT");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ message: string; field: "slug" | null } | null>(null);
   const [saving, setSaving] = useState(false);
   const effectiveSlug = slugTouched ? slug : slugFromName(name);
 
@@ -99,7 +89,7 @@ function NewPlazaForm({ onCreated }: { onCreated: () => void }) {
     e.preventDefault();
     setError(null);
     if (!SLUG.test(effectiveSlug) || effectiveSlug.length < 3) {
-      return setError("El identificador usa de 3 a 48 letras minúsculas, números y guiones (ej. plaza-centro).");
+      return setError({ message: "El identificador usa de 3 a 48 letras minúsculas, números y guiones (ej. plaza-centro).", field: "slug" });
     }
     setSaving(true);
     try {
@@ -109,7 +99,11 @@ function NewPlazaForm({ onCreated }: { onCreated: () => void }) {
       });
       onCreated();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "No pudimos crear la plaza.");
+      // 409: ya existe una plaza con ese identificador.
+      setError({
+        message: err instanceof Error ? err.message : "No pudimos crear la plaza.",
+        field: err instanceof ApiError && err.status === 409 ? "slug" : null,
+      });
     } finally {
       setSaving(false);
     }
@@ -124,6 +118,7 @@ function NewPlazaForm({ onCreated }: { onCreated: () => void }) {
         value={effectiveSlug}
         onChange={(v) => { setSlugTouched(true); setSlug(v); }}
         required
+        errorId={error?.field === "slug" ? "new-plaza-error" : undefined}
       />
       <Field id="plaza-city" label="Ciudad" value={city} onChange={setCity} />
       <div>
@@ -138,7 +133,7 @@ function NewPlazaForm({ onCreated }: { onCreated: () => void }) {
           <option value="ACTIVE">Activa (abierta a socios y locatarios)</option>
         </select>
       </div>
-      {error && <p role="alert" className="text-xs font-semibold text-red-600 sm:col-span-2">{error}</p>}
+      <FormError id="new-plaza-error" message={error?.message ?? null} className="sm:col-span-2" />
       <div className="sm:col-span-2">
         <button type="submit" disabled={saving} className="rounded-lg bg-mp-navy px-5 py-2.5 text-xs font-bold text-white disabled:opacity-60">
           {saving ? "Creando..." : "Crear plaza"}

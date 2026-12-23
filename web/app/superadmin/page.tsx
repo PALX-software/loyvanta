@@ -6,13 +6,14 @@ import { useState } from "react";
 import SessionNotice from "../components/SessionNotice";
 import { ApiError, apiFetch, setToken, SUPERADMIN_TOKEN_KEY } from "../lib/api";
 import { loginErrorMessage } from "../lib/loginError";
-import { Field } from "./ui";
+import { Field, FormError } from "./ui";
 
 const MIN_PASSWORD = 12;
+const EXPIRED = "Pasaron más de 10 minutos. Vuelve a iniciar sesión para continuar.";
 
 type LoginResponse =
   | { token: string }
-  | { setupRequired: true; setupToken: string; totpConfigured: boolean };
+  | { setupRequired: true; setupToken: string; totpConfigured: boolean; passwordChangeRequired?: boolean };
 
 /** Llamada con el token de configuración, que solo vive en memoria mientras dura esta pantalla. */
 async function setupFetch<T>(path: string, setupToken: string, body?: object) {
@@ -29,8 +30,8 @@ export default function SuperAdminLoginPage() {
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [askCode, setAskCode] = useState(false);
-  const [setup, setSetup] = useState<{ token: string; totpConfigured: boolean } | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [setup, setSetup] = useState<{ token: string; totpConfigured: boolean; passwordChangeRequired: boolean } | null>(null);
+  const [error, setError] = useState<{ message: string; field: "code" | "credentials" | null } | null>(null);
   const [loading, setLoading] = useState(false);
 
   async function handleSubmit(e: React.FormEvent) {
@@ -44,18 +45,26 @@ export default function SuperAdminLoginPage() {
       });
       if ("setupRequired" in data) {
         setPassword("");
-        setSetup({ token: data.setupToken, totpConfigured: data.totpConfigured });
+        setCode("");
+        setAskCode(false);
+        // Una API anterior no enviaba passwordChangeRequired: entonces se pide siempre.
+        setSetup({ token: data.setupToken, totpConfigured: data.totpConfigured, passwordChangeRequired: data.passwordChangeRequired ?? true });
         return;
       }
       setToken(SUPERADMIN_TOKEN_KEY, data.token);
       router.push("/superadmin/plazas");
     } catch (err) {
-      if (err instanceof ApiError && (err.code === "TOTP_REQUIRED" || err.code === "TOTP_INVALID")) {
+      if (err instanceof ApiError && err.code === "TOTP_REQUIRED") {
+        // Contraseña correcta: falta el código. No es un error de la persona.
         setAskCode(true);
         setCode("");
-        setError(err.message);
+        setError(null);
+      } else if (err instanceof ApiError && err.code === "TOTP_INVALID") {
+        setAskCode(true);
+        setCode("");
+        setError({ message: err.message, field: "code" });
       } else {
-        setError(loginErrorMessage(err));
+        setError({ message: loginErrorMessage(err), field: err instanceof ApiError && err.status === 401 ? "credentials" : null });
       }
     } finally {
       setLoading(false);
@@ -67,9 +76,14 @@ export default function SuperAdminLoginPage() {
       <Setup
         setupToken={setup.token}
         totpConfigured={setup.totpConfigured}
+        passwordChangeRequired={setup.passwordChangeRequired}
         onDone={(token) => {
           setToken(SUPERADMIN_TOKEN_KEY, token);
           router.push("/superadmin/plazas");
+        }}
+        onCancel={() => {
+          setSetup(null);
+          setError(null);
         }}
       />
     );
@@ -85,20 +99,23 @@ export default function SuperAdminLoginPage() {
         <SessionNotice />
 
         <div className="mt-6 space-y-4">
-          <Field id="sa-email" label="Correo" type="email" value={email} onChange={setEmail} autoComplete="username" />
-          <Field id="sa-password" label="Contraseña" type="password" value={password} onChange={setPassword} autoComplete="current-password" />
+          <Field id="sa-email" label="Correo" type="email" value={email} onChange={setEmail} autoComplete="username" errorId={error?.field === "credentials" ? LOGIN_ERROR_ID : undefined} />
+          <Field id="sa-password" label="Contraseña" type="password" value={password} onChange={setPassword} autoComplete="current-password" errorId={error?.field === "credentials" ? LOGIN_ERROR_ID : undefined} />
           {askCode && (
             <Field
               id="sa-code"
-              label="Código de tu app de autenticación"
+              label="Código de 6 dígitos de tu app de autenticación"
               value={code}
-              onChange={setCode}
+              onChange={(v) => setCode(v.replace(/\D/g, ""))}
               autoComplete="one-time-code"
               inputMode="numeric"
+              maxLength={6}
+              autoFocus
+              errorId={error?.field === "code" ? LOGIN_ERROR_ID : undefined}
             />
           )}
 
-          {error && <p role="alert" className="text-xs font-semibold text-red-600">{error}</p>}
+          <FormError id={LOGIN_ERROR_ID} message={error?.message ?? null} />
 
           <button
             type="submit"
@@ -113,18 +130,31 @@ export default function SuperAdminLoginPage() {
   );
 }
 
-function Setup({ setupToken, totpConfigured, onDone }: {
+const LOGIN_ERROR_ID = "sa-login-error";
+const SETUP_ERROR_ID = "sa-setup-error";
+
+/** Texto de la configuración según lo que falte en la cuenta. */
+function setupIntro(needsQr: boolean, needsPassword: boolean) {
+  if (needsQr && needsPassword) return "Es tu primer acceso: activa la verificación en dos pasos y cambia tu contraseña temporal.";
+  if (needsQr) return "Tu verificación en dos pasos no está activa. Configúrala de nuevo con tu app de autenticación para continuar.";
+  return "Tu contraseña es temporal. Confirma con el código de tu app de autenticación y elige una nueva para continuar.";
+}
+
+function Setup({ setupToken, totpConfigured, passwordChangeRequired, onDone, onCancel }: {
   setupToken: string;
   totpConfigured: boolean;
+  passwordChangeRequired: boolean;
   onDone: (token: string) => void;
+  onCancel: () => void;
 }) {
   const [secret, setSecret] = useState<{ secret: string; otpauthUri: string } | null>(null);
   const [code, setCode] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ message: string; field: "code" | "password" | "confirm" | null } | null>(null);
   const [busy, setBusy] = useState(false);
   const needsQr = !totpConfigured;
+  const needsPassword = passwordChangeRequired;
 
   async function generate() {
     setError(null);
@@ -132,7 +162,7 @@ function Setup({ setupToken, totpConfigured, onDone }: {
     try {
       setSecret(await setupFetch<{ secret: string; otpauthUri: string }>("/superadmin/auth/setup/totp", setupToken));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "No pudimos generar el código QR.");
+      setError({ message: err instanceof ApiError && err.status === 401 ? EXPIRED : err instanceof Error ? err.message : "No pudimos generar el código QR.", field: null });
     } finally {
       setBusy(false);
     }
@@ -141,16 +171,20 @@ function Setup({ setupToken, totpConfigured, onDone }: {
   async function complete(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    if (newPassword.length < MIN_PASSWORD) return setError(`La contraseña nueva debe tener al menos ${MIN_PASSWORD} caracteres.`);
-    if (newPassword !== confirm) return setError("Las contraseñas nuevas no coinciden.");
+    if (needsPassword) {
+      if (newPassword.length < MIN_PASSWORD) return setError({ message: `La contraseña nueva debe tener al menos ${MIN_PASSWORD} caracteres.`, field: "password" });
+      if (newPassword !== confirm) return setError({ message: "Las contraseñas nuevas no coinciden.", field: "confirm" });
+    }
     setBusy(true);
     try {
-      const data = await setupFetch<{ token: string }>("/superadmin/auth/setup/complete", setupToken, { code, newPassword });
+      const data = await setupFetch<{ token: string }>("/superadmin/auth/setup/complete", setupToken, needsPassword ? { code, newPassword } : { code });
       onDone(data.token);
     } catch (err) {
-      setError(err instanceof ApiError && err.status === 401
-        ? "Pasaron más de 10 minutos. Vuelve a iniciar sesión para continuar."
-        : err instanceof Error ? err.message : "No pudimos completar la configuración.");
+      const apiCode = err instanceof ApiError ? err.code : undefined;
+      setError({
+        message: err instanceof ApiError && err.status === 401 ? EXPIRED : err instanceof Error ? err.message : "No pudimos completar la configuración.",
+        field: apiCode === "TOTP_INVALID" ? "code" : apiCode === "PASSWORD_UNCHANGED" || apiCode === "PASSWORD_REQUIRED" ? "password" : null,
+      });
     } finally {
       setBusy(false);
     }
@@ -161,9 +195,7 @@ function Setup({ setupToken, totpConfigured, onDone }: {
       <form onSubmit={complete} className="w-full max-w-md rounded-2xl bg-white p-8 shadow-xl">
         <p className="text-xs font-bold tracking-wide text-mp-navy/70">LOYVANTA · PLATAFORMA</p>
         <h1 className="mt-1 text-xl font-bold text-mp-navy">Configura tu acceso</h1>
-        <p className="mt-1 text-sm text-mp-navy/70">
-          Es tu primer acceso: activa la verificación en dos pasos y cambia tu contraseña temporal.
-        </p>
+        <p className="mt-1 text-sm text-mp-navy/70">{setupIntro(needsQr, needsPassword)}</p>
 
         {needsQr && (
           <div className="mt-6 rounded-xl bg-mp-surface p-4">
@@ -195,12 +227,28 @@ function Setup({ setupToken, totpConfigured, onDone }: {
         )}
 
         <div className="mt-6 space-y-4">
-          <p className="text-sm font-semibold text-mp-navy">{needsQr ? "2. Confirma y elige tu contraseña" : "Confirma y elige tu contraseña"}</p>
-          <Field id="setup-code" label="Código de 6 dígitos" value={code} onChange={setCode} autoComplete="one-time-code" inputMode="numeric" />
-          <Field id="setup-password" label="Contraseña nueva (mínimo 12 caracteres)" type="password" value={newPassword} onChange={setNewPassword} autoComplete="new-password" />
-          <Field id="setup-confirm" label="Confirma la contraseña nueva" type="password" value={confirm} onChange={setConfirm} autoComplete="new-password" />
+          <p className="text-sm font-semibold text-mp-navy">
+            {needsQr ? "2. " : ""}{needsPassword ? "Confirma y elige tu contraseña" : "Confirma con un código"}
+          </p>
+          <Field
+            id="setup-code"
+            label="Código de 6 dígitos"
+            value={code}
+            onChange={(v) => setCode(v.replace(/\D/g, ""))}
+            autoComplete="one-time-code"
+            inputMode="numeric"
+            maxLength={6}
+            autoFocus={!needsQr}
+            errorId={error?.field === "code" ? SETUP_ERROR_ID : undefined}
+          />
+          {needsPassword && (
+            <>
+              <Field id="setup-password" label={`Contraseña nueva (mínimo ${MIN_PASSWORD} caracteres)`} type="password" value={newPassword} onChange={setNewPassword} autoComplete="new-password" errorId={error?.field === "password" ? SETUP_ERROR_ID : undefined} />
+              <Field id="setup-confirm" label="Confirma la contraseña nueva" type="password" value={confirm} onChange={setConfirm} autoComplete="new-password" errorId={error?.field === "confirm" ? SETUP_ERROR_ID : undefined} />
+            </>
+          )}
 
-          {error && <p role="alert" className="text-xs font-semibold text-red-600">{error}</p>}
+          <FormError id={SETUP_ERROR_ID} message={error?.message ?? null} />
 
           <button
             type="submit"
@@ -208,6 +256,9 @@ function Setup({ setupToken, totpConfigured, onDone }: {
             className="w-full rounded-lg bg-mp-navy py-3 text-sm font-bold text-white transition hover:bg-mp-navy-light disabled:opacity-60"
           >
             {busy ? "Guardando..." : "Activar y entrar"}
+          </button>
+          <button type="button" onClick={onCancel} className="w-full text-xs font-semibold text-mp-navy/70 hover:text-mp-navy">
+            Volver al inicio de sesión
           </button>
         </div>
       </form>

@@ -42,8 +42,8 @@ test.describe("Portal de la plataforma (superadministración)", () => {
     await page.getByLabel("Contraseña").fill(SUPERADMIN.password);
     await page.getByRole("button", { name: "Ingresar" }).click();
     // Without a code the API asks for it.
-    await expect(page.getByLabel("Código de tu app de autenticación")).toBeVisible();
-    await page.getByLabel("Código de tu app de autenticación").fill(totp(DEMO_TOTP_SECRET));
+    await expect(page.getByLabel(/Código de 6 dígitos/)).toBeVisible();
+    await page.getByLabel(/Código de 6 dígitos/).fill(totp(DEMO_TOTP_SECRET));
     await page.getByRole("button", { name: "Ingresar" }).click();
 
     await expect(page).toHaveURL(/\/superadmin\/plazas$/);
@@ -61,55 +61,110 @@ test.describe("Portal de la plataforma (superadministración)", () => {
     await page.getByRole("link", { name: /Plaza Ribera/ }).click();
 
     await expect(page.getByRole("heading", { name: "Plaza Ribera" })).toBeVisible();
+    page.on("dialog", (dialog) => dialog.accept());
     await page.getByLabel("Nombre de quien administra").fill("Gerencia Ribera");
     await page.getByLabel("Correo de quien administra").fill("gerencia.ribera@demo.com");
     await page.getByRole("button", { name: "Crear cuenta de administración" }).click();
-    const temporary = page.getByTestId("temporary-password");
-    await expect(temporary).toBeVisible();
+    const cards = page.getByTestId("temporary-password-card");
+    await expect(cards).toHaveCount(1);
     await expect(page.getByText("no se volverá a mostrar")).toBeVisible();
-    const password = (await temporary.textContent())?.trim() ?? "";
+    const password = (await cards.first().getByTestId("temporary-password").textContent())?.trim() ?? "";
     expect(password).toHaveLength(20);
-    await page.getByRole("button", { name: "Ya la guardé" }).click();
-    await expect(temporary).toHaveCount(0);
 
+    // A second account created right away does not hide the first password.
     await page.getByLabel("Nombre del local").fill("Papelería Faro");
     await page.getByLabel("Categoría").fill("Papelería");
     await page.getByLabel("Nombre del responsable").fill("Responsable Faro");
     await page.getByLabel("Correo del responsable").fill("faro@demo.com");
     await page.getByRole("button", { name: "Crear locatario" }).click();
-    await expect(page.getByTestId("temporary-password")).toBeVisible();
-    await page.getByRole("button", { name: "Ya la guardé" }).click();
+    await expect(cards).toHaveCount(2);
+    await expect(cards.nth(0)).toContainText("Gerencia Ribera");
+    await expect(cards.nth(0).getByTestId("temporary-password")).toHaveText(password);
+    await expect(cards.nth(1)).toContainText("Papelería Faro");
+    const retailerPassword = (await cards.nth(1).getByTestId("temporary-password").textContent())?.trim() ?? "";
+    expect(retailerPassword).toHaveLength(20);
+    expect(retailerPassword).not.toBe(password);
+    // Each one is dismissed on its own.
+    await cards.nth(0).getByRole("button", { name: "Ya la entregué" }).click();
+    await expect(cards).toHaveCount(1);
+    await expect(cards.first()).toContainText("Papelería Faro");
+    await cards.first().getByRole("button", { name: "Ya la entregué" }).click();
+    await expect(cards).toHaveCount(0);
+
     await page.getByRole("button", { name: "Desactivar Papelería Faro" }).click();
     await expect(page.getByRole("button", { name: "Activar Papelería Faro" })).toBeVisible();
 
     // The new admin must replace the temporary password before using the panel.
     const adminPage = await page.context().newPage();
-    await adminPage.goto("/admin");
-    await adminPage.getByLabel("Correo").fill("gerencia.ribera@demo.com");
-    await adminPage.getByLabel("Contraseña").fill(password);
-    await adminPage.getByRole("button", { name: "Ingresar" }).click();
-    await expect(adminPage).toHaveURL(/\/admin\/contrasena$/);
-    await adminPage.getByLabel("Contraseña temporal").fill(password);
-    await adminPage.getByLabel("Contraseña nueva", { exact: true }).fill("ribera-nueva-2026");
-    await adminPage.getByLabel("Confirma la contraseña nueva").fill("ribera-nueva-2026");
-    await adminPage.getByRole("button", { name: "Guardar contraseña" }).click();
-    await expect(adminPage).toHaveURL(/\/admin\/dashboard$/);
+    const changeTemporary = async (temporary: string, definitive: string) => {
+      await adminPage.goto("/admin");
+      await adminPage.getByLabel("Correo").fill("gerencia.ribera@demo.com");
+      await adminPage.getByLabel("Contraseña").fill(temporary);
+      await adminPage.getByRole("button", { name: "Ingresar" }).click();
+      await expect(adminPage).toHaveURL(/\/admin\/contrasena$/);
+      await adminPage.getByLabel("Contraseña temporal").fill(temporary);
+      await adminPage.getByLabel(/^Contraseña nueva/).fill(definitive);
+      await adminPage.getByLabel("Confirma la contraseña nueva").fill(definitive);
+      await adminPage.getByRole("button", { name: "Guardar contraseña" }).click();
+      // The change revokes the old token; the page keeps working with the new one.
+      await expect(adminPage).toHaveURL(/\/admin\/dashboard$/);
+      await expect(adminPage.getByTestId("plaza-name")).toHaveText("Plaza Ribera");
+    };
+    await changeTemporary(password, "ribera-nueva-2026");
+    await adminPage.reload();
     await expect(adminPage.getByTestId("plaza-name")).toHaveText("Plaza Ribera");
 
+    // A new temporary password closes the admin's open session and must be changed again.
+    await page.getByRole("button", { name: "Generar nueva contraseña temporal para Gerencia Ribera" }).click();
+    await expect(cards).toHaveCount(1);
+    const resetPassword = (await cards.first().getByTestId("temporary-password").textContent())?.trim() ?? "";
+    expect(resetPassword).toHaveLength(20);
+    await adminPage.reload();
+    await expect(adminPage).toHaveURL(/\/admin$/);
+    await changeTemporary(resetPassword, "ribera-otra-2026");
+    await cards.first().getByRole("button", { name: "Ya la entregué" }).click();
+
     // Suspending the plaza closes that admin's session with a clear reason.
-    page.on("dialog", (dialog) => dialog.accept());
     await page.getByRole("button", { name: "Suspender plaza" }).click();
     await expect(page.getByText("Suspendida").first()).toBeVisible();
     await adminPage.reload();
     await expect(adminPage).toHaveURL(/\/admin$/);
     await adminPage.getByLabel("Correo").fill("gerencia.ribera@demo.com");
-    await adminPage.getByLabel("Contraseña").fill("ribera-nueva-2026");
+    await adminPage.getByLabel("Contraseña").fill("ribera-otra-2026");
     await adminPage.getByRole("button", { name: "Ingresar" }).click();
-    await expect(adminPage.getByRole("alert").filter({ hasText: "suspendida" }).first()).toBeVisible();
+    await expect(adminPage.getByRole("alert").filter({ hasText: "Tu plaza está suspendida. Comunícate con el equipo de Loyvanta." }).first()).toBeVisible();
 
     // A suspended plaza is not offered to members.
     await adminPage.goto("/miembro");
     await expect(adminPage.getByLabel("Plaza").locator("option", { hasText: "Plaza Alameda" })).toHaveCount(1);
     await expect(adminPage.getByLabel("Plaza").locator("option", { hasText: "Plaza Ribera" })).toHaveCount(0);
+    // A link or a remembered choice for the suspended plaza says it is no longer available.
+    await adminPage.goto("/miembro?plaza=plaza-ribera");
+    await expect(adminPage.getByText("La plaza que elegiste ya no está disponible")).toBeVisible();
+    await expect(adminPage.getByLabel("Plaza")).toHaveValue("");
+    // Member sign-in in that plaza is refused with the plaza reason, without revealing accounts.
+    const suspendedLogin = await request.post(`${E2E_API_URL}/auth/login`, {
+      data: { plazaSlug: "plaza-ribera", email: "nadie@demo.com", password: "demo1234" },
+    });
+    expect(suspendedLogin.status()).toBe(403);
+    expect((await suspendedLogin.json()).code).toBe("PLAZA_SUSPENDED");
+  });
+
+  test("el código TOTP admite solo 6 dígitos, recibe el foco y su error queda enlazado al campo", async ({ page }) => {
+    await page.goto("/superadmin");
+    await page.getByLabel("Correo").fill(SUPERADMIN.email);
+    await page.getByLabel("Contraseña").fill(SUPERADMIN.password);
+    await page.getByRole("button", { name: "Ingresar" }).click();
+    const code = page.getByLabel("Código de 6 dígitos de tu app de autenticación");
+    await expect(code).toBeFocused();
+    await expect(code).toHaveAttribute("maxlength", "6");
+    // Asking for the code is not shown as an error.
+    await expect(page.locator("#sa-login-error")).toHaveCount(0);
+    await code.pressSequentially("12a3456789");
+    await expect(code).toHaveValue("123456");
+    await page.getByRole("button", { name: "Ingresar" }).click();
+    await expect(page.locator("#sa-login-error")).toContainText("no es válido");
+    await expect(code).toHaveAttribute("aria-invalid", "true");
+    await expect(code).toHaveAttribute("aria-describedby", "sa-login-error");
   });
 });
