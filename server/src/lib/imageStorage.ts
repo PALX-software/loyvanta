@@ -5,7 +5,19 @@ import { z } from "zod";
 
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const BUCKET = "loyvanta-stores";
-const KEY = /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9]{13}-[0-9]{1,10})\.(?:jpg|jpeg|png|webp)$/i;
+const KEY_PATTERN = "(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9]{13}-[0-9]{1,10})\\.(?:jpg|jpeg|png|webp)";
+const KEY = new RegExp(`^${KEY_PATTERN}$`, "i");
+/** Ruta que devuelve el endpoint de carga ("/uploads/<clave>"); no admite consulta ni otro origen. */
+const UPLOAD_PATH = new RegExp(`^/uploads/${KEY_PATTERN}$`, "i");
+
+/**
+ * Campos de imagen de perfiles (logo, portada, fachada): solo vacío, null o una ruta devuelta
+ * por la carga. Evita URLs externas (rastreadores) y esquemas como javascript:.
+ */
+export const imageUrlSchema = z
+  .union([z.literal(""), z.string().regex(UPLOAD_PATH, "La imagen debe subirse con el botón de carga")])
+  .nullable()
+  .optional();
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const uploadsDir = path.join(__dirname, "..", "..", "uploads");
 
