@@ -28,9 +28,19 @@ import { AuthedRequest } from "./middleware/auth";
 
 const app = express();
 
-// In production the API runs behind exactly one reverse proxy (the Cloudflare Worker in
-// infra/cloudflare-api, which replaces X-Forwarded-For with CF-Connecting-IP); trust that
-// single hop so req.ip is the client's address (used by the login rate limits).
+// En producción la API corre detrás de exactamente un proxy de confianza, así que se confía
+// en un solo salto y req.ip es la última entrada de X-Forwarded-For (la usan los límites de
+// inicio de sesión, registro y leads):
+// - Google Cloud Run (plan actual, infra/gcp-cloud-run): el Google Front End agrega la IP
+//   real del cliente al final de X-Forwarded-For; lo que el cliente haya enviado queda a la
+//   izquierda y se ignora. El DNS de la API debe apuntar a Cloud Run SIN el proxy de
+//   Cloudflare (nube gris): con la nube naranja, la última entrada sería una IP de Cloudflare
+//   compartida por muchos usuarios y el límite por IP bloquearía el login de todos a la vez.
+//   Si se pone un balanceador HTTPS externo delante, este agrega su propia IP al final: subir
+//   este valor a 2 y desplegar con `--ingress internal-and-cloud-load-balancing` para que
+//   nadie llegue directo a la URL run.app.
+// - Cloudflare Containers (alternativa, infra/cloudflare-api): el Worker reemplaza
+//   X-Forwarded-For por CF-Connecting-IP (una sola entrada).
 if (process.env.NODE_ENV === "production") app.set("trust proxy", 1);
 
 // Only verified web origins may make browser requests in production. Native clients
@@ -54,13 +64,30 @@ app.get("/health", (_req, res) => {
   try { imageUploads = imageStore().uploadsEnabled; } catch { /* misconfigured storage: report uploads as unavailable */ }
   res.json({ ok: true, imageUploads });
 });
+// /ready es público: se guarda el resultado unos segundos para que una ráfaga de peticiones
+// no gaste las pocas conexiones de la base (loyvanta_api admite 5). Las peticiones que
+// llegan mientras se comprueba comparten la misma consulta.
+export const READY_CACHE_MS = 5000;
+let readyCache: { ok: boolean; at: number } | undefined;
+let readyCheck: Promise<boolean> | undefined;
+export function resetReadyCache() {
+  readyCache = undefined;
+  readyCheck = undefined;
+}
+async function databaseReady(): Promise<boolean> {
+  if (readyCache && Date.now() - readyCache.at < READY_CACHE_MS) return readyCache.ok;
+  readyCheck ??= prisma.user.findFirst({ select: { id: true } })
+    .then(() => true, () => false)
+    .then((ok) => {
+      readyCache = { ok, at: Date.now() };
+      readyCheck = undefined;
+      return ok;
+    });
+  return readyCheck;
+}
 app.get("/ready", async (_req, res) => {
-  try {
-    await prisma.user.findFirst({ select: { id: true } });
-    res.json({ ok: true });
-  } catch {
-    res.status(503).json({ ok: false });
-  }
+  if (await databaseReady()) res.json({ ok: true });
+  else res.status(503).json({ ok: false });
 });
 
 app.use("/public", publicLeadsRouter);
@@ -107,16 +134,16 @@ app.use(async (err: any, req: AuthedRequest, res: Response, _next: NextFunction)
     // (e.g. PATCH /admin/stores/:id with an unknown id) is a 404 and must not log the client out.
     try {
       if (!(await sessionAccountExists(req))) {
-        return res.status(401).json({ error: "Session no longer valid, please log in again" });
+        return res.status(401).json({ error: "Tu sesión ya no es válida. Inicia sesión de nuevo." });
       }
       return res.status(404).json({ error: "No encontrado" });
     } catch (lookupErr) {
       console.error(lookupErr);
-      return res.status(500).json({ error: "Internal server error" });
+      return res.status(500).json({ error: "Ocurrió un error en el servidor. Intenta de nuevo más tarde." });
     }
   }
   console.error(err);
-  res.status(500).json({ error: "Internal server error" });
+  res.status(500).json({ error: "Ocurrió un error en el servidor. Intenta de nuevo más tarde." });
 });
 
 export default app;

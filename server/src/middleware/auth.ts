@@ -31,7 +31,7 @@ function decode(req: AuthedRequest): TokenPayload | null {
 
 export function requireAuth(req: AuthedRequest, res: Response, next: NextFunction) {
   const payload = decode(req);
-  if (!payload) return res.status(401).json({ error: "Invalid or expired token" });
+  if (!payload) return res.status(401).json({ error: "Tu sesión no es válida o ya venció. Inicia sesión de nuevo." });
   req.userId = payload.sub;
   req.role = payload.role ?? "user";
   next();
@@ -40,8 +40,8 @@ export function requireAuth(req: AuthedRequest, res: Response, next: NextFunctio
 export function requireRole(role: Role) {
   return (req: AuthedRequest, res: Response, next: NextFunction) => {
     const payload = decode(req);
-    if (!payload) return res.status(401).json({ error: "Invalid or expired token" });
-    if (payload.role !== role) return res.status(403).json({ error: "Forbidden" });
+    if (!payload) return res.status(401).json({ error: "Tu sesión no es válida o ya venció. Inicia sesión de nuevo." });
+    if (payload.role !== role) return res.status(403).json({ error: "No tienes permiso para realizar esta acción.", code: "FORBIDDEN" });
     req.userId = payload.sub;
     req.role = payload.role;
     next();

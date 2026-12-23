@@ -2,6 +2,7 @@ import { Response, Router } from "express";
 import { AuthedRequest, requireRole } from "../middleware/auth";
 import { prisma } from "../lib/prisma";
 import { isEliteNow } from "../lib/elite";
+import { ELITE_BASE_MXN, ELITE_IVA_RATE } from "../lib/elitePrice";
 import Stripe from "stripe";
 import {
   cancelStripeSubscription,
@@ -12,6 +13,7 @@ import {
   isStripeResourceMissing,
   isLiveStripeStatus,
   isTerminalStripeStatus,
+  hasEliteStripePrice,
   stripePeriodEnd,
   stripeUnavailableBody,
   toLocalSubscriptionStatus,
@@ -40,6 +42,8 @@ router.get("/", async (req: AuthedRequest, res) => {
     // When true, Elite ends at renewsAt instead of renewing (the member canceled).
     cancelAtPeriodEnd: isElite && user.subscriptionCancelAtPeriodEnd,
     priceMxn: ELITE_PRICE_MXN_CENTS / 100,
+    priceBaseMxn: ELITE_BASE_MXN,
+    ivaRate: ELITE_IVA_RATE,
     configured: isStripeConfigured(),
   });
 });
@@ -57,7 +61,7 @@ export async function stripeConfirm(req: AuthedRequest, res: Response) {
   const stripe = getStripe();
   const sessionId = typeof req.query.session_id === "string" ? req.query.session_id : undefined;
   if (!stripe || !sessionId) {
-    return res.status(400).json({ error: "Falta session_id" });
+    return res.status(400).json({ error: "Falta el identificador de la sesión de pago." });
   }
 
   let session: Stripe.Checkout.Session;
@@ -162,6 +166,10 @@ export async function stripeResume(req: AuthedRequest, res: Response) {
       data: { subscriptionStatus: toLocalSubscriptionStatus(current?.status ?? "canceled"), subscriptionCancelAtPeriodEnd: false },
     }, user.stripeSubscriptionId);
     return res.status(409).json({ error: "Tu suscripción ya terminó. Suscríbete de nuevo para recuperar Elite." });
+  }
+  if (!hasEliteStripePrice(current)) {
+    // A subscription at another amount (an old price) is never renewed.
+    return res.status(409).json({ error: "Esta suscripción tiene un precio anterior y no se puede reanudar. Al terminar tu periodo pagado podrás suscribirte de nuevo.", code: "ELITE_OLD_PRICE" });
   }
 
   let updated: Stripe.Subscription;

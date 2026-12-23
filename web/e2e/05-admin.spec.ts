@@ -8,8 +8,8 @@ test.describe("Portal de administración", () => {
 
   test("abre el dashboard", async ({ page }) => {
     await page.goto("/admin/dashboard");
-    await expect(page.getByRole("heading", { name: "Vista General" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Ranking de Locatarios" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Vista general" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Ranking de locatarios" })).toBeVisible();
   });
 
   test("abre las métricas del Asistente", async ({ page }) => {
@@ -18,7 +18,7 @@ test.describe("Portal de administración", () => {
     await expect(page.getByRole("heading", { name: "Asistente Loyvanta" })).toBeVisible();
     await page.getByRole("link", { name: /MÉTRICAS DEL ASISTENTE/ }).click();
     await expect(page).toHaveURL(/\/admin\/dashboard\/asistente\/metricas$/);
-    await expect(page.getByRole("heading", { name: "Métricas del Asistente" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Métricas del asistente" })).toBeVisible();
     await expect(page.getByRole("group", { name: "Periodo" })).toBeVisible();
     await expect(page.getByText("Tasa de error")).toBeVisible();
   });

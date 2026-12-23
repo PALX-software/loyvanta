@@ -14,7 +14,7 @@ interface Props {
   redeemDisabled?: boolean;
 }
 
-const typeLabel: Record<CouponType, string> = {
+export const typeLabel: Record<CouponType, string> = {
   DISCOUNT: "Descuento",
   CASHBACK: "Bonificación",
   PERK: "Beneficio",

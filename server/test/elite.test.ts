@@ -100,7 +100,7 @@ describe("Loyvanta Elite 2x on purchases", () => {
     const { userId, award } = await setup("ACTIVE");
     const results = await Promise.all([award({ amountSpent: 50, ticketReference: "D-1" }), award({ amountSpent: 50, ticketReference: " d-1 " })]);
     expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
-    await award({ amountSpent: 50, ticketReference: "D-1" }).expect(409, { error: "Ticket ya registrado" });
+    await award({ amountSpent: 50, ticketReference: "D-1" }).expect(409, { error: "Ticket ya registrado", code: "TICKET_DUPLICATE" });
     expect((await prisma.user.findUniqueOrThrow({ where: { id: userId } })).points).toBe(100);
     expect(await prisma.pointsTransaction.count()).toBe(1);
   });
@@ -109,7 +109,7 @@ describe("Loyvanta Elite 2x on purchases", () => {
     const { userId, award } = await setup("ACTIVE");
     await prisma.user.update({ where: { id: userId }, data: { points: MAX_POINTS - 15 } });
     // 10 base points would fit, but the Elite credit is 20.
-    await award({ amountSpent: 10, ticketReference: "L-1" }).expect(409, { error: "El saldo excedería el límite permitido" });
+    await award({ amountSpent: 10, ticketReference: "L-1" }).expect(409, { error: "El saldo excedería el límite permitido", code: "BALANCE_LIMIT" });
     expect(await prisma.pointsTransaction.count()).toBe(0);
     await award({ amountSpent: 7, ticketReference: "L-1" }).expect(200);
     expect((await prisma.user.findUniqueOrThrow({ where: { id: userId } })).points).toBe(MAX_POINTS - 1);

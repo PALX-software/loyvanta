@@ -58,7 +58,7 @@ export default function ComercioAnalyticsPage() {
     },
     {
       icon: "👥",
-      title: "Analiza tu Audiencia",
+      title: "Analiza tu audiencia",
       description: `${Math.round(analytics.repeatRate)}% de tus clientes son recurrentes. Lánzales una promoción de lealtad.`,
       show: true,
     },
@@ -67,19 +67,19 @@ export default function ComercioAnalyticsPage() {
   return (
     <div className="mx-auto max-w-6xl px-8 py-10">
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold uppercase tracking-wide">Resumen de Métricas</h1>
+        <h1 className="text-xl font-bold uppercase tracking-wide">Resumen de métricas</h1>
         <span className="text-xs text-black/40">Histórico</span>
       </div>
 
       <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-        <MetricCard label="Puntos Canjeados" value={analytics.pointsRedeemed.toLocaleString("es-MX")} progress={Math.min((analytics.pointsRedeemed / Math.max(analytics.pointsIssued, 1)) * 100, 100)} />
-        <MetricCard label="Clientes Recurrentes" value={`${analytics.repeatRate.toFixed(1)}%`} progress={analytics.repeatRate} />
-        <MetricCard label="Canjes de Promos" value={analytics.promotionRedemptions.toLocaleString("es-MX")} progress={Math.min(analytics.promotionRedemptions * 10, 100)} />
+        <MetricCard label="Puntos canjeados" value={analytics.pointsRedeemed.toLocaleString("es-MX")} progress={Math.min((analytics.pointsRedeemed / Math.max(analytics.pointsIssued, 1)) * 100, 100)} />
+        <MetricCard label="Clientes recurrentes" value={`${analytics.repeatRate.toFixed(1)}%`} progress={analytics.repeatRate} />
+        <MetricCard label="Canjes de promociones" value={analytics.promotionRedemptions.toLocaleString("es-MX")} progress={Math.min(analytics.promotionRedemptions * 10, 100)} />
       </div>
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[1.6fr_1fr]">
         <div className="rounded-2xl bg-white p-6 shadow-sm">
-          <h2 className="text-sm font-bold uppercase tracking-wide">Insights de Audiencia</h2>
+          <h2 className="text-sm font-bold uppercase tracking-wide">Hábitos de tu audiencia</h2>
           <p className="mt-1 text-xs text-black/40">Visitas registradas por día de la semana, de lunes a domingo (hora del centro de México).</p>
 
           <div className="mt-8 flex items-end justify-between gap-4" style={{ height: 160 }}>
@@ -125,12 +125,12 @@ export default function ComercioAnalyticsPage() {
       <div className="mt-8 grid gap-6 lg:grid-cols-[1.6fr_1fr]">
         <div className="rounded-2xl bg-white p-6 shadow-sm">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold uppercase tracking-wide">Gestión de Campañas</h2>
+            <h2 className="text-sm font-bold uppercase tracking-wide">Gestión de campañas</h2>
             <Link
               href="/comercio/dashboard/promotions"
               className="rounded-lg bg-black px-4 py-2 text-xs font-bold tracking-wide text-white hover:bg-black/80"
             >
-              + NUEVA PROMO
+              + NUEVA PROMOCIÓN
             </Link>
           </div>
 
@@ -149,7 +149,7 @@ export default function ComercioAnalyticsPage() {
         </div>
 
         <div className="rounded-2xl bg-mp-surface p-6">
-          <h2 className="text-sm font-bold uppercase tracking-wide">✨ Próximos Pasos</h2>
+          <h2 className="text-sm font-bold uppercase tracking-wide">✨ Próximos pasos</h2>
           <div className="mt-4 space-y-3">
             {nextSteps.map((s) => (
               <div key={s.title} className="flex gap-3 rounded-xl bg-white p-4 shadow-sm">

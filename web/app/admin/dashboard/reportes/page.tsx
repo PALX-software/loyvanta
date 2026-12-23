@@ -19,7 +19,7 @@ export default function ReportesPage() {
 
   return (
     <div className="mx-auto max-w-6xl px-8 py-10">
-      <h1 className="text-2xl font-bold text-mp-navy">Reportes Financieros</h1>
+      <h1 className="text-2xl font-bold text-mp-navy">Reportes financieros</h1>
       <p className="mt-2 text-sm text-mp-navy/60">
         Resumen del pasivo de puntos y actividad económica del programa de lealtad.
       </p>
@@ -43,7 +43,7 @@ export default function ReportesPage() {
       <div className="mt-8 rounded-2xl bg-white p-6 shadow-sm">
         <p className="text-sm font-bold text-mp-navy">Nota</p>
         <p className="mt-2 text-sm text-mp-navy/60">
-          {metrics.totalMembers.toLocaleString("es-MX")} miembros han generado {metrics.totalVisits.toLocaleString("es-MX")}{" "}
+          {metrics.totalMembers.toLocaleString("es-MX")} socios han generado {metrics.totalVisits.toLocaleString("es-MX")}{" "}
           visitas registradas en la plaza hasta la fecha.
         </p>
       </div>

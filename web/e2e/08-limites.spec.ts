@@ -4,7 +4,7 @@ import { login, PASSWORD } from "./helpers";
 
 // Límites diarios antifraude, medidos en pesos gastados (por defecto $150,000 MXN por socio y
 // tienda al día y $300,000 en la plaza), sin importar Elite ni la tasa de la tienda.
-// Atelier Wellness (retailer@demo.com) otorga 2 pts por peso: un ticket de $30,000 son
+// Raíz Bienestar (retailer@demo.com) otorga 2 pts por peso: un ticket de $30,000 son
 // 60,000 pts y se acredita; el límite se alcanza al pasar de $150,000 en el día.
 // Se usa a Ana (EV-4471-QW2) para no alterar el saldo de Javier. Corre después de las
 // demás pruebas de compras (que suman unos cientos de pesos de Ana en esta tienda).
@@ -110,7 +110,7 @@ test.describe("Portal de administración: alertas", () => {
     // The cashier retried the same day: still a single limit alert for this member and store.
     const limitRows = page.getByRole("row").filter({ hasText: LIMIT_KIND }).filter({ hasText: MEMBER.code });
     await expect(limitRows).toHaveCount(1);
-    await expect(limitRows).toContainText("Atelier Wellness");
+    await expect(limitRows).toContainText("Raíz Bienestar");
     await expect(limitRows).toContainText("Intentó $25,000.00 MXN");
     await expect(limitRows).toContainText("límite $150,000.00");
     await expect(page.getByText("Ana García")).toHaveCount(0);

@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import { api, isNoResponse, isUnauthorized, serverMessage } from "../api/client";
 import { ClaimRewardResult, HistoryItem, Reward, WalletCoupon, WalletData } from "../api/types";
+import { typeLabel } from "../components/CouponCard";
 import MembershipCard from "../components/MembershipCard";
 import { confirmAsync, notify } from "../lib/dialogs";
 import { colors, radius, spacing, typography } from "../theme";
@@ -41,7 +42,7 @@ function claimErrorMessage(err: unknown) {
   }
   if (status === 404) return "Esta recompensa venció o ya no está disponible.";
   if (status === 400) return "No pudimos confirmar el costo de la recompensa. Actualizamos el catálogo; inténtalo de nuevo.";
-  if (status === 403) return "Esta sesión no permite obtener recompensas. Inicia sesión como miembro.";
+  if (status === 403) return "Esta sesión no permite obtener recompensas. Inicia sesión como socio.";
   if (status === 429) return "Hay demasiadas solicitudes. Espera un momento y revisa tu billetera.";
   return "Ocurrió un problema al obtener la recompensa. Revisa tu billetera antes de volver a intentarlo.";
 }
@@ -245,14 +246,14 @@ export default function WalletScreen() {
       />
 
       <View style={styles.sectionHeader}>
-        <Text style={styles.sectionTitle}>Cupones Activos</Text>
+        <Text style={styles.sectionTitle}>Cupones activos</Text>
         <Text style={styles.sectionLink}>VER TODOS</Text>
       </View>
       {coupons.length === 0 && <Text style={styles.emptyText}>No tienes cupones activos por ahora.</Text>}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
         {coupons.map((c) => (
           <View key={c.id} style={styles.couponCard}>
-            <Text style={styles.couponTag}>{(c.store ?? c.type).toUpperCase()}</Text>
+            <Text style={styles.couponTag}>{(c.store ?? typeLabel[c.type]).toUpperCase()}</Text>
             <Text style={styles.couponValue}>{c.value}</Text>
             <Text style={styles.couponTitle}>{c.title}</Text>
             <Text style={styles.couponExpiry}>Expira {daysUntil(c.expiresAt)}</Text>
@@ -323,7 +324,7 @@ export default function WalletScreen() {
       {perks.length > 0 && (
         <>
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Accesos Rápidos</Text>
+            <Text style={styles.sectionTitle}>Accesos rápidos</Text>
           </View>
           <View style={styles.perksRow}>
             {perks.map((p) => (
@@ -337,7 +338,7 @@ export default function WalletScreen() {
       )}
 
       <View style={styles.sectionHeader}>
-        <Text style={styles.sectionTitle}>Actividad Reciente</Text>
+        <Text style={styles.sectionTitle}>Actividad reciente</Text>
       </View>
       {history.map((h) => (
         <View key={h.id} style={styles.historyRow}>

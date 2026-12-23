@@ -15,7 +15,10 @@ interface SubscriptionData {
   canResume: boolean;
   provider: Provider | null;
   pendingCheckout: { provider: Provider; url: string } | null;
+  /** Total mensual que se cobra, con IVA incluido. */
   priceMxn: number;
+  /** Precio antes de IVA (solo para el desglose). */
+  priceBaseMxn?: number;
   providers: Record<Provider, boolean>;
   defaultProvider: Provider;
 }
@@ -35,6 +38,9 @@ const CANCEL_CONFIRM =
   "¿Cancelar tu suscripción Loyvanta Elite?\n\nYa no se te volverá a cobrar. Conservas Elite y el doble de puntos hasta el fin del periodo que ya pagaste.";
 const CANCEL_CONFIRM_MP =
   "Con Mercado Pago la cancelación es definitiva: no podrás reanudarla, pero podrás suscribirte de nuevo cuando termine el periodo.";
+
+const formatMxn = (pesos: number) =>
+  pesos.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const formatDate = (iso: string) =>
   new Date(iso).toLocaleDateString("es-MX", { day: "2-digit", month: "long", year: "numeric" });
@@ -181,7 +187,7 @@ function EliteContent() {
           {sub.isElite ? (
             <>
               <span className="rounded-full bg-mp-gold px-3 py-1 text-[10px] font-bold text-mp-navy">ACTIVA</span>
-              <p className="mt-4 text-2xl font-bold">Eres miembro Elite</p>
+              <p className="mt-4 text-2xl font-bold">Eres socio Elite</p>
               {sub.renewsAt && (
                 <p className="mt-1 text-sm text-white/60">
                   {sub.cancelAtPeriodEnd
@@ -193,9 +199,12 @@ function EliteContent() {
           ) : (
             <>
               <p className="flex flex-wrap items-baseline gap-x-2 text-4xl font-bold">
-                ${sub.priceMxn.toLocaleString("es-MX")}
+                ${formatMxn(sub.priceMxn)}
                 <span className="whitespace-nowrap text-base font-medium text-white/80">MXN al mes, IVA incluido</span>
               </p>
+              {typeof sub.priceBaseMxn === "number" && (
+                <p className="mt-1 text-sm text-white/80">(${sub.priceBaseMxn.toLocaleString("es-MX")} + IVA)</p>
+              )}
               <p className="mt-1 text-sm text-white/80">
                 Se renueva cada mes. Si cancelas, conservas Elite hasta el fin del periodo pagado.
               </p>

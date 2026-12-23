@@ -69,12 +69,12 @@ export default function CouponAction({ benefit, className, refreshList }: Props)
       let message = "No pudimos confirmar la operación. Revisa tu billetera antes de volver a intentarlo.";
       if (error instanceof ApiError && error.status < 500) {
         if (error.status === 401) message = "Tu sesión venció. Inicia sesión de nuevo.";
-        else if (error.status === 403) message = "Esta sesión no permite canjear beneficios. Inicia sesión como miembro.";
+        else if (error.status === 403) message = "Esta sesión no permite canjear beneficios. Inicia sesión como socio.";
         else if (error.status === 429) message = "Hay demasiadas solicitudes. Espera un momento y revisa tu billetera.";
         else if (claim && error.status === 409) message = "El saldo, el costo o la disponibilidad cambiaron. Actualiza tu billetera.";
         else if (claim && error.status === 404) message = "Esta recompensa venció o ya no está disponible.";
         else if (claim) message = "No se pudo obtener esta recompensa. Actualiza tu billetera.";
-        else if (error.message === "Coupon has expired") message = "Este cupón ya venció.";
+        else if (error.code === "COUPON_EXPIRED") message = "Este cupón ya venció.";
         else message = "Este cupón ya no está disponible.";
       }
       setResult({ success: false, message });

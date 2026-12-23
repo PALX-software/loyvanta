@@ -182,9 +182,11 @@ vi.mock("../src/lib/stripe", async (importOriginal) => {
   return { ...actual, getStripe: () => client, isStripeConfigured: () => true };
 });
 const stripeMethods = () => fakeStripe.calls.map((c) => c.method);
+// The Elite price as Stripe reports it on a subscription item or a Checkout line item.
+const ELITE_PRICE = { unit_amount: 23084, currency: "mxn", recurring: { interval: "month", interval_count: 1 } };
 const stripeSub = (id: string, status: string, extra: Record<string, unknown> = {}) => ({
   id, status, customer: "cus_test_1", created: 1_700_000_000, latest_invoice: null, cancel_at_period_end: false,
-  items: { data: [{ current_period_end: Math.floor((Date.now() + 20 * DAY) / 1000) }] }, ...extra,
+  items: { data: [{ current_period_end: Math.floor((Date.now() + 20 * DAY) / 1000), quantity: 1, price: ELITE_PRICE }] }, ...extra,
 });
 
 let fetchSpy: ReturnType<typeof vi.spyOn>;
@@ -254,7 +256,7 @@ async function purchaseAward(userId: string) {
 }
 
 describe("POST /member/elite/checkout", () => {
-  it("uses Mercado Pago by default: a monthly $199 MXN preapproval tied to our subscription id", async () => {
+  it("uses Mercado Pago by default: a monthly $230.84 MXN (IVA incluido) preapproval tied to our subscription id", async () => {
     const { token, userId } = await member();
     const res = await api().post("/member/elite/checkout").set(bearer(token)).send({});
     expect(res.status).toBe(200);
@@ -267,7 +269,7 @@ describe("POST /member/elite/checkout", () => {
       payer_email: "ana@test.com",
       back_url: expect.stringMatching(/\/miembro\/dashboard\/elite\?provider=mercadopago$/),
       status: "pending",
-      auto_recurring: { frequency: 1, frequency_type: "months", transaction_amount: 199, currency_id: "MXN" },
+      auto_recurring: { frequency: 1, frequency_type: "months", transaction_amount: 230.84, currency_id: "MXN" },
     });
     expect(create.headers["x-idempotency-key"]).toBe(`elite-preapproval:${row.id}`);
     expect(res.body).toEqual({ url: mp.preapprovals[row.providerSubscriptionId as string].init_point, provider: "mercadopago" });
@@ -419,7 +421,7 @@ describe("POST /webhooks/mercadopago", () => {
     expect(user.subscriptionRenewsAt?.toISOString()).toBe(next.toISOString());
 
     const status = await api().get("/member/elite").set(bearer(token));
-    expect(status.body).toMatchObject({ isElite: true, provider: "mercadopago", cancelAtPeriodEnd: false, canResume: false, priceMxn: 199, defaultProvider: "mercadopago" });
+    expect(status.body).toMatchObject({ isElite: true, provider: "mercadopago", cancelAtPeriodEnd: false, canResume: false, priceMxn: 230.84, priceBaseMxn: 199, ivaRate: 0.16, defaultProvider: "mercadopago" });
   });
 
   it("rejects missing, forged, stale and future signatures without reading Mercado Pago or changing anything", async () => {
@@ -485,7 +487,7 @@ describe("POST /webhooks/mercadopago", () => {
     expect((await prisma.user.findUniqueOrThrow({ where: { id: userId } })).subscriptionStatus).toBe("ACTIVE");
   });
 
-  it("ignores signed events for unknown ids, preapprovals that are not ours, other terms and unhandled types", async () => {
+  it("ignores signed events for unknown ids, preapprovals that are not ours and unhandled types", async () => {
     const { token, userId } = await member();
     const { row, pid } = await startMp(token);
     expect((await notify("2c9380848f000999")).body).toMatchObject({ received: true, ignored: true });
@@ -495,9 +497,10 @@ describe("POST /webhooks/mercadopago", () => {
     authorize(pid);
     mp.preapprovals[pid].external_reference = "someone-else";
     expect((await notify(pid)).body).toMatchObject({ ignored: true });
-    mp.preapprovals[pid].external_reference = row.id;
-    mp.preapprovals[pid].auto_recurring = { ...mp.preapprovals[pid].auto_recurring, transaction_amount: 1 };
-    expect((await notify(pid)).body).toMatchObject({ ignored: true });
+    // Not ours: never canceled nor refunded from here.
+    expect(mpCalls("PUT")).toEqual([]);
+    expect(mp.refunds).toEqual([]);
+    expect((await prisma.subscription.findUniqueOrThrow({ where: { id: row.id } })).status).toBe("PENDING");
     expect((await prisma.user.findUniqueOrThrow({ where: { id: userId } })).subscriptionStatus).toBe("NONE");
   });
 
@@ -1039,6 +1042,133 @@ describe("Mercado Pago renewals and late charges", () => {
   });
 });
 
+describe("a preapproval of ours at another amount (e.g. the old $199 without IVA)", () => {
+  const setAmount = (pid: string, amount: number) => {
+    mp.preapprovals[pid].auto_recurring = { ...mp.preapprovals[pid].auto_recurring, transaction_amount: amount };
+  };
+
+  it("authorized and charged at $199: no Elite, the charge is refunded and the preapproval canceled", async () => {
+    const { token, userId } = await member();
+    const { row, pid } = await startMp(token);
+    setAmount(pid, 199);
+    authorize(pid);
+    mp.payments["9900"] = { id: 9900, preapproval_id: pid, status: "processed", date_created: "2026-12-01T10:00:00.000-06:00", payment: { id: 990001, status: "approved" } };
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    onTestFinished(() => warn.mockRestore());
+    const res = await notify(pid);
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ received: true, ignored: true });
+    expect(mp.refunds).toEqual([{ paymentId: "990001", key: "elite-refund:990001" }]);
+    expect(mp.preapprovals[pid].status).toBe("cancelled");
+    expect(await prisma.subscription.findUniqueOrThrow({ where: { id: row.id } })).toMatchObject({ status: "CANCELED", currentPeriodEnd: null });
+    const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    expect(user.subscriptionStatus).not.toBe("ACTIVE");
+    expect(JSON.stringify(warn.mock.calls)).not.toContain("@");
+  });
+
+  it("a retry (or the payment's own notification) never refunds twice", async () => {
+    const { token } = await member();
+    const { pid } = await startMp(token);
+    setAmount(pid, 199);
+    authorize(pid);
+    mp.payments["9910"] = { id: 9910, preapproval_id: pid, status: "processed", date_created: "2026-12-01T10:00:00.000-06:00", payment: { id: 990011, status: "approved" } };
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    onTestFinished(() => error.mockRestore());
+    expect((await notify(pid)).status).toBe(200);
+    expect((await notify(pid)).status).toBe(200);
+    expect((await notify("9910", "subscription_authorized_payment")).status).toBe(200);
+    expect(new Set(mp.refunds.map((r) => r.key))).toEqual(new Set(["elite-refund:990011"]));
+    expect(mp.refunds.length).toBe(1);
+    // After the automatic refund nothing is flagged for manual review.
+    expect(error.mock.calls.map((c) => String(c[0])).filter((m) => m.includes("a mano"))).toEqual([]);
+  });
+
+  it("the refund repeats with the same key if Mercado Pago answers the retry before recording it", async () => {
+    const { token } = await member();
+    const { pid } = await startMp(token);
+    setAmount(pid, 199);
+    authorize(pid);
+    mp.payments["9915"] = { id: 9915, preapproval_id: pid, status: "processed", date_created: "2026-12-01T10:00:00.000-06:00", payment: { id: 990015, status: "approved" } };
+    mp.failCancels = 1;
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    onTestFinished(() => error.mockRestore());
+    // Refund done, cancellation failed: 500, and the retry only cancels.
+    expect((await notify(pid)).status).toBe(500);
+    expect((await notify(pid)).status).toBe(200);
+    expect(mp.preapprovals[pid].status).toBe("cancelled");
+    expect(mp.refunds).toEqual([{ paymentId: "990015", key: "elite-refund:990015" }]);
+  });
+
+  it("a transient error answers 500 and does not cancel the preapproval; the retry refunds and cancels", async () => {
+    const { token } = await member();
+    const { row, pid } = await startMp(token);
+    setAmount(pid, 199);
+    authorize(pid);
+    mp.payments["9920"] = { id: 9920, preapproval_id: pid, status: "processed", date_created: "2026-12-01T10:00:00.000-06:00", payment: { id: 990021, status: "approved" } };
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    onTestFinished(() => error.mockRestore());
+    // Mercado Pago cannot be read at all.
+    mp.failWith = 502;
+    expect((await notify(pid)).status).toBe(500);
+    mp.failWith = null;
+    expect((await prisma.subscription.findUniqueOrThrow({ where: { id: row.id } })).status).toBe("PENDING");
+    // The refund fails with a 5xx.
+    mp.failRefunds = 1;
+    expect((await notify(pid)).status).toBe(500);
+    expect(mp.refunds).toEqual([]);
+    expect(mp.preapprovals[pid].status).toBe("authorized");
+    expect(mpCalls("PUT")).toEqual([]);
+    // Mercado Pago repeats the notification.
+    expect((await notify(pid)).status).toBe(200);
+    expect(mp.refunds).toEqual([{ paymentId: "990021", key: "elite-refund:990021" }]);
+    expect(mp.preapprovals[pid].status).toBe("cancelled");
+  });
+
+  it("authorized at $199 without a charge yet: canceled in Mercado Pago, nothing to refund", async () => {
+    const { token, userId } = await member();
+    const { row, pid } = await startMp(token);
+    setAmount(pid, 199);
+    authorize(pid, { charged: 0 });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    onTestFinished(() => warn.mockRestore());
+    expect((await notify(pid)).status).toBe(200);
+    expect(mp.refunds).toEqual([]);
+    expect(mp.preapprovals[pid].status).toBe("cancelled");
+    expect((await prisma.subscription.findUniqueOrThrow({ where: { id: row.id } })).status).toBe("CANCELED");
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: userId } })).subscriptionStatus).not.toBe("ACTIVE");
+    // The member can start a new checkout at the right price.
+    const again = await api().post("/member/elite/checkout").set(bearer(token)).send({});
+    expect(again.status).toBe(200);
+    const fresh = await prisma.subscription.findFirstOrThrow({ where: { userId, status: "PENDING" } });
+    expect(mp.preapprovals[fresh.providerSubscriptionId as string].auto_recurring.transaction_amount).toBe(230.84);
+  });
+
+  it("never takes Elite away: an active subscription whose terms change keeps its paid period, stops billing and is not refunded", async () => {
+    const { userId, row, pid, periodEnd } = await activeMpMember();
+    setAmount(pid, 199);
+    mp.payments["9930"] = { id: 9930, preapproval_id: pid, status: "processed", date_created: "2026-12-01T10:00:00.000-06:00", payment: { id: 990031, status: "approved" } };
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    onTestFinished(() => warn.mockRestore());
+    expect((await notify(pid)).status).toBe(200);
+    expect(mp.refunds).toEqual([]);
+    expect(mp.preapprovals[pid].status).toBe("cancelled");
+    const saved = await prisma.subscription.findUniqueOrThrow({ where: { id: row.id } });
+    expect(saved).toMatchObject({ status: "ACTIVE", cancelAtPeriodEnd: true });
+    expect(saved.currentPeriodEnd?.getTime()).toBe(periodEnd.getTime());
+    const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    expect(user).toMatchObject({ subscriptionStatus: "ACTIVE", subscriptionCancelAtPeriodEnd: true });
+  });
+
+  it("an active subscription at $230.84 is never canceled nor refunded by a notification", async () => {
+    const { userId, row, pid } = await activeMpMember();
+    expect((await notify(pid)).status).toBe(200);
+    expect(mpCalls("PUT")).toEqual([]);
+    expect(mp.refunds).toEqual([]);
+    expect((await prisma.subscription.findUniqueOrThrow({ where: { id: row.id } })).status).toBe("ACTIVE");
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: userId } })).subscriptionStatus).toBe("ACTIVE");
+  });
+});
+
 describe("checkout links are only returned for allowed payment hosts", () => {
   it("answers 502 and frees the slot when Mercado Pago returns a link outside its domains", async () => {
     const { token, userId } = await member();
@@ -1396,7 +1526,7 @@ describe("GET /member/elite reads Stripe when the paid-through date passed", () 
   it("applies a renewal Stripe already charged although customer.subscription.updated never arrived", async () => {
     const { token, userId } = await stripeMember(new Date(Date.now() - 60 * 1000));
     const next = Math.floor((Date.now() + 30 * DAY) / 1000);
-    fakeStripe.subs.sub_r4_1 = stripeSub("sub_r4_1", "active", { items: { data: [{ current_period_end: next }] } });
+    fakeStripe.subs.sub_r4_1 = stripeSub("sub_r4_1", "active", { items: { data: [{ current_period_end: next, quantity: 1, price: ELITE_PRICE }] } });
     const res = await api().get("/member/elite").set(bearer(token)).expect(200);
     expect(res.body).toMatchObject({ isElite: true, status: "ACTIVE", provider: "stripe" });
     expect(new Date(res.body.renewsAt).getTime()).toBe(next * 1000);

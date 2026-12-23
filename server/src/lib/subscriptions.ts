@@ -152,7 +152,10 @@ export function mercadoPagoPeriodEnd(p: MpPreapproval, stored: Date | null, now 
 
 export type MpNextState =
   | { kind: "ignore"; reason: string }
-  | { kind: "update"; status: SubscriptionStatus; currentPeriodEnd: Date | null; cancelAtPeriodEnd: boolean; cancelAtProvider: boolean };
+  | { kind: "update"; status: SubscriptionStatus; currentPeriodEnd: Date | null; cancelAtPeriodEnd: boolean; cancelAtProvider: boolean; wrongTerms?: boolean };
+
+// Mercado Pago statuses in which a preapproval can still charge (or be authorized and charge).
+const BILLABLE_PREAPPROVAL = new Set(["authorized", "pending", "paused"]);
 
 // Next local state of a Mercado Pago subscription from the preapproval as Mercado Pago
 // reports it now (never from a webhook payload).
@@ -179,7 +182,21 @@ export function mercadoPagoNextState(
 
   if (!p) return endOfPeriod();
   if (p.external_reference !== row.id) return { kind: "ignore", reason: "external_reference" };
-  if (!hasEliteTerms(p)) return { kind: "ignore", reason: "terms" };
+  if (!hasEliteTerms(p)) {
+    // Our preapproval, but with other terms (e.g. the old $199 price without IVA): it never
+    // grants Elite and must not keep charging, so it is closed and canceled in Mercado Pago.
+    // A period already paid under the right terms is kept until it ends (Elite is never
+    // taken back); charges that never granted Elite are refunded by the sync.
+    const live = row.status === "ACTIVE" && Boolean(row.currentPeriodEnd && row.currentPeriodEnd > now);
+    return {
+      kind: "update",
+      status: live ? "ACTIVE" : "CANCELED",
+      currentPeriodEnd: row.currentPeriodEnd,
+      cancelAtPeriodEnd: live,
+      cancelAtProvider: BILLABLE_PREAPPROVAL.has(p.status),
+      wrongTerms: true,
+    };
+  }
 
   switch (p.status) {
     case "authorized": {
@@ -266,8 +283,11 @@ export async function syncMercadoPagoSubscription(id: string, opts: MpSyncOption
       // Known from the approved payment's notification, or from the preapproval's own
       // notification when Mercado Pago reports it authorized and charged (that one carries
       // no payment id: it is looked up after the transaction).
-      const neverGranted = row.status === "CANCELED" && !row.currentPeriodEnd;
-      const chargedPreapproval = p?.status === "authorized" && (p.summarized?.charged_quantity ?? 0) >= 1;
+      // A preapproval with other terms never granted Elite unless the row had a paid period.
+      const wrongTerms = Boolean(next.wrongTerms);
+      const neverGranted = (row.status === "CANCELED" || wrongTerms) && !row.currentPeriodEnd;
+      const charges = (p?.summarized?.charged_quantity ?? 0) >= 1;
+      const chargedPreapproval = (p?.status === "authorized" || (wrongTerms && p?.status === "paused")) && charges;
       const refund = neverGranted && Boolean((opts.approvedPayment && opts.paymentId) || (!opts.approvedPayment && chargedPreapproval));
       // Charged but already canceled in Mercado Pago: no refund is attempted from here.
       const review = !refund && neverGranted && p?.status === "cancelled" && (p.summarized?.charged_quantity ?? 0) >= 1;
@@ -276,7 +296,8 @@ export async function syncMercadoPagoSubscription(id: string, opts: MpSyncOption
         data: { status: next.status, currentPeriodEnd: next.currentPeriodEnd, cancelAtPeriodEnd: next.cancelAtPeriodEnd },
       });
       await applyToUser(tx, updated);
-      return { row: updated, cancelAtProvider: next.cancelAtProvider && p?.status === "authorized", refund, review };
+      const cancelAtProvider = next.cancelAtProvider && (wrongTerms || p?.status === "authorized");
+      return { row: updated, ignored: wrongTerms ? "terms" : undefined, cancelAtProvider, refund, review };
     }).catch((err): SyncOutcome => {
       // Reopening a lapsed (PAST_DUE) subscription while the member already opened another.
       if (isUniqueViolation(err)) return { row: null, ignored: "another_open", cancelAtProvider: true, refund: false };
@@ -349,10 +370,11 @@ export async function syncMercadoPagoSubscription(id: string, opts: MpSyncOption
     }
     if (result.cancelAtProvider) {
       // Ids only in the logs.
-      console.warn("[elite] Mercado Pago reporta autorizada una suscripción cerrada; se cancela", { subscription: row.id });
+      if (result.ignored === "terms") console.warn("[elite] Preapproval de Mercado Pago con otro monto o periodicidad; se cancela", { subscription: row.id });
+      else console.warn("[elite] Mercado Pago reporta autorizada una suscripción cerrada; se cancela", { subscription: row.id });
       if (row.providerSubscriptionId) await cancelPreapproval(row.providerSubscriptionId);
     }
-    if (result.refund) return { row, ignored: "closed", refunded };
+    if (result.refund) return { row, ignored: result.ignored ?? "closed", refunded };
     if (opts.approvedPayment) {
       // A charge after the member's own cancellation (or on a reopened subscription):
       // left for a person to review, never refunded automatically.

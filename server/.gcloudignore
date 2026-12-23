@@ -1,0 +1,20 @@
+# Archivos que `gcloud run deploy --source server` sube a Cloud Build: solo lo que usa
+# el Dockerfile (misma lista que .dockerignore). Sin este archivo gcloud subiría todo,
+# incluido un posible server/.env local.
+*
+!.gcloudignore
+!.dockerignore
+!Dockerfile
+!package.json
+!package-lock.json
+!tsconfig.json
+!prisma/
+!prisma/**
+!src/
+!src/**
+!knowledge/
+!knowledge/**
+# Nunca subir secretos locales ni llaves privadas.
+**/.env*
+**/*.pem
+**/*.key

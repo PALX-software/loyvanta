@@ -244,7 +244,7 @@ describe("daily purchase limits (/retailer/points/award)", () => {
     expect((await award(token, { memberCode, amountSpent: 600, ticketReference: "A-1" })).status).toBe(200);
     const dup = await award(token, { memberCode, amountSpent: 600, ticketReference: "A-1" });
     expect(dup.status).toBe(409);
-    expect(dup.body.error).toBe("Ticket ya registrado");
+    expect(dup.body).toEqual({ error: "Ticket ya registrado", code: "TICKET_DUPLICATE" });
     expect(await balance(userId)).toBe(600);
     expect(await prisma.fraudAlert.count()).toBe(0);
   });

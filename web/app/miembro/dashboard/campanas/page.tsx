@@ -2,7 +2,7 @@
 
 import { QRCodeSVG } from "qrcode.react";
 import { useState } from "react";
-import { tierLabels } from "../../../lib/theme";
+import { couponTypeLabels, tierName } from "../../../lib/theme";
 import CouponAction from "../CouponAction";
 import { LoadingState, memberSinceLabel, useMemberResource, useWallet } from "../memberData";
 
@@ -49,7 +49,7 @@ export default function MemberCampaignsPage() {
               <QRCodeSVG value={wallet.memberCode} size={140} />
             </div>
             <p className="mt-4 text-sm text-mp-navy/50">
-              Muestra este código en caja para acumular puntos Loyvanta Rewards de forma automática.
+              Muestra este código en caja para acumular puntos Loyvanta en tu compra.
             </p>
           </div>
 
@@ -57,7 +57,7 @@ export default function MemberCampaignsPage() {
             <div className="flex items-center justify-between">
               <span className="text-mp-gold">★</span>
               <span className="rounded-full bg-white/10 px-3 py-1 text-[10px] font-bold tracking-wide">
-                ESTATUS {tierLabels[wallet.tier]?.replace("Nivel ", "").toUpperCase() ?? wallet.tier}
+                ESTATUS {tierName(wallet.tier).toUpperCase()}
               </span>
             </div>
             <p className="mt-6 text-[11px] font-semibold text-white/40">TOTAL ACUMULADO</p>
@@ -73,14 +73,14 @@ export default function MemberCampaignsPage() {
                   </>
                 )}
               </div>
-              <a href="/miembro/dashboard/billetera" className="text-xs font-semibold underline">Ver Detalles</a>
+              <a href="/miembro/dashboard/billetera" className="text-xs font-semibold underline">Ver detalles</a>
             </div>
           </div>
         </div>
 
         <div>
           <div className="flex items-center justify-between">
-            <h2 className="text-xl font-bold text-mp-navy">Cupones Activos</h2>
+            <h2 className="text-xl font-bold text-mp-navy">Cupones activos</h2>
             <a href="/miembro/dashboard/billetera" className="text-xs font-bold text-mp-blue">EXPLORAR TODOS</a>
           </div>
 
@@ -92,7 +92,7 @@ export default function MemberCampaignsPage() {
               <div key={c.id} className="overflow-hidden rounded-2xl bg-white shadow-sm">
                 <div className="relative flex h-28 items-center" style={{ background: GRADIENTS[i % GRADIENTS.length] }}>
                   <span className="absolute left-3 top-3 rounded-full bg-white px-2.5 py-1 text-[10px] font-bold text-mp-navy">
-                    {c.store ?? c.type}
+                    {c.store ?? couponTypeLabels[c.type] ?? c.type}
                   </span>
                 </div>
                 <div className="p-4">
@@ -115,7 +115,7 @@ export default function MemberCampaignsPage() {
 
           <div className="mt-8 rounded-2xl bg-white p-6 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-lg font-bold text-mp-navy">Actividad Reciente</h2>
+              <h2 className="text-lg font-bold text-mp-navy">Actividad reciente</h2>
               <div className="flex gap-1 rounded-lg bg-mp-surface p-1">
                 {FILTERS.map((f) => (
                   <button

@@ -37,13 +37,13 @@ router.post("/:userCouponId/redeem", async (req: AuthedRequest, res) => {
   });
 
   if (!userCoupon || userCoupon.userId !== req.userId) {
-    return res.status(404).json({ error: "Coupon not found" });
+    return res.status(404).json({ error: "Cupón no encontrado" });
   }
   if (userCoupon.status !== "ACTIVE") {
-    return res.status(400).json({ error: "Coupon is not active" });
+    return res.status(400).json({ error: "Este cupón ya no está disponible." });
   }
   if (userCoupon.coupon.expiresAt <= new Date()) {
-    return res.status(400).json({ error: "Coupon has expired" });
+    return res.status(400).json({ error: "Este cupón ya venció.", code: "COUPON_EXPIRED" });
   }
 
   // Conditional update so two simultaneous requests can't both redeem it.
@@ -53,7 +53,7 @@ router.post("/:userCouponId/redeem", async (req: AuthedRequest, res) => {
     data: { status: "REDEEMED", redeemedAt },
   });
   if (count === 0) {
-    return res.status(400).json({ error: "Coupon is not active" });
+    return res.status(400).json({ error: "Este cupón ya no está disponible." });
   }
 
   res.json({ id: userCouponId, status: "REDEEMED", redeemedAt });
