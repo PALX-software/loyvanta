@@ -25,8 +25,9 @@ import { AuthedRequest } from "./middleware/auth";
 
 const app = express();
 
-// In production the API runs behind Render's proxy; trust that single hop so req.ip
-// is the client's address (used by the login rate limits), not the proxy's.
+// In production the API runs behind exactly one reverse proxy (the Cloudflare Worker in
+// infra/cloudflare-api, which replaces X-Forwarded-For with CF-Connecting-IP); trust that
+// single hop so req.ip is the client's address (used by the login rate limits).
 if (process.env.NODE_ENV === "production") app.set("trust proxy", 1);
 
 // Only verified web origins may make browser requests in production. Native clients

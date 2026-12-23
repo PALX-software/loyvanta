@@ -4,6 +4,7 @@ import { z } from "zod";
 import { DAILY_LIMIT_MESSAGE, DailyLimitError, recordLimitAlert } from "../lib/fraud";
 import { awardLedgerId, awardPoints, BalanceLimitError, InactiveStoreError, MAX_POINTS } from "../lib/points";
 import { prisma } from "../lib/prisma";
+import { imageUrlSchema } from "../lib/imageStorage";
 import { requireImageUploads, saveUpload, upload } from "../lib/upload";
 import { AuthedRequest, requireRole } from "../middleware/auth";
 
@@ -160,8 +161,8 @@ router.patch("/store", async (req: AuthedRequest, res) => {
   const schema = z.object({
     tagline: z.string().optional(),
     perks: z.string().optional(),
-    logoUrl: z.string().optional(),
-    coverUrl: z.string().optional(),
+    logoUrl: imageUrlSchema,
+    coverUrl: imageUrlSchema,
   });
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });

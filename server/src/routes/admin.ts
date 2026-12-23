@@ -4,6 +4,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
 import { requireRole } from "../middleware/auth";
+import { imageUrlSchema } from "../lib/imageStorage";
 
 const router = Router();
 router.use(requireRole("admin"));
@@ -96,8 +97,8 @@ const createStoreSchema = z.object({
   taxId: z.string().optional(),
   category: z.string().min(2),
   location: z.string().optional(),
-  logoUrl: z.string().optional(),
-  coverUrl: z.string().optional(),
+  logoUrl: imageUrlSchema,
+  coverUrl: imageUrlSchema,
   independent: z.boolean().optional(),
   pointsPerUnit: pointsPerUnitSchema.optional(),
   retailer: z
