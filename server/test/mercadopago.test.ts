@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { prisma } from "../src/lib/prisma";
-import { verifyMercadoPagoSignature } from "../src/lib/mercadopago";
+import { isPermanentRefundError, MercadoPagoError, verifyMercadoPagoSignature } from "../src/lib/mercadopago";
 import { mercadoPagoPeriodEnd } from "../src/lib/subscriptions";
 import { api, bearer, createAdmin, createRetailer, createStore, registerUser, resetDb } from "./helpers";
 
@@ -25,6 +25,8 @@ const mp = {
   // Refund requests that answer failRefundStatus (500 by default) before the fake starts accepting them.
   failRefunds: 0,
   failRefundStatus: 500,
+  // When true, failing refund requests reject like a network error instead of answering.
+  failRefundsNetwork: false,
   // Cancellations (PUT status cancelled) that answer 500 before the fake starts accepting them.
   failCancels: 0,
 };
@@ -44,6 +46,7 @@ async function fakeFetch(input: string | URL | Request, init: RequestInit = {}) 
   if (refund && method === "POST") {
     if (mp.failRefunds > 0) {
       mp.failRefunds -= 1;
+      if (mp.failRefundsNetwork) throw new TypeError("fetch failed");
       return json(mp.failRefundStatus, { message: "error" });
     }
     mp.refunds.push({ paymentId: refund[1], key: headers["x-idempotency-key"] });
@@ -200,6 +203,7 @@ beforeEach(async () => {
   fakeStripe.calls = [];
   mp.initPoint = null;
   mp.refunds = [];
+  mp.failRefundsNetwork = false;
   mp.failRefunds = 0;
   mp.failRefundStatus = 500;
   mp.failCancels = 0;
@@ -1256,6 +1260,50 @@ describe("late charges known only from the preapproval's notification", () => {
     expect((await notify(pid)).status).toBe(200);
     expect(mp.refunds).toEqual([{ paymentId: "880071", key: "elite-refund:880071" }]);
     expect(mp.preapprovals[pid].status).toBe("cancelled");
+  });
+
+  for (const failure of [401, 403, 408, 409, 0] as const) {
+    it(`a refund that fails with ${failure === 0 ? "a network error" : failure} is retried, never canceled as refused`, async () => {
+      const { pid } = await replacedCheckout();
+      authorize(pid);
+      const paymentId = 880080 + failure;
+      mp.payments[`97${failure}`] = { id: Number(`97${failure}`), preapproval_id: pid, status: "processed", date_created: "2026-12-01T10:00:00.000-06:00", payment: { id: paymentId, status: "approved" } };
+      mp.failRefunds = 1;
+      mp.failRefundStatus = failure || 500;
+      mp.failRefundsNetwork = failure === 0;
+      const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      onTestFinished(() => error.mockRestore());
+      expect((await notify(pid)).status).toBe(500);
+      expect(mp.preapprovals[pid].status).toBe("authorized");
+      expect(error.mock.calls.map((c) => String(c[0])).filter((m) => m.includes("rechazó el reembolso"))).toEqual([]);
+      // Mercado Pago repeats the notification: the refund goes through, then the cancellation.
+      expect((await notify(pid)).status).toBe(200);
+      expect(mp.refunds).toEqual([{ paymentId: String(paymentId), key: `elite-refund:${paymentId}` }]);
+      expect(mp.preapprovals[pid].status).toBe("cancelled");
+    });
+  }
+
+  it("an authorized payment with an unsafe payment id never reaches the refund URL nor counts as refused", async () => {
+    const { pid } = await replacedCheckout();
+    authorize(pid);
+    mp.payments["9790"] = { id: 9790, preapproval_id: pid, status: "processed", date_created: "2026-12-01T10:00:00.000-06:00", payment: { id: "../7", status: "approved" } };
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    onTestFinished(() => error.mockRestore());
+    expect((await notify("9790", "subscription_authorized_payment")).status).toBe(200);
+    expect(mpCalls("POST", "/v1/payments")).toEqual([]);
+    expect(error.mock.calls.map((c) => String(c[0])).filter((m) => m.includes("rechazó el reembolso"))).toEqual([]);
+  });
+
+  it("only real Mercado Pago 4xx answers are permanent refund errors", () => {
+    expect(isPermanentRefundError(new MercadoPagoError(400, "x", "response"))).toBe(true);
+    expect(isPermanentRefundError(new MercadoPagoError(422, "x", "response"))).toBe(true);
+    for (const status of [401, 403, 408, 409, 429, 500, 503]) {
+      expect(isPermanentRefundError(new MercadoPagoError(status, "x", "response"))).toBe(false);
+    }
+    // Errors raised locally (refused id, network, not configured) are never permanent.
+    expect(isPermanentRefundError(new MercadoPagoError(400, "x", "local"))).toBe(false);
+    expect(isPermanentRefundError(new MercadoPagoError(0, "x"))).toBe(false);
+    expect(isPermanentRefundError(new Error("x"))).toBe(false);
   });
 
   it("does not refund a preapproval that was never charged, nor one that granted Elite", async () => {

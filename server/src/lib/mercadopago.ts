@@ -13,11 +13,21 @@ export function isMercadoPagoConfigured(env: NodeJS.ProcessEnv = process.env) {
   return Boolean(env.MERCADOPAGO_ACCESS_TOKEN);
 }
 
+// status is Mercado Pago's HTTP status when source is "response". Errors raised here
+// before or instead of an answer (not configured, network or timeout, an id we refuse to
+// send, an unexpected body) are "local" and carry status 0 or our own code; they never
+// describe a decision taken by Mercado Pago.
 export class MercadoPagoError extends Error {
-  constructor(readonly status: number, message: string) {
+  constructor(readonly status: number, message: string, readonly source: "response" | "local" = "local") {
     super(message);
     this.name = "MercadoPagoError";
   }
+}
+
+// Ids accepted for Mercado Pago's URL paths: digits, letters, dashes and underscores.
+export const MP_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+export function isSafeMercadoPagoId(id: string) {
+  return MP_ID_PATTERN.test(id);
 }
 
 export const MERCADOPAGO_UNAVAILABLE_CODE = "MERCADOPAGO_UNAVAILABLE";
@@ -62,13 +72,14 @@ async function mpRequest<T>(method: string, path: string, body?: unknown, idempo
     throw new MercadoPagoError(0, "Mercado Pago no respondió");
   }
   if (res.status === 404) return null;
-  if (!res.ok) throw new MercadoPagoError(res.status, `Mercado Pago respondió ${res.status}`);
+  if (!res.ok) throw new MercadoPagoError(res.status, `Mercado Pago respondió ${res.status}`, "response");
   return (await res.json()) as T;
 }
 
-// Ids sent to Mercado Pago's URL path: digits, letters and dashes only.
+// Ids sent to Mercado Pago's URL path: digits, letters and dashes only. A refused id is a
+// local error (nothing was sent), never mistaken for a 400 answered by Mercado Pago.
 const safeId = (id: string) => {
-  if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) throw new MercadoPagoError(400, "Identificador de Mercado Pago no válido");
+  if (!isSafeMercadoPagoId(id)) throw new MercadoPagoError(0, "Identificador de Mercado Pago no válido", "local");
   return encodeURIComponent(id);
 };
 
@@ -147,7 +158,7 @@ export async function listPreapprovalPayments(preapprovalId: string): Promise<{ 
     const id = r.payment?.id;
     let safe: string | null = null;
     if (typeof id === "number" && Number.isSafeInteger(id)) safe = String(id);
-    else if (typeof id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(id)) safe = id;
+    else if (typeof id === "string" && isSafeMercadoPagoId(id)) safe = id;
     if (!safe) continue;
     if (r.payment?.status === "approved") approved.push(safe);
     else if (r.payment?.status === "refunded") refunded.push(safe);
@@ -160,12 +171,15 @@ export async function findApprovedPaymentIds(preapprovalId: string): Promise<str
   return (await listPreapprovalPayments(preapprovalId)).approved;
 }
 
-// A refund Mercado Pago refused for good (a 4xx other than auth, timeout or rate limit,
-// e.g. a payment that can no longer be refunded): retrying the notification would not help.
+// A refund Mercado Pago itself refused for good: an HTTP 4xx answer other than auth (401,
+// 403), timeout (408), conflict (409, e.g. a refund already in progress) or rate limit
+// (429), such as a payment that can no longer be refunded. Local errors (network, timeout,
+// an id we did not send) are never permanent: the notification is retried.
 export function isPermanentRefundError(err: unknown) {
   return err instanceof MercadoPagoError
+    && err.source === "response"
     && err.status >= 400 && err.status < 500
-    && ![401, 403, 408, 429].includes(err.status);
+    && ![401, 403, 408, 409, 429].includes(err.status);
 }
 
 // Only a preapproval with exactly the Elite terms can grant Elite.
