@@ -20,6 +20,25 @@ describe("mensajes de error de la API en español", () => {
     }
   });
 
+  it("datos inválidos: `error` es texto en español y `details` conserva el detalle de zod", async () => {
+    const res = await api().post("/auth/register").send({ name: "A", email: "no-es-correo", password: "1" });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe("Revisa estos datos: nombre, correo, contraseña.");
+    expect(res.body.code).toBe("VALIDATION_ERROR");
+    expect(Object.keys(res.body.details.fieldErrors).sort()).toEqual(["email", "name", "password"]);
+    expect(Array.isArray(res.body.details.formErrors)).toBe(true);
+
+    const login = await api().post("/auth/login").send({ email: "ana@test.com" });
+    expect(login.status).toBe(400);
+    expect(login.body.error).toBe("Revisa este dato: contraseña.");
+
+    const { token } = await registerUser("ana@test.com");
+    const checkin = await api().post("/points/checkin").set(bearer(token)).send({});
+    expect(checkin.status).toBe(400);
+    expect(typeof checkin.body.error).toBe("string");
+    expect(checkin.body.error).toBe("Revisa este dato: ubicación.");
+  });
+
   it("correo ya registrado", async () => {
     await registerUser("ana@test.com");
     const res = await api().post("/auth/register").send({ name: "Ana", email: "ana@test.com", password: "secret123" });

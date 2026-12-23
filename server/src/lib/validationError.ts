@@ -1,0 +1,37 @@
+import type { ZodError } from "zod";
+
+// Respuesta 400 para datos inválidos. `error` es siempre un texto en español que los clientes
+// (web y móvil) pueden mostrar tal cual; `details` conserva el `flatten()` de zod para quien
+// quiera marcar campo por campo (web/app/lib/apiError.ts lo usa si viene).
+
+const FIELD_LABELS: Record<string, string> = {
+  name: "nombre",
+  email: "correo",
+  password: "contraseña",
+  phone: "teléfono",
+  amount: "monto",
+  memberCode: "código de socio",
+  latitude: "ubicación",
+  longitude: "ubicación",
+  message: "mensaje",
+  messages: "mensaje",
+  category: "categoría",
+  pointsCost: "puntos",
+  pointsPerUnit: "puntos por peso",
+};
+
+export type ValidationErrorBody = {
+  error: string;
+  code: "VALIDATION_ERROR";
+  details: { formErrors: string[]; fieldErrors: Record<string, string[] | undefined> };
+};
+
+export function validationErrorBody(err: ZodError): ValidationErrorBody {
+  const details = err.flatten() as ValidationErrorBody["details"];
+  const fields = [...new Set(Object.keys(details.fieldErrors).map((f) => FIELD_LABELS[f] ?? f))];
+  const error =
+    fields.length > 0
+      ? `Revisa ${fields.length === 1 ? "este dato" : "estos datos"}: ${fields.join(", ")}.`
+      : "Revisa los datos enviados e intenta de nuevo.";
+  return { error, code: "VALIDATION_ERROR", details };
+}
