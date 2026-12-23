@@ -1,7 +1,7 @@
 import { createHash, createHmac } from "crypto";
 import { Router } from "express";
 import { z } from "zod";
-import { TOO_MANY_REQUESTS, leadRateLimit, releaseLeadQuota, takeLeadQuota } from "../lib/authRateLimit";
+import { TOO_MANY_REQUESTS, leadRateLimit, mappedIpv4, releaseLeadQuota, takeLeadQuota } from "../lib/authRateLimit";
 import { prisma } from "../lib/prisma";
 
 // Public contact form of the landing page. No auth and no read endpoint: operators read
@@ -68,8 +68,15 @@ function hashKey() {
 }
 
 export function hashIp(ip: string) {
-  const normalized = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(ip)?.[1] ?? ip;
+  const normalized = mappedIpv4(ip) ?? ip;
   return createHmac("sha256", hashKey()).update(normalized).digest("hex");
+}
+
+// Keyed hash of an e-mail for the logs (never the e-mail itself): lets operators tell
+// whether the dropped submissions come from one address or many. Same key as hashIp,
+// separate domain; shortened, since it only has to group log lines.
+export function hashEmailForLog(email: string) {
+  return createHmac("sha256", hashKey()).update(`lead-email:${email}`).digest("hex").slice(0, 16);
 }
 
 router.post("/leads", leadRateLimit, async (req, res) => {
@@ -84,7 +91,7 @@ router.post("/leads", leadRateLimit, async (req, res) => {
   // The same e-mail already sent enough requests today: answered as if stored, so the
   // response does not reveal which e-mails are in use. Logged without the e-mail.
   if (quota === "email") {
-    console.warn("[leads] Solicitud descartada: límite diario por correo alcanzado");
+    console.warn("[leads] Solicitud descartada: límite diario por correo alcanzado", { emailHash: hashEmailForLog(lead.email) });
     return res.status(201).json({ ok: true });
   }
 
