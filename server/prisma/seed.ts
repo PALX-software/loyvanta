@@ -3,7 +3,7 @@ import bcrypt from "bcryptjs";
 import "dotenv/config";
 import { assertLocalDatabaseUrl } from "../src/lib/databaseSafety";
 
-if (process.env.NODE_ENV === "production") throw new Error("Demo seed is disabled in production.");
+if (process.env.NODE_ENV === "production") throw new Error("La carga de datos de demostración está desactivada en producción.");
 // The web e2e suite (web/e2e) seeds its own isolated database with the same demo data.
 assertLocalDatabaseUrl(process.env.DATABASE_URL, process.env.LOYVANTA_E2E === "1" ? "loyvanta_e2e" : "loyvanta");
 
@@ -40,7 +40,7 @@ async function main() {
 
   const user = await prisma.user.create({
     data: {
-      name: "Javier Dominguez",
+      name: "Javier Domínguez",
       email: "javier@demo.com",
       passwordHash,
       memberCode: "EV-8829-XD1",
@@ -64,26 +64,26 @@ async function main() {
 
   await prisma.admin.create({
     data: {
-      name: "Plaza Admin",
+      name: "Administración de la Plaza",
       email: "admin@demo.com",
       passwordHash,
     },
   });
 
   const stores = await prisma.$transaction([
-    prisma.store.create({ data: { name: "Luxe & Co.", category: "Moda", location: "Nivel 1 - L204", ...offset(20, 15) } }),
-    prisma.store.create({ data: { name: "Urban Deco", category: "Hogar", location: "Nivel 2 - L12", ...offset(-25, 30) } }),
-    prisma.store.create({ data: { name: "Glow Beauty", category: "Belleza", location: "Nivel 1 - L59", ...offset(40, -20) } }),
-    prisma.store.create({ data: { name: "Tech Hub", category: "Tecnología", location: "Nivel 3 - L7", ...offset(-10, -35) } }),
-    prisma.store.create({ data: { name: "Velvet & Co.", category: "Moda", location: "Nivel 2 - L21", ...offset(15, 45) } }),
-    prisma.store.create({ data: { name: "Artisan Bakery", category: "Comida", location: "Nivel 1 - L3", ...offset(-30, -10) } }),
-    prisma.store.create({ data: { name: "Grand Cinema", category: "Entretenimiento", location: "Nivel 4 - Terraza", ...offset(60, 50) } }),
-    prisma.store.create({ data: { name: "The Brew Bar", category: "Comida", location: "Nivel 1 - L15", ...offset(5, -50) } }),
-    prisma.store.create({ data: { name: "Maison Brava", category: "Moda", location: "Nivel 2 - L60", ...offset(35, 10) } }),
+    prisma.store.create({ data: { name: "Casa Olivo", category: "Moda", location: "Nivel 1 - L204", ...offset(20, 15) } }),
+    prisma.store.create({ data: { name: "Hogar Rincón", category: "Hogar", location: "Nivel 2 - L12", ...offset(-25, 30) } }),
+    prisma.store.create({ data: { name: "Estudio Brillo", category: "Belleza", location: "Nivel 1 - L59", ...offset(40, -20) } }),
+    prisma.store.create({ data: { name: "Taller Digital", category: "Tecnología", location: "Nivel 3 - L7", ...offset(-10, -35) } }),
+    prisma.store.create({ data: { name: "Terciopelo Moda", category: "Moda", location: "Nivel 2 - L21", ...offset(15, 45) } }),
+    prisma.store.create({ data: { name: "Panadería La Espiga", category: "Comida", location: "Nivel 1 - L3", ...offset(-30, -10) } }),
+    prisma.store.create({ data: { name: "Cine Estrella", category: "Entretenimiento", location: "Nivel 4 - Terraza", ...offset(60, 50) } }),
+    prisma.store.create({ data: { name: "Café La Ceiba", category: "Comida", location: "Nivel 1 - L15", ...offset(5, -50) } }),
+    prisma.store.create({ data: { name: "Casa Brava", category: "Moda", location: "Nivel 2 - L60", ...offset(35, 10) } }),
     prisma.store.create({ data: { name: "Nativa Moda", category: "Moda", location: "Nivel 1 - L20", ...offset(-15, 20) } }),
     prisma.store.create({
       data: {
-        name: "Atelier Wellness",
+        name: "Raíz Bienestar",
         category: "Bienestar",
         location: "Externo",
         independent: true,
@@ -96,42 +96,42 @@ async function main() {
         ...offset(1800, 2600),
       },
     }),
-    prisma.store.create({ data: { name: "Luxury Footwear Co.", category: "Moda", location: "Nivel 2 - L45", ...offset(-40, 5) } }),
+    prisma.store.create({ data: { name: "Calzado Andante", category: "Moda", location: "Nivel 2 - L45", ...offset(-40, 5) } }),
     prisma.store.create({
-      data: { name: "Artisanal Bakery Ltd.", category: "Comida", location: "Nivel 1 - L8", active: false, ...offset(10, -15) },
+      data: { name: "Horno de Barrio", category: "Comida", location: "Nivel 1 - L8", active: false, ...offset(10, -15) },
     }),
   ]);
 
   const [
-    luxe,
-    urbanDeco,
-    glowBeauty,
-    techHub,
+    casaOlivo,
+    hogarRincon,
+    estudioBrillo,
+    tallerDigital,
     ,
     ,
     ,
-    theBrewBar,
-    maisonBrava,
+    cafeCeiba,
+    casaBrava,
     nativaModa,
-    atelierWellness,
-    luxuryFootwear,
+    raizBienestar,
+    calzadoAndante,
   ] = stores;
 
   // Independent retailer (Locatario Independiente) managing its own store profile.
   const retailer = await prisma.retailer.create({
     data: {
-      name: "Atelier Wellness Team",
+      name: "Equipo Raíz Bienestar",
       email: "retailer@demo.com",
       passwordHash,
-      storeId: atelierWellness.id,
+      storeId: raizBienestar.id,
     },
   });
 
   await prisma.promotion.create({
     data: {
       retailerId: retailer.id,
-      storeId: atelierWellness.id,
-      title: "Sesión de spa con 20% off",
+      storeId: raizBienestar.id,
+      title: "Sesión de spa con 20% de descuento",
       description: "Canjea tus puntos por una sesión de bienestar completa.",
       pointsCost: 1500,
       expiresAt: inDays(60),
@@ -141,11 +141,11 @@ async function main() {
   const coupons = await prisma.$transaction([
     prisma.coupon.create({
       data: {
-        title: "20% de Descuento",
-        description: "Nueva Colección",
+        title: "20% de descuento",
+        description: "En la nueva colección",
         type: "DISCOUNT",
         value: "20%",
-        storeId: maisonBrava.id,
+        storeId: casaBrava.id,
         expiresAt: inDays(2),
       },
     }),
@@ -155,7 +155,7 @@ async function main() {
         description: "Por compras de $50",
         type: "PERK",
         value: "1 café",
-        storeId: theBrewBar.id,
+        storeId: cafeCeiba.id,
         expiresAt: inDays(15),
       },
     }),
@@ -172,20 +172,20 @@ async function main() {
     prisma.coupon.create({
       data: {
         title: "10% en tu siguiente compra",
-        description: "Descuento en tu siguiente compra en Luxury Footwear Co.",
+        description: "Descuento en tu siguiente compra en Calzado Andante",
         type: "DISCOUNT",
         value: "10%",
-        storeId: luxuryFootwear.id,
+        storeId: calzadoAndante.id,
         expiresAt: inDays(90),
       },
     }),
     prisma.coupon.create({
       data: {
         title: "Postre de cortesía",
-        description: "Con tu bebida en The Brew Bar",
+        description: "Con tu bebida en Café La Ceiba",
         type: "PERK",
         value: "1 postre",
-        storeId: theBrewBar.id,
+        storeId: cafeCeiba.id,
         expiresAt: inDays(90),
       },
     }),
@@ -202,10 +202,10 @@ async function main() {
     data: [
       {
         title: "Bebida de cortesía",
-        description: "Elige una bebida de la carta de Atelier Wellness.",
+        description: "Elige una bebida de la carta de Raíz Bienestar.",
         type: "PERK",
         value: "1 bebida",
-        storeId: atelierWellness.id,
+        storeId: raizBienestar.id,
         pointsCost: 500,
         expiresAt: inDays(30),
       },
@@ -240,18 +240,18 @@ async function main() {
         description: "Bono de bienvenida",
         createdAt: oneYearAgo,
       },
-      { userId: user.id, amount: 320, type: "EARN", description: "Check-in en Estacionamiento" },
+      { userId: user.id, amount: 320, type: "EARN", description: "Check-in en el estacionamiento" },
       { userId: user.id, amount: 150, type: "EARN", description: "Compra en Nativa Moda", storeId: nativaModa.id, amountSpent: 150 },
-      { userId: user.id, amount: -800, type: "REDEEM", description: "Canje de Cupón" },
-      { userId: user.id, amount: 90, type: "EARN", description: "Visita a Plaza" },
-      { userId: user.id, amount: 60, type: "EARN", description: "Visita a Luxe & Co.", storeId: luxe.id, amountSpent: 60 },
-      { userId: user.id, amount: 40, type: "EARN", description: "Visita a Urban Deco", storeId: urbanDeco.id, amountSpent: 40 },
-      { userId: user.id, amount: 80, type: "EARN", description: "Visita a Atelier Wellness", storeId: atelierWellness.id, amountSpent: 40 },
-      { userId: secondUser.id, amount: 100, type: "EARN", description: "Visita a Glow Beauty", storeId: glowBeauty.id },
-      { userId: secondUser.id, amount: 70, type: "EARN", description: "Visita a Tech Hub", storeId: techHub.id },
-      { userId: secondUser.id, amount: 55, type: "EARN", description: "Visita a Atelier Wellness", storeId: atelierWellness.id },
-      { userId: secondUser.id, amount: -200, type: "REDEEM", description: "Canje de Cupón" },
-      { userId: user.id, amount: 15, type: "EARN", description: "Visita a Luxury Footwear Co.", storeId: luxuryFootwear.id },
+      { userId: user.id, amount: -800, type: "REDEEM", description: "Canje de cupón" },
+      { userId: user.id, amount: 90, type: "EARN", description: "Visita a la plaza" },
+      { userId: user.id, amount: 60, type: "EARN", description: "Visita a Casa Olivo", storeId: casaOlivo.id, amountSpent: 60 },
+      { userId: user.id, amount: 40, type: "EARN", description: "Visita a Hogar Rincón", storeId: hogarRincon.id, amountSpent: 40 },
+      { userId: user.id, amount: 80, type: "EARN", description: "Visita a Raíz Bienestar", storeId: raizBienestar.id, amountSpent: 40 },
+      { userId: secondUser.id, amount: 100, type: "EARN", description: "Visita a Estudio Brillo", storeId: estudioBrillo.id },
+      { userId: secondUser.id, amount: 70, type: "EARN", description: "Visita a Taller Digital", storeId: tallerDigital.id },
+      { userId: secondUser.id, amount: 55, type: "EARN", description: "Visita a Raíz Bienestar", storeId: raizBienestar.id },
+      { userId: secondUser.id, amount: -200, type: "REDEEM", description: "Canje de cupón" },
+      { userId: user.id, amount: 15, type: "EARN", description: "Visita a Calzado Andante", storeId: calzadoAndante.id },
     ],
   });
 
@@ -260,21 +260,21 @@ async function main() {
   const atHour = (h: number) => new Date(today.getFullYear(), today.getMonth(), today.getDate(), h, 15);
   await prisma.pointsTransaction.createMany({
     data: [
-      { userId: user.id, amount: 20, type: "EARN", description: "Check-in mediodía", storeId: luxe.id, createdAt: atHour(12) },
+      { userId: user.id, amount: 20, type: "EARN", description: "Check-in mediodía", storeId: casaOlivo.id, createdAt: atHour(12) },
       { userId: secondUser.id, amount: 20, type: "EARN", description: "Check-in mediodía", storeId: nativaModa.id, createdAt: atHour(12) },
-      { userId: user.id, amount: 25, type: "EARN", description: "Check-in tarde", storeId: techHub.id, createdAt: atHour(18) },
-      { userId: secondUser.id, amount: 25, type: "EARN", description: "Check-in tarde", storeId: glowBeauty.id, createdAt: atHour(18) },
-      { userId: user.id, amount: 10, type: "EARN", description: "Check-in mañana", storeId: urbanDeco.id, createdAt: atHour(9) },
-      { userId: secondUser.id, amount: 10, type: "EARN", description: "Check-in tarde-noche", storeId: maisonBrava.id, createdAt: atHour(20) },
+      { userId: user.id, amount: 25, type: "EARN", description: "Check-in tarde", storeId: tallerDigital.id, createdAt: atHour(18) },
+      { userId: secondUser.id, amount: 25, type: "EARN", description: "Check-in tarde", storeId: estudioBrillo.id, createdAt: atHour(18) },
+      { userId: user.id, amount: 10, type: "EARN", description: "Check-in mañana", storeId: hogarRincon.id, createdAt: atHour(9) },
+      { userId: secondUser.id, amount: 10, type: "EARN", description: "Check-in tarde-noche", storeId: casaBrava.id, createdAt: atHour(20) },
     ],
   });
 
-  console.log("Seed complete:");
+  console.log("Datos de demostración cargados:");
   console.log(`  Usuario: ${user.email} / demo1234`);
-  console.log(`  Admin: admin@demo.com / demo1234`);
-  console.log(`  Retailer: retailer@demo.com / demo1234`);
-  console.log(`  Stores: ${stores.length}`);
-  console.log(`  Coupons: ${coupons.length}`);
+  console.log(`  Administración: admin@demo.com / demo1234`);
+  console.log(`  Comercio: retailer@demo.com / demo1234`);
+  console.log(`  Tiendas: ${stores.length}`);
+  console.log(`  Cupones: ${coupons.length}`);
 }
 
 main()

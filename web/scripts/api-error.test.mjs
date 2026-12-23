@@ -16,7 +16,7 @@ test("un error de zod con fieldErrors no se muestra como [object Object]", () =>
   };
   const message = apiErrorMessage(body, 400);
   assert.ok(!message.includes("[object Object]"));
-  assert.equal(message, "Logotipo: La imagen debe subirse con el botón de carga. Tagline: revisa este dato.");
+  assert.equal(message, "Logotipo: La imagen debe subirse con el botón de carga. Lema: revisa este dato.");
 });
 
 test("formErrors propios se conservan y los de zod en inglés se traducen", () => {

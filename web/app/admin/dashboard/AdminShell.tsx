@@ -73,12 +73,12 @@ function AdminDashboard({ children }: { children: React.ReactNode }) {
 
       <div className="min-w-0 flex-1">
         <header className="flex items-center justify-between gap-4 border-b border-black/5 bg-white px-4 py-4 md:px-8">
-          <p className="text-xs font-bold tracking-wide text-mp-navy/50">DASHBOARD ADMINISTRATIVO</p>
+          <p className="text-xs font-bold tracking-wide text-mp-navy/50">PANEL ADMINISTRATIVO</p>
           <div className="flex items-center gap-4">
             <span className="text-mp-navy/40">🔔</span>
             <div className="hidden text-right text-xs sm:block">
               <p className="font-bold text-mp-navy">Administrador</p>
-              <p className="text-mp-navy/40">Admin Loyvanta</p>
+              <p className="text-mp-navy/40">Administración Loyvanta</p>
             </div>
             <button
               onClick={logout}

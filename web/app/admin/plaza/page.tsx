@@ -177,7 +177,7 @@ function PlazaRegistration() {
       {/* Sidebar */}
       <aside className="flex w-64 shrink-0 flex-col border-r border-black/5 bg-white px-6 py-8">
         <div>
-          <p className="text-lg font-black tracking-tight text-mp-navy">LOYVANTA MALL</p>
+          <p className="text-lg font-black tracking-tight text-mp-navy">LOYVANTA</p>
           <p className="text-[10px] font-semibold tracking-wide text-mp-navy/40">REGISTRO DE PLAZA</p>
         </div>
 

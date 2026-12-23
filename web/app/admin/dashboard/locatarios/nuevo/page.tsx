@@ -122,8 +122,8 @@ export default function NuevoLocatarioPage() {
         </div>
         <div className="grid gap-6 rounded-2xl bg-white p-8 shadow-sm sm:grid-cols-2">
           <Field label="Razón Social del Negocio" placeholder="Ej. Comercializadora Ejemplo S.A. de C.V." value={legalName} onChange={setLegalName} className="sm:col-span-2" />
-          <Field label="RFC / ID Legal" placeholder="LRG900101-ABC" value={taxId} onChange={setTaxId} />
-          <Field label="Nombre Comercial (Brand Name)" placeholder="Ej. Loyvanta Couture" value={brandName} onChange={setBrandName} required />
+          <Field label="RFC / Identificación fiscal" placeholder="LRG900101-ABC" value={taxId} onChange={setTaxId} />
+          <Field label="Nombre Comercial" placeholder="Ej. Casa Alameda" value={brandName} onChange={setBrandName} required />
         </div>
       </section>
 
@@ -192,8 +192,8 @@ export default function NuevoLocatarioPage() {
       {/* 5 */}
       <section className="mt-10 grid gap-8 md:grid-cols-[260px_1fr]">
         <div>
-          <h2 className="font-bold text-mp-navy">Carga de Activos</h2>
-          <p className="mt-1 text-sm text-mp-navy/50">Logotipo y fotografía de portada para el perfil digital en la App de Loyvanta.</p>
+          <h2 className="font-bold text-mp-navy">Imágenes del Comercio</h2>
+          <p className="mt-1 text-sm text-mp-navy/50">Logotipo y fotografía de portada para el perfil digital en la app de Loyvanta.</p>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <UploadBox

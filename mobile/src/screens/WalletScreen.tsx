@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import { api, isNoResponse, isUnauthorized, serverMessage } from "../api/client";
 import { ClaimRewardResult, HistoryItem, Reward, WalletCoupon, WalletData } from "../api/types";
+import { typeLabel } from "../components/CouponCard";
 import MembershipCard from "../components/MembershipCard";
 import { confirmAsync, notify } from "../lib/dialogs";
 import { colors, radius, spacing, typography } from "../theme";
@@ -252,7 +253,7 @@ export default function WalletScreen() {
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
         {coupons.map((c) => (
           <View key={c.id} style={styles.couponCard}>
-            <Text style={styles.couponTag}>{(c.store ?? c.type).toUpperCase()}</Text>
+            <Text style={styles.couponTag}>{(c.store ?? typeLabel[c.type]).toUpperCase()}</Text>
             <Text style={styles.couponValue}>{c.value}</Text>
             <Text style={styles.couponTitle}>{c.title}</Text>
             <Text style={styles.couponExpiry}>Expira {daysUntil(c.expiresAt)}</Text>

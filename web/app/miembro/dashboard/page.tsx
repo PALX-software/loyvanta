@@ -183,7 +183,7 @@ export default function MemberHomePage() {
           </div>
 
           <div className="mt-4 rounded-2xl bg-mp-navy p-5 text-white">
-            <p className="text-[10px] font-bold tracking-wide text-mp-gold">{wallet.tier} PERK</p>
+            <p className="text-[10px] font-bold tracking-wide text-mp-gold">MIEMBRO {wallet.tier}</p>
             <p className="mt-2 text-sm">Muestra tu código en caja para acumular puntos por tu compra.</p>
             <a
               href="/miembro/dashboard/billetera"

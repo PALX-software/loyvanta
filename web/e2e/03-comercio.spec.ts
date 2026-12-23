@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { login } from "./helpers";
 
-// Atelier Wellness (retailer@demo.com) otorga 2 pts por peso. Se usa a Ana
+// Raíz Bienestar (retailer@demo.com) otorga 2 pts por peso. Se usa a Ana
 // (EV-4471-QW2) para no alterar el saldo de Javier que validan otras pruebas.
 const MEMBER_CODE = "EV-4471-QW2";
 const FOLIO = "E2E-CAJA1-000123";
