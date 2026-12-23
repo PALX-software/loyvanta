@@ -1,0 +1,123 @@
+# Despliegue automático de la API (server/) en Google Cloud Run.
+#
+# - Se dispara cuando CI termina con éxito en un push a master, o a mano (Run workflow) desde
+#   master. Despliega el commit que probó CI, solo si sigue siendo la punta de master (un CI
+#   que termina tarde no regresa a una versión anterior).
+# - El job usa el environment «production», que exige aprobación de un revisor.
+# - Se autentica con Workload Identity Federation (sin llaves): el proveedor solo acepta tokens
+#   de este repositorio, de master, de este environment y de este archivo
+#   (infra/gcp-cloud-run/setup-github-deploy.sh).
+# - Compila la imagen aquí y la sube a Artifact Registry; Cloud Build no se usa (pediría un rol
+#   de proyecto). infra/gcp-cloud-run/deploy-api.sh la despliega sin tráfico, comprueba /ready
+#   (conexión a la base y migraciones) y solo entonces le pasa el tráfico.
+name: Despliegue de la API
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [master]
+  workflow_dispatch:
+
+permissions: {}
+
+# Un despliegue a la vez; uno en curso nunca se cancela (dejaría una candidata a medias).
+concurrency:
+  group: deploy-api-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Desplegar en Cloud Run
+    if: >-
+      vars.GCP_WIF_PROVIDER != '' && (
+        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master') ||
+        (github.event_name == 'workflow_run' &&
+         github.event.workflow_run.conclusion == 'success' &&
+         github.event.workflow_run.event == 'push' &&
+         github.event.workflow_run.head_branch == 'master' &&
+         github.event.workflow_run.head_repository.full_name == github.repository)
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+      # Solo lectura de ejecuciones: un despliegue manual comprueba que CI pasó en ese commit.
+      actions: read
+    env:
+      GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      GCP_REGION: ${{ vars.GCP_REGION }}
+    steps:
+      - name: Elegir el commit a desplegar
+        id: commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          DISPATCH_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == workflow_run ]]; then sha="$RUN_SHA"; else sha="$DISPATCH_SHA"; fi
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Commit no válido: $sha"; exit 1; }
+          if [[ "$EVENT_NAME" == workflow_dispatch ]]; then
+            ok="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$sha&event=push&status=success&per_page=1" --jq '.total_count')"
+            if [[ "$ok" == 0 ]]; then
+              echo "::error::CI no ha terminado con éxito en $sha (push a master); no se despliega."
+              exit 1
+            fi
+          fi
+          head="$(gh api "repos/$GITHUB_REPOSITORY/commits/master" --jq '.sha')"
+          if [[ "$head" != "$sha" ]]; then
+            echo "::notice::master ya avanzó a $head; se desplegará cuando termine su CI. No se despliega $sha."
+            echo "skip=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >>"$GITHUB_OUTPUT"
+          fi
+          echo "sha=$sha" >>"$GITHUB_OUTPUT"
+
+      - name: Revisar la configuración
+        if: steps.commit.outputs.skip == 'false'
+        run: |
+          set -euo pipefail
+          [[ "$GCP_PROJECT_ID" =~ ^[a-z][a-z0-9-]{4,28}[a-z0-9]$ ]] || { echo "::error::Variable GCP_PROJECT_ID no válida"; exit 1; }
+          [[ "$GCP_REGION" =~ ^[a-z]+-[a-z]+[0-9]+$ ]] || { echo "::error::Variable GCP_REGION no válida"; exit 1; }
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.commit.outputs.skip == 'false'
+        with:
+          ref: ${{ steps.commit.outputs.sha }}
+          persist-credentials: false
+
+      - name: Autenticarse en Google Cloud (federación, sin llaves)
+        if: steps.commit.outputs.skip == 'false'
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOYER_SA }}
+
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+        if: steps.commit.outputs.skip == 'false'
+
+      - name: Compilar y subir la imagen
+        id: image
+        if: steps.commit.outputs.skip == 'false'
+        env:
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          set -euo pipefail
+          registry="$GCP_REGION-docker.pkg.dev"
+          image="$registry/$GCP_PROJECT_ID/loyvanta/loyvanta-api"
+          gcloud auth configure-docker "$registry" --quiet
+          docker build --pull --label "org.opencontainers.image.revision=$SHA" -t "$image:$SHA" server
+          docker push "$image:$SHA"
+          ref="$(docker inspect --format '{{index .RepoDigests 0}}' "$image:$SHA")"
+          [[ "$ref" == "$image@sha256:"* ]] || { echo "::error::No se obtuvo el digest de la imagen"; exit 1; }
+          echo "ref=$ref" >>"$GITHUB_OUTPUT"
+
+      - name: Desplegar sin tráfico, comprobar /ready y pasar el tráfico
+        if: steps.commit.outputs.skip == 'false'
+        env:
+          IMAGE: ${{ steps.image.outputs.ref }}
+        run: bash infra/gcp-cloud-run/deploy-api.sh "$GCP_PROJECT_ID" "$GCP_REGION" "$IMAGE"

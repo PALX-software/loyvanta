@@ -359,12 +359,17 @@ ensure_artifact_repository() {
       --description="Imágenes de la API de Loyvanta" >/dev/null
   fi
   # Limpieza: conserva las últimas imágenes y borra el resto (cuota gratuita de ~0.5 GB).
-  # La política no es secreta; gcloud solo la acepta como archivo.
+  # También conserva siempre las etiquetas que marcan la imagen en servicio y la anterior
+  # (las pone deploy-api.sh) y «latest» (la que compila este script): sin ellas, varias
+  # candidatas fallidas seguidas podrían borrar la imagen en servicio y la revisión ya no
+  # podría arrancar instancias nuevas. La política no es secreta; gcloud solo la acepta como
+  # archivo.
   local policy
   policy="$(mktemp)"
   cat >"$policy" <<EOF
 [
   {"name": "conservar-recientes", "action": {"type": "Keep"}, "mostRecentVersions": {"keepCount": $IMAGES_TO_KEEP}},
+  {"name": "conservar-en-servicio", "action": {"type": "Keep"}, "condition": {"tagState": "tagged", "tagPrefixes": ["en-servicio", "anterior", "latest"]}},
   {"name": "borrar-anteriores", "action": {"type": "Delete"}, "condition": {"tagState": "any"}}
 ]
 EOF
@@ -395,15 +400,33 @@ service_url() {
   printf '%s' "$json" | python3 -I -c 'import json,sys; print((json.load(sys.stdin).get("status") or {}).get("url",""))'
 }
 
-# Espera a que <url>/ready responda {"ok":true} (arranque en frío incluido).
+# Espera a que <url>/ready responda {"ok":true} (arranque en frío incluido). Deja en
+# READY_CODE el último código de /ready (p. ej. MIGRATIONS_PENDING), vacío si no respondió.
 wait_ready() {
   local url="$1" attempt body
+  READY_CODE=""
   for (( attempt = 1; attempt <= READY_ATTEMPTS; attempt++ )); do
-    body="$(curl -fsS --max-time 10 "$url/ready" 2>/dev/null || true)"
+    body="$(curl -sS --max-time 10 "$url/ready" 2>/dev/null || true)"
     [[ "$body" == *'"ok":true'* ]] && return 0
+    if [[ "$body" =~ \"code\":\"([A-Z_]+)\" ]]; then READY_CODE="${BASH_REMATCH[1]}"; else READY_CODE=""; fi
     (( attempt < READY_ATTEMPTS )) && sleep "$READY_DELAY_S"
   done
   return 1
+}
+
+# /ready también exige que la base tenga las migraciones de la imagen. Con estos códigos la
+# contraseña sí funciona: lo que falta es aplicar migraciones o el permiso para leerlas.
+explain_migrations_code() {
+  case "$READY_CODE" in
+    MIGRATIONS_PENDING)
+      printf '\nLa API sí se conectó a la base, pero faltan migraciones que espera este código. Aplica las\n'
+      printf 'pendientes (infra/supabase/migrations-manual/, rol postgres) y vuelve a correr con --confirm-db-applied.\n' ;;
+    MIGRATIONS_UNREADABLE)
+      printf '\nLa API sí se conectó a la base, pero no puede leer _prisma_migrations. Aplica\n'
+      printf 'infra/supabase/migrations-manual/20261225000000_runtime_lee_migraciones.sql (rol postgres) y vuelve\n'
+      printf 'a correr con --confirm-db-applied.\n' ;;
+    *) return 1 ;;
+  esac
 }
 
 deploy() {
@@ -461,6 +484,10 @@ deploy() {
     [[ -n "$candidate_url" ]] || die "no se encontró la URL de la revisión candidata"
     log "Comprobando $candidate_url/ready…"
     if ! wait_ready "$candidate_url"; then
+      if explain_migrations_code; then
+        printf 'El tráfico sigue en la revisión anterior; la versión %s de la contraseña sigue pendiente.\n' "$DB_VERSION"
+        exit 1
+      fi
       cat <<EOF
 
 La revisión candidata NO pudo conectarse a la base ($candidate_url/ready).
@@ -488,6 +515,10 @@ EOF
       url="$(service_url)" || exit 1
       log "Comprobando $url/ready…"
       if ! wait_ready "$url"; then
+        if explain_migrations_code; then
+          printf 'La versión %s de la contraseña sigue pendiente.\n' "$DB_VERSION"
+          exit 1
+        fi
         printf '\nLa API no pudo conectarse a la base (%s/ready). La versión %s sigue pendiente.\n' "$url" "$DB_VERSION"
         printf 'Revisa con el operador que el ALTER ROLE se aplicó tal cual y vuelve a correr con --confirm-db-applied\n'
         printf '(o con --rotate db si el verificador se perdió).\n'
