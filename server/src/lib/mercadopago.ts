@@ -128,7 +128,10 @@ type MpAuthorizedPaymentSearch = {
 // The most recent approved charge of a preapproval (GET /authorized_payments/search), or
 // null when Mercado Pago reports none. Used when only the preapproval's notification
 // arrived and a charge has to be refunded.
-export async function findLatestApprovedPaymentId(preapprovalId: string): Promise<string | null> {
+// Ids of the preapproval's approved authorized payments, newest first. Only the first page
+// of the search is read (no pagination): an Elite preapproval we closed has very few
+// charges, and anything unexpected is left for manual review by the caller.
+export async function findApprovedPaymentIds(preapprovalId: string): Promise<string[]> {
   const found = await mpRequest<MpAuthorizedPaymentSearch>(
     "GET",
     `/authorized_payments/search?preapproval_id=${safeId(preapprovalId)}`
@@ -137,13 +140,15 @@ export async function findLatestApprovedPaymentId(preapprovalId: string): Promis
     const t = Date.parse(r.date_created ?? r.debit_date ?? "");
     return Number.isNaN(t) ? 0 : t;
   };
-  const approved = (found?.results ?? [])
+  const ids: string[] = [];
+  for (const r of (found?.results ?? [])
     .filter((r) => r?.preapproval_id === preapprovalId && r.payment?.status === "approved" && r.payment.id != null)
-    .sort((a, b) => when(b) - when(a));
-  const id = approved[0]?.payment?.id;
-  if (typeof id === "number" && Number.isSafeInteger(id)) return String(id);
-  if (typeof id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(id)) return id;
-  return null;
+    .sort((a, b) => when(b) - when(a))) {
+    const id = r.payment?.id;
+    if (typeof id === "number" && Number.isSafeInteger(id)) ids.push(String(id));
+    else if (typeof id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(id)) ids.push(id);
+  }
+  return ids;
 }
 
 // Only a preapproval with exactly the Elite terms can grant Elite.
