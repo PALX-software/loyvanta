@@ -67,6 +67,7 @@ test.describe("Portal de la plataforma (superadministración)", () => {
     await page.getByRole("button", { name: "Crear cuenta de administración" }).click();
     const cards = page.getByTestId("temporary-password-card");
     await expect(cards).toHaveCount(1);
+    await expect(page.getByRole("status").filter({ hasText: "Contraseña temporal de Gerencia Ribera lista para entregar" })).toHaveCount(1);
     await expect(page.getByText("no se volverá a mostrar")).toBeVisible();
     const password = (await cards.first().getByTestId("temporary-password").textContent())?.trim() ?? "";
     expect(password).toHaveLength(20);
@@ -141,7 +142,10 @@ test.describe("Portal de la plataforma (superadministración)", () => {
     // A link or a remembered choice for the suspended plaza says it is no longer available.
     await adminPage.goto("/miembro?plaza=plaza-ribera");
     await expect(adminPage.getByText("La plaza que elegiste ya no está disponible")).toBeVisible();
+    // No other plaza is preselected; the notice goes away once one is chosen.
     await expect(adminPage.getByLabel("Plaza")).toHaveValue("");
+    await adminPage.getByLabel("Plaza").selectOption(DEMO_PLAZA);
+    await expect(adminPage.getByText("La plaza que elegiste ya no está disponible")).toHaveCount(0);
     // Member sign-in in that plaza is refused with the plaza reason, without revealing accounts.
     const suspendedLogin = await request.post(`${E2E_API_URL}/auth/login`, {
       data: { plazaSlug: "plaza-ribera", email: "nadie@demo.com", password: "demo1234" },
@@ -150,18 +154,21 @@ test.describe("Portal de la plataforma (superadministración)", () => {
     expect((await suspendedLogin.json()).code).toBe("PLAZA_SUSPENDED");
   });
 
-  test("el código TOTP admite solo 6 dígitos, recibe el foco y su error queda enlazado al campo", async ({ page }) => {
+  test("el código TOTP admite solo 6 dígitos (también pegado con espacio), recibe el foco y su error queda enlazado al campo", async ({ page }) => {
     await page.goto("/superadmin");
     await page.getByLabel("Correo").fill(SUPERADMIN.email);
     await page.getByLabel("Contraseña").fill(SUPERADMIN.password);
     await page.getByRole("button", { name: "Ingresar" }).click();
     const code = page.getByLabel("Código de 6 dígitos de tu app de autenticación");
     await expect(code).toBeFocused();
-    await expect(code).toHaveAttribute("maxlength", "6");
     // Asking for the code is not shown as an error.
     await expect(page.locator("#sa-login-error")).toHaveCount(0);
     await code.pressSequentially("12a3456789");
     await expect(code).toHaveValue("123456");
+    // Pasted with a space (as some authenticator apps copy it).
+    await code.fill("123 456");
+    await expect(code).toHaveValue("123456");
+    await expect(page.getByText("Por seguridad, tu sesión de plataforma solo vale en esta pestaña.")).toBeVisible();
     await page.getByRole("button", { name: "Ingresar" }).click();
     await expect(page.locator("#sa-login-error")).toContainText("no es válido");
     await expect(code).toHaveAttribute("aria-invalid", "true");

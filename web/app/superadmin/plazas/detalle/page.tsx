@@ -62,8 +62,11 @@ function PlazaDetailView({ id }: { id: string }) {
   // Cada contraseña temporal emitida en esta sesión queda en la lista hasta descartarla, para
   // que crear o restablecer otra cuenta no borre una que aún no se entrega.
   const [issued, setIssued] = useState<(Issued & { id: string })[]>([]);
+  // Región viva fija: anuncia cada contraseña emitida sin leerla.
+  const [announcement, setAnnouncement] = useState("");
   const addIssued = (item: Issued) => {
     setIssued((list) => [...list, { ...item, id: String(++issuedSeq) }]);
+    setAnnouncement(`Contraseña temporal de ${item.who} lista para entregar`);
     plaza.reload();
   };
   const p = plaza.data;
@@ -83,6 +86,7 @@ function PlazaDetailView({ id }: { id: string }) {
 
   return (
     <div className="space-y-8">
+      <p role="status" aria-live="polite" className="sr-only">{announcement}</p>
       <div>
         <Link href="/superadmin/plazas" className="text-xs font-bold text-mp-navy/70">← Plazas</Link>
         <div className="mt-3 flex flex-wrap items-start justify-between gap-4">

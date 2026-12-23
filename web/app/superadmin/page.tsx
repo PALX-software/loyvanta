@@ -95,6 +95,7 @@ export default function SuperAdminLoginPage() {
         <p className="text-xs font-bold tracking-wide text-mp-navy/70">LOYVANTA · PLATAFORMA</p>
         <h1 className="mt-1 text-xl font-bold text-mp-navy">Administración de la plataforma</h1>
         <p className="mt-1 text-sm text-mp-navy/70">Solo para el equipo que da de alta y administra las plazas.</p>
+        <p className="mt-2 text-xs text-mp-navy/70">Por seguridad, tu sesión de plataforma solo vale en esta pestaña.</p>
 
         <SessionNotice />
 
@@ -106,10 +107,9 @@ export default function SuperAdminLoginPage() {
               id="sa-code"
               label="Código de 6 dígitos de tu app de autenticación"
               value={code}
-              onChange={(v) => setCode(v.replace(/\D/g, ""))}
+              onChange={(v) => setCode(onlyDigits(v))}
               autoComplete="one-time-code"
               inputMode="numeric"
-              maxLength={6}
               autoFocus
               errorId={error?.field === "code" ? LOGIN_ERROR_ID : undefined}
             />
@@ -131,6 +131,11 @@ export default function SuperAdminLoginPage() {
 }
 
 const LOGIN_ERROR_ID = "sa-login-error";
+
+/** Código TOTP: solo los 6 primeros dígitos (acepta pegar «123 456» o con guiones). */
+function onlyDigits(value: string) {
+  return value.replace(/\D/g, "").slice(0, 6);
+}
 const SETUP_ERROR_ID = "sa-setup-error";
 
 /** Texto de la configuración según lo que falte en la cuenta. */
@@ -234,10 +239,9 @@ function Setup({ setupToken, totpConfigured, passwordChangeRequired, onDone, onC
             id="setup-code"
             label="Código de 6 dígitos"
             value={code}
-            onChange={(v) => setCode(v.replace(/\D/g, ""))}
+            onChange={(v) => setCode(onlyDigits(v))}
             autoComplete="one-time-code"
             inputMode="numeric"
-            maxLength={6}
             autoFocus={!needsQr}
             errorId={error?.field === "code" ? SETUP_ERROR_ID : undefined}
           />
