@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { clearSession, useRoleSession } from "../lib/session";
 
-export function Field({ id, label, value, onChange, type = "text", autoComplete, inputMode, required }: {
+export function Field({ id, label, value, onChange, type = "text", autoComplete, inputMode, required, autoFocus, maxLength, errorId }: {
   id: string;
   label: string;
   value: string;
@@ -13,6 +13,10 @@ export function Field({ id, label, value, onChange, type = "text", autoComplete,
   autoComplete?: string;
   inputMode?: "numeric" | "text";
   required?: boolean;
+  autoFocus?: boolean;
+  maxLength?: number;
+  /** Id del mensaje de error (FormError) cuando se refiere a este campo: lo marca como inválido. */
+  errorId?: string;
 }) {
   return (
     <div>
@@ -24,6 +28,10 @@ export function Field({ id, label, value, onChange, type = "text", autoComplete,
         required={required}
         autoComplete={autoComplete}
         inputMode={inputMode}
+        autoFocus={autoFocus}
+        maxLength={maxLength}
+        aria-invalid={errorId ? true : undefined}
+        aria-describedby={errorId}
         onChange={(e) => onChange(e.target.value)}
         className="mt-1 w-full rounded-lg border border-black/10 px-3.5 py-2.5 text-sm outline-none focus:border-mp-navy"
       />
@@ -31,27 +39,43 @@ export function Field({ id, label, value, onChange, type = "text", autoComplete,
   );
 }
 
+/** Mensaje de error de un formulario del portal; los campos inválidos lo enlazan con aria-describedby. */
+export function FormError({ id, message, className = "" }: { id: string; message: string | null; className?: string }) {
+  if (!message) return null;
+  return <p id={id} role="alert" className={`text-xs font-semibold text-red-600 ${className}`}>{message}</p>;
+}
+
 /**
- * Contraseña temporal recién creada. La API no la guarda en claro ni la vuelve a mostrar.
+ * Contraseña temporal recién creada o restablecida. La API no la guarda en claro ni la vuelve a
+ * mostrar. El aviso (role=status) no incluye la contraseña, para que el lector de pantalla no
+ * la lea en voz alta; se puede recorrer con el cursor o copiar con el botón.
  */
-export function TemporaryPassword({ who, email, password, onClose }: {
+export function TemporaryPassword({ id, who, email, password, onClose }: {
+  id: string;
   who: string;
   email: string;
   password: string;
   onClose: () => void;
 }) {
   const [copied, setCopied] = useState(false);
+  const titleId = `temporary-password-title-${id}`;
   return (
-    <div role="alert" className="rounded-xl border-2 border-mp-gold bg-mp-gold/10 p-5">
-      <p className="text-sm font-bold text-mp-navy">Contraseña temporal de {who}</p>
+    <section aria-labelledby={titleId} data-testid="temporary-password-card" className="rounded-xl border-2 border-mp-gold bg-mp-gold/10 p-5">
+      <p id={titleId} role="status" className="text-sm font-bold text-mp-navy">
+        Contraseña temporal de {who} lista para entregar
+      </p>
       <p className="mt-1 text-xs text-mp-navy/70">
         Correo: <span className="font-semibold">{email}</span>
       </p>
-      <p data-testid="temporary-password" className="mt-3 select-all break-all rounded-lg bg-white px-3 py-2 font-mono text-base font-bold text-mp-navy">
+      <p
+        data-testid="temporary-password"
+        aria-label="Contraseña temporal"
+        className="mt-3 select-all break-all rounded-lg bg-white px-3 py-2 font-mono text-base font-bold text-mp-navy"
+      >
         {password}
       </p>
-      <p className="mt-3 text-xs font-semibold text-mp-gold-dark">
-        Cópiala ahora: no se volverá a mostrar. Entrégala por un medio seguro; al entrar por primera vez se le pedirá cambiarla.
+      <p className="mt-3 text-xs font-semibold text-mp-navy">
+        Cópiala ahora: no se volverá a mostrar. Entrégala por un medio seguro; al entrar se le pedirá cambiarla.
       </p>
       <div className="mt-3 flex gap-3">
         <button
@@ -61,11 +85,11 @@ export function TemporaryPassword({ who, email, password, onClose }: {
         >
           {copied ? "Copiada" : "Copiar"}
         </button>
-        <button type="button" onClick={onClose} className="rounded-lg border border-black/10 px-4 py-2 text-xs font-bold text-mp-navy">
-          Ya la guardé
+        <button type="button" onClick={onClose} className="rounded-lg border border-black/10 bg-white px-4 py-2 text-xs font-bold text-mp-navy">
+          Ya la entregué
         </button>
       </div>
-    </div>
+    </section>
   );
 }
 

@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
-import { apiFetch, SUPERADMIN_TOKEN_KEY } from "../../../lib/api";
+import { ApiError, apiFetch, SUPERADMIN_TOKEN_KEY } from "../../../lib/api";
 import { LoadingState, useApiResource } from "../../../lib/resource";
-import { Field, StatusBadge, TemporaryPassword } from "../../ui";
+import { Field, FormError, StatusBadge, TemporaryPassword } from "../../ui";
 
 interface Account {
   id: string;
@@ -30,6 +30,18 @@ interface Issued {
   password: string;
 }
 
+let issuedSeq = 0;
+
+/** Pregunta antes de generar una contraseña temporal nueva y la pide a la API. */
+async function resetPassword(path: string, who: string, onIssued: (issued: Issued) => void) {
+  if (!window.confirm(`¿Generar una contraseña temporal nueva para ${who}? La actual dejará de servir, se cerrarán sus sesiones y deberá cambiarla al entrar.`)) {
+    return;
+  }
+  const result = await apiFetch<{ temporaryPassword: string; admin?: Account; retailer?: Account }>(path, SUPERADMIN_TOKEN_KEY, { method: "POST" });
+  const account = result.admin ?? result.retailer;
+  onIssued({ who, email: account?.email ?? "", password: result.temporaryPassword });
+}
+
 function subscribe() {
   return () => {};
 }
@@ -47,7 +59,13 @@ export default function SuperAdminPlazaDetailPage() {
 
 function PlazaDetailView({ id }: { id: string }) {
   const plaza = useApiResource<PlazaDetail>("superadmin", `/superadmin/plazas/${encodeURIComponent(id)}`);
-  const [issued, setIssued] = useState<Issued | null>(null);
+  // Cada contraseña temporal emitida en esta sesión queda en la lista hasta descartarla, para
+  // que crear o restablecer otra cuenta no borre una que aún no se entrega.
+  const [issued, setIssued] = useState<(Issued & { id: string })[]>([]);
+  const addIssued = (item: Issued) => {
+    setIssued((list) => [...list, { ...item, id: String(++issuedSeq) }]);
+    plaza.reload();
+  };
   const p = plaza.data;
 
   if (!p) {
@@ -79,7 +97,13 @@ function PlazaDetailView({ id }: { id: string }) {
         </div>
       </div>
 
-      {issued && <TemporaryPassword {...issued} onClose={() => setIssued(null)} />}
+      {issued.length > 0 && (
+        <div className="space-y-3">
+          {issued.map((item) => (
+            <TemporaryPassword key={item.id} {...item} onClose={() => setIssued((list) => list.filter((i) => i.id !== item.id))} />
+          ))}
+        </div>
+      )}
 
       <PlazaSettings plaza={p} onSaved={plaza.reload} />
 
@@ -90,17 +114,11 @@ function PlazaDetailView({ id }: { id: string }) {
         ) : (
           <ul className="mt-3 divide-y divide-black/5 text-sm">
             {p.admins.map((a) => (
-              <li key={a.id} className="flex items-center justify-between py-2">
-                <span className="text-mp-navy">{a.name} <span className="text-mp-navy/70">· {a.email}</span></span>
-                {a.mustChangePassword && <span className="text-[11px] font-semibold text-mp-gold-dark">Contraseña temporal sin cambiar</span>}
-              </li>
+              <AdminRow key={a.id} plazaId={p.id} admin={a} onIssued={addIssued} />
             ))}
           </ul>
         )}
-        <NewAdminForm
-          plazaId={p.id}
-          onCreated={(issuedNow) => { setIssued(issuedNow); plaza.reload(); }}
-        />
+        <NewAdminForm plazaId={p.id} onCreated={addIssued} />
       </section>
 
       <section className="rounded-2xl bg-white p-6 shadow-sm">
@@ -110,14 +128,11 @@ function PlazaDetailView({ id }: { id: string }) {
         ) : (
           <ul className="mt-3 divide-y divide-black/5 text-sm">
             {p.stores.map((s) => (
-              <StoreRow key={s.id} plazaId={p.id} store={s} onChanged={plaza.reload} />
+              <StoreRow key={s.id} plazaId={p.id} store={s} onChanged={plaza.reload} onIssued={addIssued} />
             ))}
           </ul>
         )}
-        <NewStoreForm
-          plazaId={p.id}
-          onCreated={(issuedNow) => { setIssued(issuedNow); plaza.reload(); }}
-        />
+        <NewStoreForm plazaId={p.id} onCreated={addIssued} />
       </section>
     </div>
   );
@@ -149,8 +164,8 @@ function PlazaSettings({ plaza, onSaved }: { plaza: PlazaDetail; onSaved: () => 
         onSubmit={(e) => { e.preventDefault(); patch({ name, city }); }}
         className="mt-3 grid gap-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end"
       >
-        <Field id="edit-name" label="Nombre" value={name} onChange={setName} required />
-        <Field id="edit-city" label="Ciudad" value={city} onChange={setCity} />
+        <Field id="edit-name" label="Nombre" value={name} onChange={setName} required errorId={error ? "settings-error" : undefined} />
+        <Field id="edit-city" label="Ciudad" value={city} onChange={setCity} errorId={error ? "settings-error" : undefined} />
         <button type="submit" disabled={busy} className="rounded-lg bg-mp-navy px-5 py-2.5 text-xs font-bold text-white disabled:opacity-60">
           Guardar
         </button>
@@ -174,12 +189,51 @@ function PlazaSettings({ plaza, onSaved }: { plaza: PlazaDetail; onSaved: () => 
           </button>
         )}
       </div>
-      {error && <p role="alert" className="mt-3 text-xs font-semibold text-red-600">{error}</p>}
+      <FormError id="settings-error" message={error} className="mt-3" />
     </section>
   );
 }
 
-function StoreRow({ plazaId, store, onChanged }: { plazaId: string; store: PlazaDetail["stores"][number]; onChanged: () => void }) {
+function AdminRow({ plazaId, admin, onIssued }: { plazaId: string; admin: Account; onIssued: (issued: Issued) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function reset() {
+    setBusy(true);
+    setError(null);
+    try {
+      await resetPassword(
+        `/superadmin/plazas/${encodeURIComponent(plazaId)}/admins/${encodeURIComponent(admin.id)}/temporary-password`,
+        admin.name,
+        onIssued,
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No pudimos generar la contraseña.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <li className="flex flex-wrap items-center justify-between gap-3 py-2">
+      <span className="text-mp-navy">
+        {admin.name} <span className="text-mp-navy/70">· {admin.email}</span>
+        {admin.mustChangePassword && <span className="ml-2 text-[11px] font-semibold text-mp-navy">Contraseña temporal sin cambiar</span>}
+      </span>
+      <button type="button" disabled={busy} onClick={reset} className="rounded-lg border border-black/10 px-3 py-1.5 text-xs font-bold text-mp-navy disabled:opacity-60">
+        Generar nueva contraseña temporal<span className="sr-only"> para {admin.name}</span>
+      </button>
+      {error && <p role="alert" className="w-full text-xs text-red-600">{error}</p>}
+    </li>
+  );
+}
+
+function StoreRow({ plazaId, store, onChanged, onIssued }: {
+  plazaId: string;
+  store: PlazaDetail["stores"][number];
+  onChanged: () => void;
+  onIssued: (issued: Issued) => void;
+}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -199,6 +253,23 @@ function StoreRow({ plazaId, store, onChanged }: { plazaId: string; store: Plaza
     }
   }
 
+  async function reset() {
+    if (!store.retailer) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await resetPassword(
+        `/superadmin/plazas/${encodeURIComponent(plazaId)}/stores/${encodeURIComponent(store.id)}/temporary-password`,
+        `${store.retailer.name} (${store.name})`,
+        onIssued,
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No pudimos generar la contraseña.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <li className="flex flex-wrap items-center justify-between gap-3 py-2">
       <span className="text-mp-navy">
@@ -206,9 +277,16 @@ function StoreRow({ plazaId, store, onChanged }: { plazaId: string; store: Plaza
         <span className="text-mp-navy/70"> · {store.category}{store.retailer ? ` · ${store.retailer.email}` : ""}</span>
         {!store.active && <span className="ml-2 text-[11px] font-semibold text-red-700">Inactivo</span>}
       </span>
-      <button type="button" disabled={busy} onClick={toggle} className="rounded-lg border border-black/10 px-3 py-1.5 text-xs font-bold text-mp-navy disabled:opacity-60">
-        {store.active ? `Desactivar ${store.name}` : `Activar ${store.name}`}
-      </button>
+      <span className="flex flex-wrap gap-2">
+        {store.retailer && (
+          <button type="button" disabled={busy} onClick={reset} className="rounded-lg border border-black/10 px-3 py-1.5 text-xs font-bold text-mp-navy disabled:opacity-60">
+            Generar nueva contraseña temporal<span className="sr-only"> para {store.name}</span>
+          </button>
+        )}
+        <button type="button" disabled={busy} onClick={toggle} className="rounded-lg border border-black/10 px-3 py-1.5 text-xs font-bold text-mp-navy disabled:opacity-60">
+          {store.active ? `Desactivar ${store.name}` : `Activar ${store.name}`}
+        </button>
+      </span>
       {error && <p role="alert" className="w-full text-xs text-red-600">{error}</p>}
     </li>
   );
@@ -217,7 +295,7 @@ function StoreRow({ plazaId, store, onChanged }: { plazaId: string; store: Plaza
 function NewAdminForm({ plazaId, onCreated }: { plazaId: string; onCreated: (issued: Issued) => void }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ message: string; field: "email" | null } | null>(null);
   const [saving, setSaving] = useState(false);
 
   async function submit(e: React.FormEvent) {
@@ -233,7 +311,10 @@ function NewAdminForm({ plazaId, onCreated }: { plazaId: string; onCreated: (iss
       setEmail("");
       onCreated({ who: result.admin.name, email: result.admin.email, password: result.temporaryPassword });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "No pudimos crear la cuenta.");
+      setError({
+        message: err instanceof Error ? err.message : "No pudimos crear la cuenta.",
+        field: err instanceof ApiError && err.status === 409 ? "email" : null,
+      });
     } finally {
       setSaving(false);
     }
@@ -242,18 +323,18 @@ function NewAdminForm({ plazaId, onCreated }: { plazaId: string; onCreated: (iss
   return (
     <form onSubmit={submit} className="mt-5 grid gap-4 border-t border-black/5 pt-5 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
       <Field id="admin-name" label="Nombre de quien administra" value={name} onChange={setName} required />
-      <Field id="admin-email" label="Correo de quien administra" type="email" value={email} onChange={setEmail} required />
+      <Field id="admin-email" label="Correo de quien administra" type="email" value={email} onChange={setEmail} required errorId={error?.field === "email" ? "new-admin-error" : undefined} />
       <button type="submit" disabled={saving} className="rounded-lg bg-mp-navy px-5 py-2.5 text-xs font-bold text-white disabled:opacity-60">
         {saving ? "Creando..." : "Crear cuenta de administración"}
       </button>
-      {error && <p role="alert" className="text-xs font-semibold text-red-600 sm:col-span-3">{error}</p>}
+      <FormError id="new-admin-error" message={error?.message ?? null} className="sm:col-span-3" />
     </form>
   );
 }
 
 function NewStoreForm({ plazaId, onCreated }: { plazaId: string; onCreated: (issued: Issued) => void }) {
   const [form, setForm] = useState({ name: "", category: "", location: "", retailerName: "", retailerEmail: "" });
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ message: string; field: "email" | null } | null>(null);
   const [saving, setSaving] = useState(false);
   const set = (key: keyof typeof form) => (value: string) => setForm((f) => ({ ...f, [key]: value }));
 
@@ -277,7 +358,10 @@ function NewStoreForm({ plazaId, onCreated }: { plazaId: string; onCreated: (iss
       setForm({ name: "", category: "", location: "", retailerName: "", retailerEmail: "" });
       onCreated({ who: `${result.retailer.name} (${form.name})`, email: result.retailer.email, password: result.temporaryPassword });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "No pudimos crear el locatario.");
+      setError({
+        message: err instanceof Error ? err.message : "No pudimos crear el locatario.",
+        field: err instanceof ApiError && err.status === 409 ? "email" : null,
+      });
     } finally {
       setSaving(false);
     }
@@ -289,13 +373,13 @@ function NewStoreForm({ plazaId, onCreated }: { plazaId: string; onCreated: (iss
       <Field id="store-category" label="Categoría" value={form.category} onChange={set("category")} required />
       <Field id="store-location" label="Ubicación en la plaza" value={form.location} onChange={set("location")} />
       <Field id="retailer-name" label="Nombre del responsable" value={form.retailerName} onChange={set("retailerName")} required />
-      <Field id="retailer-email" label="Correo del responsable" type="email" value={form.retailerEmail} onChange={set("retailerEmail")} required />
+      <Field id="retailer-email" label="Correo del responsable" type="email" value={form.retailerEmail} onChange={set("retailerEmail")} required errorId={error?.field === "email" ? "new-store-error" : undefined} />
       <div className="flex items-end">
         <button type="submit" disabled={saving} className="w-full rounded-lg bg-mp-navy px-5 py-2.5 text-xs font-bold text-white disabled:opacity-60">
           {saving ? "Creando..." : "Crear locatario"}
         </button>
       </div>
-      {error && <p role="alert" className="text-xs font-semibold text-red-600 sm:col-span-3">{error}</p>}
+      <FormError id="new-store-error" message={error?.message ?? null} className="sm:col-span-3" />
     </form>
   );
 }
