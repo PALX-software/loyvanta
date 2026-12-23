@@ -27,6 +27,8 @@ describe("buildContainerEnv", () => {
     const env = buildContainerEnv({
       ...base,
       STRIPE_SECRET_KEY: "sk_test_fixture",
+      MERCADOPAGO_ACCESS_TOKEN: "mp_test_fixture",
+      MERCADOPAGO_WEBHOOK_SECRET: "mp_webhook_fixture",
       CORS_ALLOWED_ORIGINS: "https://admin.example.invalid",
       API: { binding: true },
       UNRELATED_TOKEN: "no-debe-pasar",
@@ -38,6 +40,8 @@ describe("buildContainerEnv", () => {
       DATABASE_URL: `${base.DATABASE_URL}&connection_limit=2&pool_timeout=10`,
       PORT: "4000",
       STRIPE_SECRET_KEY: "sk_test_fixture",
+      MERCADOPAGO_ACCESS_TOKEN: "mp_test_fixture",
+      MERCADOPAGO_WEBHOOK_SECRET: "mp_webhook_fixture",
       CORS_ALLOWED_ORIGINS: "https://admin.example.invalid",
     });
   });
