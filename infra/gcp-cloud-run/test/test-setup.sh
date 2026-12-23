@@ -61,7 +61,7 @@ db_url="$(cat "$store/loyvanta-database-url.1")"
 jwt="$(cat "$store/loyvanta-jwt-secret.1")"
 lead="$(cat "$store/loyvanta-lead-ip-hash-key.1")"
 totp_key="$(cat "$store/loyvanta-totp-key.1")"
-url_re='^postgresql://loyvanta_api\.vysrbcgyvezvoguwgbxb:([0-9a-f]{48})@aws-2-us-east-1\.pooler\.supabase\.com:5432/postgres\?sslmode=require&schema=loyvanta&connection_limit=2&pool_timeout=10$'
+url_re='^postgresql://loyvanta_api\.edagpnwgzstcjnlcgllv:([0-9a-f]{48})@aws-2-us-east-1\.pooler\.supabase\.com:5432/postgres\?sslmode=require&schema=loyvanta&connection_limit=2&pool_timeout=10$'
 password=""
 if [[ "$db_url" =~ $url_re ]]; then password="${BASH_REMATCH[1]}"; pass "DATABASE_URL con el formato esperado"; else fail "DATABASE_URL con el formato esperado"; fi
 check "contraseña de al menos 32 caracteres alfanuméricos" test "${#password}" -ge 32
