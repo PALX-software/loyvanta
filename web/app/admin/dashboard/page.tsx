@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { LoadingState, useApiResource } from "../../lib/resource";
+import { BUCKET_HOURS, bucketLabel, hourlyBuckets, peakVisits } from "./hourlyBuckets";
 
 interface StoreRank {
   storeId: string;
@@ -29,7 +30,6 @@ interface Metrics {
   hourlyTraffic: { hour: number; visits: number }[];
 }
 
-const CHART_HOURS = [8, 10, 12, 14, 16, 18, 20];
 
 export default function AdminAnalyticsPage() {
   const resource = useApiResource<Metrics>("admin", "/admin/metrics");
@@ -39,9 +39,10 @@ export default function AdminAnalyticsPage() {
     return <div className="p-10"><LoadingState resource={resource} label="las métricas" /></div>;
   }
 
-  const chartData = CHART_HOURS.map((h) => metrics.hourlyTraffic.find((t) => t.hour === h)?.visits ?? 0);
-  const maxVisits = Math.max(...chartData, 1);
-  const peakValue = Math.max(...chartData);
+  // Las 24 horas, en bloques de 2 horas que suman ambas; el pico se calcula sobre todas.
+  const chartData = hourlyBuckets(metrics.hourlyTraffic);
+  const peakValue = peakVisits(chartData);
+  const maxVisits = Math.max(peakValue, 1);
 
   return (
     <div className="mx-auto max-w-6xl px-8 py-10">
@@ -101,13 +102,18 @@ export default function AdminAnalyticsPage() {
           <h2 className="text-sm font-bold text-mp-navy">Inteligencia de Afluencia</h2>
           <p className="mt-1 text-xs text-mp-navy/50">Horas pico y densidad de tráfico por zona.</p>
 
-          <div className="mt-8 flex items-end justify-between gap-3" style={{ height: 160 }}>
-            {chartData.map((visits, i) => {
+          <div className="mt-8 flex items-end justify-between gap-1.5" style={{ height: 160 }}>
+            {chartData.map(({ start, visits }) => {
               const isPeak = visits === peakValue && peakValue > 0;
               const heightPct = Math.max((visits / maxVisits) * 100, 4);
               return (
-                <div key={CHART_HOURS[i]} className="flex flex-1 flex-col items-center justify-end gap-2" style={{ height: "100%" }}>
-                  {isPeak && <span className="text-[10px] font-bold text-mp-gold-dark">Peak</span>}
+                <div
+                  key={start}
+                  className="flex flex-1 flex-col items-center justify-end gap-2"
+                  style={{ height: "100%" }}
+                  title={`${bucketLabel(start)}–${String(start + BUCKET_HOURS - 1).padStart(2, "0")}:59 · ${visits.toLocaleString("es-MX")} visitas`}
+                >
+                  {isPeak && <span className="text-[10px] font-bold text-mp-gold-dark">Pico</span>}
                   <div
                     className={`w-full rounded-t-md ${isPeak ? "bg-mp-gold-dark" : "bg-mp-surface"}`}
                     style={{ height: `${heightPct}%` }}
@@ -116,11 +122,12 @@ export default function AdminAnalyticsPage() {
               );
             })}
           </div>
-          <div className="mt-2 flex justify-between text-[11px] text-mp-navy/40">
-            {CHART_HOURS.map((h) => (
-              <span key={h} className="flex-1 text-center">{h.toString().padStart(2, "0")}:00</span>
+          <div className="mt-2 flex justify-between gap-1.5 text-[10px] text-mp-navy/60">
+            {chartData.map(({ start }) => (
+              <span key={start} className="flex-1 text-center">{bucketLabel(start)}</span>
             ))}
           </div>
+          <p className="mt-1 text-[11px] text-mp-navy/60">Cada barra suma 2 horas.</p>
 
           <div className="mt-6 flex gap-5 text-xs text-mp-navy/60">
             <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-mp-gold-dark" /> Horas de saturación crítica</span>
