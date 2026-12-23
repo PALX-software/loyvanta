@@ -21,8 +21,19 @@ interface PlazaData {
   managerPhone: string;
   logoUrl: string;
   facadeUrl: string;
+  profileStatus: string;
+}
+
+interface PlazaIdentity {
+  slug: string;
   status: string;
 }
+
+const PLAZA_STATUS_LABELS: Record<string, string> = {
+  ACTIVE: "Activa",
+  DRAFT: "En preparación",
+  SUSPENDED: "Suspendida",
+};
 
 const empty: PlazaData = {
   name: "",
@@ -39,7 +50,7 @@ const empty: PlazaData = {
   managerPhone: "",
   logoUrl: "",
   facadeUrl: "",
-  status: "DRAFT",
+  profileStatus: "DRAFT",
 };
 
 const sections = [
@@ -49,16 +60,17 @@ const sections = [
   { id: "resumen", icon: "📋", label: "Resumen" },
 ];
 
-export default function PlazaRegistrationPage() {
+export default function PlazaProfilePage() {
   // Desmonta el formulario si la sesión se cierra, vence o cambia en esta u otra pestaña.
   const active = useRoleSession("admin");
   if (!active) return null;
-  return <PlazaRegistration />;
+  return <PlazaProfile />;
 }
 
-function PlazaRegistration() {
+function PlazaProfile() {
   const router = useRouter();
   const [data, setData] = useState<PlazaData>(empty);
+  const [identity, setIdentity] = useState<PlazaIdentity | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -71,9 +83,9 @@ function PlazaRegistration() {
   const savedImages = useRef({ logoUrl: "", facadeUrl: "" });
 
   function load() {
-    apiFetch<Record<string, unknown> | null>("/admin/plaza", ADMIN_TOKEN_KEY)
+    apiFetch<Record<string, unknown>>("/admin/plaza", ADMIN_TOKEN_KEY)
       .then((plaza) => {
-        if (!plaza) return;
+        setIdentity({ slug: plaza.slug as string, status: plaza.status as string });
         setData({
           name: (plaza.name as string) ?? "",
           legalName: (plaza.legalName as string) ?? "",
@@ -89,7 +101,7 @@ function PlazaRegistration() {
           managerPhone: (plaza.managerPhone as string) ?? "",
           logoUrl: (plaza.logoUrl as string) ?? "",
           facadeUrl: (plaza.facadeUrl as string) ?? "",
-          status: (plaza.status as string) ?? "DRAFT",
+          profileStatus: (plaza.profileStatus as string) ?? "DRAFT",
         });
         savedImages.current = {
           logoUrl: (plaza.logoUrl as string) ?? "",
@@ -131,8 +143,8 @@ function PlazaRegistration() {
     }
   }
 
-  async function save(status: "DRAFT" | "COMPLETE") {
-    setSaving(status === "DRAFT" ? "draft" : "final");
+  async function save(profileStatus: "DRAFT" | "COMPLETE") {
+    setSaving(profileStatus === "DRAFT" ? "draft" : "final");
     setActionError(null);
     try {
       await apiFetch("/admin/plaza", ADMIN_TOKEN_KEY, {
@@ -152,13 +164,13 @@ function PlazaRegistration() {
           managerPhone: data.managerPhone,
           ...(data.logoUrl !== savedImages.current.logoUrl ? { logoUrl: data.logoUrl } : {}),
           ...(data.facadeUrl !== savedImages.current.facadeUrl ? { facadeUrl: data.facadeUrl } : {}),
-          status,
+          profileStatus,
         }),
       });
       savedImages.current = { logoUrl: data.logoUrl, facadeUrl: data.facadeUrl };
-      if (status === "COMPLETE") router.push("/admin/dashboard");
+      if (profileStatus === "COMPLETE") router.push("/admin/dashboard");
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : "No se pudo guardar la plaza.");
+      setActionError(err instanceof Error ? err.message : "No se pudo guardar el perfil de la plaza.");
     } finally {
       setSaving(null);
     }
@@ -178,7 +190,7 @@ function PlazaRegistration() {
       <aside className="flex w-64 shrink-0 flex-col border-r border-black/5 bg-white px-6 py-8">
         <div>
           <p className="text-lg font-black tracking-tight text-mp-navy">LOYVANTA</p>
-          <p className="text-[10px] font-semibold tracking-wide text-mp-navy/40">REGISTRO DE PLAZA</p>
+          <p className="text-[10px] font-semibold tracking-wide text-mp-navy/40">PERFIL DE LA PLAZA</p>
         </div>
 
         <nav className="mt-10 space-y-1">
@@ -197,23 +209,34 @@ function PlazaRegistration() {
           ))}
         </nav>
 
-        <div className="mt-auto pt-10">
+        <div className="mt-auto space-y-3 pt-10">
+          <a href="/admin/dashboard" className="block text-center text-xs font-semibold text-mp-navy/60 hover:text-mp-navy">
+            ← Volver al panel
+          </a>
           <button
             onClick={() => save("COMPLETE")}
             disabled={saving !== null}
             className="w-full rounded-lg bg-mp-navy py-3 text-xs font-bold tracking-wide text-white transition hover:bg-mp-navy-light disabled:opacity-60"
           >
-            {saving === "final" ? "GUARDANDO..." : "FINALIZAR REGISTRO"}
+            {saving === "final" ? "GUARDANDO..." : "GUARDAR PERFIL"}
           </button>
         </div>
       </aside>
 
       {/* Main */}
       <main className="flex-1 px-12 py-10">
-        <h1 className="text-2xl font-bold text-mp-navy">Registrar nueva plaza comercial</h1>
+        <h1 className="text-2xl font-bold text-mp-navy">Perfil de la plaza</h1>
         <p className="mt-2 max-w-xl text-sm text-mp-navy/60">
-          Ingrese los detalles maestros del centro comercial para darlo de alta en Loyvanta.
+          Mantén al día los datos de tu plaza. Solo la administración de esta plaza puede verlos y editarlos.
         </p>
+        {identity && (
+          <p className="mt-4 max-w-xl rounded-lg bg-white px-4 py-3 text-xs text-mp-navy/70 shadow-sm">
+            Identificador: <span className="font-mono font-semibold text-mp-navy">{identity.slug}</span>
+            {" · "}Estado: <span className="font-semibold text-mp-navy">{PLAZA_STATUS_LABELS[identity.status] ?? identity.status}</span>
+            <br />
+            El identificador y el estado los administra el equipo de Loyvanta.
+          </p>
+        )}
 
         {/* 01 */}
         <section id="informacion" className="mt-12 grid gap-8 md:grid-cols-[280px_1fr]">
@@ -222,9 +245,9 @@ function PlazaRegistration() {
             <p className="mt-1 text-sm text-mp-navy/50">Datos legales y ubicación geográfica de la propiedad.</p>
           </div>
           <div className="grid gap-6 rounded-2xl bg-white p-8 shadow-sm sm:grid-cols-2">
-            <TextField label="Nombre de la plaza" placeholder="ej. Loyvanta Santa Fe" {...field("name")} />
+            <TextField label="Nombre de la plaza" placeholder="ej. Plaza Alameda" {...field("name")} />
             <TextField label="Razón social" placeholder="Inmobiliaria Loyvanta S.A." {...field("legalName")} />
-            <TextField label="NIT / ID Fiscal" placeholder="000-000000-0" {...field("taxId")} />
+            <TextField label="RFC" placeholder="ABC010101AB1" {...field("taxId")} />
             <div />
             <TextField label="Dirección completa" placeholder="Av. de la Reforma 450" {...field("address")} />
             <TextField label="Ciudad" placeholder="Ciudad de México" {...field("city")} />
@@ -300,7 +323,7 @@ function PlazaRegistration() {
             disabled={saving !== null}
             className="rounded-lg bg-mp-navy px-6 py-3 text-xs font-bold tracking-wide text-white transition hover:bg-mp-navy-light disabled:opacity-60"
           >
-            {saving === "final" ? "GUARDANDO..." : "FINALIZAR REGISTRO DE PLAZA"}
+            {saving === "final" ? "GUARDANDO..." : "GUARDAR Y MARCAR COMO COMPLETO"}
           </button>
         </div>
       </main>

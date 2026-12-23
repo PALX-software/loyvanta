@@ -1,27 +1,45 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import SessionNotice from "../components/SessionNotice";
 import { loginErrorMessage } from "../lib/loginError";
 import { apiFetch, MEMBER_TOKEN_KEY, setToken } from "../lib/api";
+import { preferredPlaza, rememberPlaza, usePublicPlazas } from "../lib/plaza";
 
 export default function MemberLoginPage() {
   const router = useRouter();
+  const plazas = usePublicPlazas();
+  const [plazaSlug, setPlazaSlug] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
+  // Preselecciona la plaza de `?plaza=` o la última usada, si sigue disponible; con una sola plaza, esa.
+  useEffect(() => {
+    const list = plazas.plazas;
+    if (!list) return;
+    const preferred = preferredPlaza();
+    const match = list.find((p) => p.slug === preferred) ?? (list.length === 1 ? list[0] : undefined);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- la lista llega de la API
+    if (match) setPlazaSlug((current) => current || match.slug);
+  }, [plazas.plazas]);
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    if (!plazaSlug) {
+      setError("Elige tu plaza para continuar.");
+      return;
+    }
     setLoading(true);
     try {
       const data = await apiFetch<{ token: string }>("/auth/login", MEMBER_TOKEN_KEY, {
         method: "POST",
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ plazaSlug, email, password }),
       });
+      rememberPlaza(plazaSlug);
       setToken(MEMBER_TOKEN_KEY, data.token);
       router.push("/miembro/dashboard");
     } catch (err) {
@@ -41,6 +59,30 @@ export default function MemberLoginPage() {
         <SessionNotice />
 
         <div className="mt-6 space-y-4">
+          <div>
+            <label htmlFor="login-plaza" className="text-xs font-semibold text-mp-navy/70">Plaza</label>
+            <select
+              id="login-plaza"
+              value={plazaSlug}
+              onChange={(e) => setPlazaSlug(e.target.value)}
+              disabled={!plazas.plazas}
+              className="mt-1 w-full rounded-lg border border-black/10 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-mp-navy"
+            >
+              <option value="">{plazas.plazas ? "Elige tu plaza" : "Cargando plazas…"}</option>
+              {plazas.plazas?.map((p) => (
+                <option key={p.slug} value={p.slug}>
+                  {p.city ? `${p.name} · ${p.city}` : p.name}
+                </option>
+              ))}
+            </select>
+            {plazas.failed && (
+              <p role="alert" className="mt-1 text-xs text-red-600">
+                No pudimos cargar las plazas.{" "}
+                <button type="button" onClick={plazas.reload} className="font-bold underline">Reintentar</button>
+              </p>
+            )}
+            <p className="mt-1 text-[11px] text-mp-navy/50">Tu cuenta y tus puntos son de la plaza donde te registraste.</p>
+          </div>
           <div>
             <label htmlFor="login-email" className="text-xs font-semibold text-mp-navy/70">Correo</label>
             <input
