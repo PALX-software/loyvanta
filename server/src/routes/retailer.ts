@@ -244,8 +244,10 @@ router.post("/points/award", async (req: AuthedRequest, res) => {
   // Only members of the retailer's own plaza: a code from another plaza is "Socio no encontrado".
   const member = await db.user.findUnique({ where: { memberCode: memberCode.toUpperCase() } });
 
-  // A retry of a purchase that already landed must replay it even if the store was
-  // deactivated or the balance changed since, so the cashier's attempt can resolve.
+  // A retry of a purchase that already landed must replay it even if the balance changed
+  // since, so the cashier's attempt can resolve. A deactivated store never gets here: its
+  // retailer's session is refused (STORE_INACTIVE) until it is reactivated, and the retry
+  // is replayed then.
   if (idempotencyKey && member) {
     const id = awardLedgerId({ storeId: store.id, idempotencyKey }) as string;
     const landed = await db.pointsTransaction.findUnique({ where: { id }, select: { userId: true, amountSpent: true } });
