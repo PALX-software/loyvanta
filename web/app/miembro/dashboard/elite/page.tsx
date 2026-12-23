@@ -187,7 +187,7 @@ function EliteContent() {
           {sub.isElite ? (
             <>
               <span className="rounded-full bg-mp-gold px-3 py-1 text-[10px] font-bold text-mp-navy">ACTIVA</span>
-              <p className="mt-4 text-2xl font-bold">Eres miembro Elite</p>
+              <p className="mt-4 text-2xl font-bold">Eres socio Elite</p>
               {sub.renewsAt && (
                 <p className="mt-1 text-sm text-white/60">
                   {sub.cancelAtPeriodEnd
