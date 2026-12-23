@@ -136,7 +136,7 @@ export default function AdminAnalyticsPage() {
         </div>
 
         <div className="rounded-2xl bg-white p-6 shadow-sm">
-          <h2 className="text-sm font-bold text-mp-navy">🔔 Alertas Prioritarias</h2>
+          <h2 className="text-sm font-bold text-mp-navy">🔔 Alertas para revisar</h2>
           <div className="mt-4 space-y-3">
             {metrics.lowestStore && (
               <Alert
@@ -151,7 +151,7 @@ export default function AdminAnalyticsPage() {
                 color="border-mp-gold"
                 label="NUEVA SOLICITUD"
                 title={metrics.pendingStores[0].name}
-                description="Desea unirse al ecosistema premium."
+                description="Solicitó unirse al programa de la plaza."
               />
             )}
             <Alert
@@ -210,7 +210,7 @@ export default function AdminAnalyticsPage() {
                       s.engagement >= 90 ? "bg-mp-gold/20 text-mp-gold-dark" : "bg-black/5 text-mp-navy/60"
                     }`}
                   >
-                    {s.engagement >= 90 ? "PREMIUM ELITE" : "ACTIVO"}
+                    {s.engagement >= 90 ? "ALTO ENGAGEMENT" : "ACTIVO"}
                   </span>
                 </td>
               </tr>

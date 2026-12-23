@@ -60,22 +60,34 @@ test("el aviso de privacidad describe la huella de IP sin llamarla irreversible 
 // Textos que ven socios, locatarios, administradores y el asistente: ninguno promete
 // beneficios que el producto no tiene. Los niveles se asignan solos por puntos y no dan
 // beneficios propios; Elite solo duplica los puntos de las compras registradas.
-const USER_FACING_ROOTS = ["../app", "../../mobile/src", "../../marketing", "../../server/knowledge"];
-const USER_FACING_EXT = /\.(tsx?|mjs|md|html)$/;
-const NONEXISTENT_BENEFITS = [/lounge/i, /valet/i, /personal shopper/i, /\bVIP\b/i, /preventa/i, /private shopping/i, /1[.,]5\s?x\s+(?:de\s+)?puntos/i];
-// Única excepción: la base del asistente aclara lo que Elite NO incluye, para poder negarlo.
+const USER_FACING_ROOTS = ["../app", "../public", "../../mobile/src", "../../marketing", "../../server/knowledge"];
+// Archivos sueltos con textos que se muestran: configuración de la app y datos de demostración.
+const USER_FACING_FILES = ["../../mobile/app.json", "../../server/prisma/seed.ts"];
+const USER_FACING_EXT = /\.(tsx?|mjs|md|html|json|txt|xml|svg|webmanifest)$/;
+const NONEXISTENT_BENEFITS = [
+  /lounge|valet|personal shopper|preventa|private shopping/i,
+  /\bVIP\b/i,
+  /sala\s+vip|eventos exclusivos/i,
+  /exclusiv/i,
+  /prioritari/i,
+  /1[.,]5\s?x/i,
+];
+// Excepciones mínimas, línea por línea:
+// - la base del asistente aclara lo que Elite NO incluye, para poder negarlo;
+// - el alta de locatarios ofrece 1.5x como multiplicador de puntos de la tienda (función real).
 const ALLOWED_LINES = new Set([
   "../../server/knowledge/loyvanta-elite.md:- No incluye otros beneficios (por ejemplo lounges, valet parking, personal shopper o preventas).",
+  '../app/admin/dashboard/locatarios/nuevo/page.tsx:{ value: 1.5, label: "1.5x" },',
 ]);
 
 function userFacingFiles() {
-  const files = [];
+  const files = [...USER_FACING_FILES];
   const walk = (dir) => {
     for (const entry of readdirSync(new URL(dir, import.meta.url), { withFileTypes: true })) {
       const path = `${dir}/${entry.name}`;
       if (entry.isDirectory()) {
         if (!["node_modules", ".next", "out"].includes(entry.name)) walk(path);
-      } else if (USER_FACING_EXT.test(entry.name) && !/\.test\./.test(entry.name)) {
+      } else if (USER_FACING_EXT.test(entry.name) && !/\.test\./.test(entry.name) && entry.name !== "package-lock.json") {
         files.push(path);
       }
     }
@@ -84,9 +96,11 @@ function userFacingFiles() {
   return files;
 }
 
-test("ningún texto para usuarios promete lounges, valet, Personal Shopper, VIP, preventas ni 1.5x por nivel", () => {
+test("ningún texto para usuarios promete lounges, valet, Personal Shopper, VIP, exclusividad, prioridad, preventas ni 1.5x por nivel", () => {
   const files = userFacingFiles();
-  assert.ok(files.some((f) => f.endsWith("04-upsell-elite.html")) && files.some((f) => f.endsWith("niveles-y-puntos.md")));
+  for (const expected of ["04-upsell-elite.html", "niveles-y-puntos.md", "app.json", "seed.ts", "DirectoryScreen.tsx", "Pricing.tsx"]) {
+    assert.ok(files.some((f) => f.endsWith(expected)), expected);
+  }
   const found = [];
   for (const file of files) {
     read(file).split("\n").forEach((line, i) => {
@@ -95,6 +109,40 @@ test("ningún texto para usuarios promete lounges, valet, Personal Shopper, VIP,
     });
   }
   assert.deepEqual(found, []);
+});
+
+test("el escáner detecta cada patrón prohibido", () => {
+  for (const sample of ["Acceso a lounges", "Valet parking", "Personal Shopper", "preventa", "Private Shopping", "Parking VIP",
+    "Sala VIP", "eventos exclusivos", "cupones exclusivos", "atención prioritaria", "1.5x de puntos", "gana 1,5 x"]) {
+    assert.ok(NONEXISTENT_BENEFITS.some((re) => re.test(sample)), sample);
+  }
+});
+
+test("el nivel se explica por el saldo actual y los puntos no se anuncian con vencimiento", () => {
+  const rule = "Tu nivel depende de tu saldo de puntos: Gold desde 5,000 y Platinum desde 15,000. Si canjeas y tu saldo baja del mínimo, tu nivel también baja.";
+  assert.ok(read("../../marketing/emails/03-niveles.html").includes(rule));
+  assert.ok(read("../../server/knowledge/niveles-y-puntos.md").includes(rule));
+  const found = [];
+  for (const file of userFacingFiles()) {
+    read(file).split("\n").forEach((line, i) => {
+      if (/nivel/i.test(line) && /acumulad/i.test(line)) found.push(`${file}:${i + 1}: nivel por puntos acumulados`);
+      if (/vigencia de 365|365 días|vencen en \{|VENCEN EN/i.test(line)) found.push(`${file}:${i + 1}: vencimiento de puntos`);
+    });
+  }
+  assert.deepEqual(found, []);
+});
+
+test("textos de bienvenida, Elite, directorio y paneles acordados", () => {
+  assert.match(read("../../marketing/emails/01-bienvenida.html"), /Te damos la bienvenida a Loyvanta en tu plaza favorita/);
+  const upsell = read("../../marketing/emails/04-upsell-elite.html");
+  assert.equal(upsell.match(/¿Quieres que tus compras sumen el doble\?/g)?.length, 3);
+  assert.match(read("../../mobile/src/screens/DirectoryScreen.tsx"), /★ GANA \{item\.pointsPerUnit\}x/);
+  assert.match(read("../app/miembro/dashboard/MiembroShell.tsx"), />MI CUENTA</);
+  const admin = read("../app/admin/dashboard/page.tsx");
+  assert.match(admin, /"ALTO ENGAGEMENT"/);
+  for (const text of [admin, read("../app/admin/dashboard/AdminShell.tsx"), read("../app/miembro/dashboard/MiembroShell.tsx")]) {
+    assert.doesNotMatch(text, /GESTIÓN PREMIUM|PREMIUM ELITE|ecosistema premium/);
+  }
 });
 
 test("correos de niveles y de Elite: solo funciones reales, precio con IVA y razón social", () => {

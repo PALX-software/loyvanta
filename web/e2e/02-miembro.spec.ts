@@ -24,6 +24,6 @@ test.describe("Portal de miembro", () => {
     await expect(page.getByText("Nivel Gold")).toBeVisible();
     await expect(page.getByText(/12,450\s*pts/)).toBeVisible();
     await expect(page.getByRole("heading", { name: "Cupones Activos" })).toBeVisible();
-    await expect(page.getByTestId("wallet-coupon").filter({ hasText: "Parking VIP" })).toBeVisible();
+    await expect(page.getByTestId("wallet-coupon").filter({ hasText: "10 % en tu siguiente compra" })).toBeVisible();
   });
 });
