@@ -13,6 +13,7 @@ import adminPlazaRouter from "./routes/adminPlaza";
 import authRouter from "./routes/auth";
 import couponsRouter from "./routes/coupons";
 import pointsRouter from "./routes/points";
+import publicLeadsRouter from "./routes/publicLeads";
 import retailerRouter from "./routes/retailer";
 import retailerAuthRouter from "./routes/retailerAuth";
 import storesRouter from "./routes/stores";
@@ -58,6 +59,7 @@ app.get("/ready", async (_req, res) => {
   }
 });
 
+app.use("/public", publicLeadsRouter);
 app.use("/auth", authRouter);
 app.use("/wallet", walletRouter);
 app.use("/coupons", couponsRouter);

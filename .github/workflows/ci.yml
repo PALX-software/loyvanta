@@ -66,6 +66,9 @@ jobs:
       PGPASSWORD: local-ci-fixture
     steps:
       - uses: actions/checkout@v4
+      # Runs first: it creates and then drops the loyvanta roles that the rename test also uses.
+      - name: Verify dedicated Supabase setup and manual migrations
+        run: bash infra/supabase/test-dedicated-setup.sh
       - name: Verify schema and role rename preserves data, OIDs and RLS
         run: bash infra/supabase/test-rebrand.sh
 

@@ -19,6 +19,8 @@ function settings() {
     failuresPerIp: limitFromEnv("LOGIN_MAX_FAILURES_PER_IP", 50),
     failuresPerEmail: limitFromEnv("LOGIN_MAX_FAILURES_PER_EMAIL", 10),
     registersPerIp: limitFromEnv("REGISTER_MAX_PER_IP", 50),
+    leadsWindowMs: limitFromEnv("LEADS_RATE_WINDOW_MS", 60 * 60 * 1000),
+    leadsPerIp: limitFromEnv("LEADS_MAX_PER_IP", 5),
   };
 }
 
@@ -89,6 +91,20 @@ export function registerRateLimit(req: Request, res: Response, next: NextFunctio
     return res.status(429).json({ error: TOO_MANY });
   }
   hit(key, windowMs, now);
+  next();
+}
+
+// Limits submissions of the public contact form per IP, counting every attempt
+// (valid, invalid or honeypot) so the endpoint cannot be used to flood the database.
+export function leadRateLimit(req: Request, res: Response, next: NextFunction) {
+  const { leadsWindowMs, leadsPerIp } = settings();
+  const now = Date.now();
+  const key = `lead:ip:${req.ip}`;
+  if (current(key, now) >= leadsPerIp) {
+    res.set("Retry-After", String(Math.ceil(leadsWindowMs / 1000)));
+    return res.status(429).json({ error: TOO_MANY });
+  }
+  hit(key, leadsWindowMs, now);
   next();
 }
 
