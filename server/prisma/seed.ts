@@ -71,7 +71,7 @@ async function main() {
   });
 
   const stores = await prisma.$transaction([
-    prisma.store.create({ data: { name: "Casa Olivo", category: "Moda", location: "Nivel 1 - L204", ...offset(20, 15) } }),
+    prisma.store.create({ data: { name: "Boutique Olivo", category: "Moda", location: "Nivel 1 - L204", ...offset(20, 15) } }),
     prisma.store.create({ data: { name: "Hogar Rincón", category: "Hogar", location: "Nivel 2 - L12", ...offset(-25, 30) } }),
     prisma.store.create({ data: { name: "Estudio Brillo", category: "Belleza", location: "Nivel 1 - L59", ...offset(40, -20) } }),
     prisma.store.create({ data: { name: "Taller Digital", category: "Tecnología", location: "Nivel 3 - L7", ...offset(-10, -35) } }),
@@ -103,7 +103,7 @@ async function main() {
   ]);
 
   const [
-    casaOlivo,
+    boutiqueOlivo,
     hogarRincon,
     estudioBrillo,
     tallerDigital,
@@ -244,7 +244,7 @@ async function main() {
       { userId: user.id, amount: 150, type: "EARN", description: "Compra en Nativa Moda", storeId: nativaModa.id, amountSpent: 150 },
       { userId: user.id, amount: -800, type: "REDEEM", description: "Canje de cupón" },
       { userId: user.id, amount: 90, type: "EARN", description: "Visita a la plaza" },
-      { userId: user.id, amount: 60, type: "EARN", description: "Visita a Casa Olivo", storeId: casaOlivo.id, amountSpent: 60 },
+      { userId: user.id, amount: 60, type: "EARN", description: "Visita a Boutique Olivo", storeId: boutiqueOlivo.id, amountSpent: 60 },
       { userId: user.id, amount: 40, type: "EARN", description: "Visita a Hogar Rincón", storeId: hogarRincon.id, amountSpent: 40 },
       { userId: user.id, amount: 80, type: "EARN", description: "Visita a Raíz Bienestar", storeId: raizBienestar.id, amountSpent: 40 },
       { userId: secondUser.id, amount: 100, type: "EARN", description: "Visita a Estudio Brillo", storeId: estudioBrillo.id },
@@ -260,7 +260,7 @@ async function main() {
   const atHour = (h: number) => new Date(today.getFullYear(), today.getMonth(), today.getDate(), h, 15);
   await prisma.pointsTransaction.createMany({
     data: [
-      { userId: user.id, amount: 20, type: "EARN", description: "Check-in mediodía", storeId: casaOlivo.id, createdAt: atHour(12) },
+      { userId: user.id, amount: 20, type: "EARN", description: "Check-in mediodía", storeId: boutiqueOlivo.id, createdAt: atHour(12) },
       { userId: secondUser.id, amount: 20, type: "EARN", description: "Check-in mediodía", storeId: nativaModa.id, createdAt: atHour(12) },
       { userId: user.id, amount: 25, type: "EARN", description: "Check-in tarde", storeId: tallerDigital.id, createdAt: atHour(18) },
       { userId: secondUser.id, amount: 25, type: "EARN", description: "Check-in tarde", storeId: estudioBrillo.id, createdAt: atHour(18) },
