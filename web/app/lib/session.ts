@@ -24,11 +24,17 @@ export function markSessionClosedReason(message: string) {
   closedReason = message;
 }
 
-/** Devuelve el motivo una sola vez. */
-export function takeSessionClosedReason() {
-  const reason = closedReason;
+/**
+ * Lee el motivo sin borrarlo. Se lee durante el render, y React puede descartar un render (por
+ * ejemplo, si dos redirecciones al inicio de sesión se interrumpen entre sí); por eso el motivo
+ * se borra después, con clearSessionClosedReason, desde un efecto ya montado.
+ */
+export function peekSessionClosedReason() {
+  return closedReason;
+}
+
+export function clearSessionClosedReason() {
   closedReason = null;
-  return reason;
 }
 
 // El evento storage solo llega a las demás pestañas; este avisa a la pestaña actual.

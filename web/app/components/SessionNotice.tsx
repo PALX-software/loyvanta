@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { takeSessionClosedReason, useVerifyNotice } from "../lib/session";
+import { useEffect, useState } from "react";
+import { clearSessionClosedReason, peekSessionClosedReason, useVerifyNotice } from "../lib/session";
 
 /**
  * Avisos en el inicio de sesión: la sesión se cerró con una operación en curso, o el servidor
@@ -9,7 +9,11 @@ import { takeSessionClosedReason, useVerifyNotice } from "../lib/session";
  */
 export default function SessionNotice() {
   const show = useVerifyNotice();
-  const [closedReason] = useState(takeSessionClosedReason);
+  const [closedReason] = useState(peekSessionClosedReason);
+  // Se borra al montarse, no al leerse: un render descartado no debe perder el aviso.
+  useEffect(() => {
+    if (closedReason) clearSessionClosedReason();
+  }, [closedReason]);
   return (
     <>
       {closedReason && (
