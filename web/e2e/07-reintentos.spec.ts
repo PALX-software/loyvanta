@@ -26,8 +26,8 @@ async function reviewPurchase(page: Page, amount = "10") {
   await expect(page.getByRole("heading", { name: "Confirma los datos del ticket" })).toBeVisible();
 }
 
-const json = (route: Route, status: number, error: string) =>
-  route.fulfill({ status, contentType: "application/json", body: JSON.stringify({ error }) });
+const json = (route: Route, status: number, error: string, code?: string) =>
+  route.fulfill({ status, contentType: "application/json", body: JSON.stringify(code ? { error, code } : { error }) });
 
 test.describe("Registrar compra: reintentos de un registro sin confirmar", () => {
   test("un 429 al reintentar mantiene la misma clave y el reintento acredita una sola vez", async ({ page, request }) => {
@@ -72,7 +72,7 @@ test.describe("Registrar compra: reintentos de un registro sin confirmar", () =>
     let call = 0;
     await page.route(AWARD, (route) => {
       call += 1;
-      return call === 1 ? route.abort("failed") : json(route, 409, KEY_REUSED);
+      return call === 1 ? route.abort("failed") : json(route, 409, KEY_REUSED, "IDEMPOTENCY_MISMATCH");
     });
 
     await reviewPurchase(page);
