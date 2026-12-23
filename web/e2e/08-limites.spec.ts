@@ -30,7 +30,7 @@ async function reviewPurchase(page: Page, amount: string) {
 }
 
 async function fillPurchase(page: Page, amount: string) {
-  await page.getByLabel("Código de miembro").fill(MEMBER.code);
+  await page.getByLabel("Código de socio").fill(MEMBER.code);
   await page.getByLabel("Monto del ticket (MXN)").fill(amount);
   await page.getByRole("button", { name: "Revisar compra" }).click();
   await expect(page.getByRole("heading", { name: "Confirma los datos del ticket" })).toBeVisible();

@@ -44,6 +44,11 @@ const pairs = [
   ["error", "surfaceContainerLowest", 4.5, "errores y estado del formulario de contacto"],
   ["onPrimaryContainer", "primary", 4.5, "precio y notas del plan destacado"],
   ["primary", "surfaceVariant", 4.5, "insignia «Administración» del Plan Plaza"],
+  // Componentes no textuales (WCAG 1.4.11): mínimo 3:1.
+  ["outline", "surfaceContainerLowest", 3, "borde de los campos del formulario de contacto"],
+  ["primary", "surfaceContainerLowest", 3, "anillo de foco de la landing sobre fondo claro"],
+  ["primary", "surfaceContainerLow", 3, "anillo de foco de la landing sobre secciones grises"],
+  ["onPrimary", "primary", 3, "anillo de foco claro dentro de la tarjeta oscura del Plan Pro"],
   ["mp-gold-dark", "surface", 4.5, "text-mp-gold-dark en dashboards web"],
   ["mp-gold-dark", "mp-gold/15", 4.5, "SessionNotice y avisos (text-mp-gold-dark sobre bg-mp-gold/15)"],
   ["mp-navy", "surface", 4.5, "texto mp-navy en la web"],

@@ -14,7 +14,7 @@ test.describe("Panel de comercio: registrar compra", () => {
   });
 
   async function registerPurchase(page: import("@playwright/test").Page, folio: string) {
-    await page.getByLabel("Código de miembro").fill(MEMBER_CODE.toLowerCase());
+    await page.getByLabel("Código de socio").fill(MEMBER_CODE.toLowerCase());
     await page.getByLabel("Monto del ticket (MXN)").fill("150");
     await page.getByLabel("Folio del ticket (opcional)").fill(folio);
     await page.getByRole("button", { name: "Revisar compra" }).click();
@@ -37,10 +37,10 @@ test.describe("Panel de comercio: registrar compra", () => {
   });
 
   test("un código inexistente muestra error y no acredita", async ({ page }) => {
-    await page.getByLabel("Código de miembro").fill("EV-0000-ZZZ");
+    await page.getByLabel("Código de socio").fill("EV-0000-ZZZ");
     await page.getByLabel("Monto del ticket (MXN)").fill("10");
     await page.getByRole("button", { name: "Revisar compra" }).click();
     await page.getByRole("button", { name: "Confirmar y acreditar puntos" }).click();
-    await expect(page.getByRole("alert").filter({ hasText: "No encontramos al miembro" })).toBeVisible();
+    await expect(page.getByRole("alert").filter({ hasText: "No encontramos al socio" })).toBeVisible();
   });
 });

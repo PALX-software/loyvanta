@@ -23,7 +23,7 @@ const jetBrainsMono = JetBrains_Mono({
 
 const TITLE = "Loyvanta — Programa de lealtad para plazas comerciales en México";
 const DESCRIPTION =
-  "Programa de lealtad por puntos para plazas comerciales: tus visitantes suman puntos en cada local participante y los canjean dentro de la plaza. Mide visitas y recompras por local sin instalar nada en caja.";
+  "Programa de lealtad por puntos para plazas comerciales en México: tus visitantes suman en cada local y tú mides visitas por local. Sin instalar nada en caja.";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://loyvanta.zeqhora.com"),
@@ -37,13 +37,13 @@ export const metadata: Metadata = {
     title: TITLE,
     description: DESCRIPTION,
     url: "/",
-    images: [{ url: "/og.png", width: 1200, height: 630, alt: "Loyvanta, programa de lealtad para plazas comerciales" }],
+    images: [{ url: "/og.jpg", width: 1200, height: 630, alt: "Loyvanta, programa de lealtad para plazas comerciales" }],
   },
   twitter: {
     card: "summary_large_image",
     title: TITLE,
     description: DESCRIPTION,
-    images: ["/og.png"],
+    images: ["/og.jpg"],
   },
 };
 

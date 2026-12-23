@@ -20,7 +20,7 @@ async function memberPoints(request: APIRequestContext) {
 async function reviewPurchase(page: Page, amount = "10") {
   await login(page, "comercio");
   await page.getByRole("link", { name: /Registrar compra/ }).first().click();
-  await page.getByLabel("Código de miembro").fill(MEMBER.code);
+  await page.getByLabel("Código de socio").fill(MEMBER.code);
   await page.getByLabel("Monto del ticket (MXN)").fill(amount);
   await page.getByRole("button", { name: "Revisar compra" }).click();
   await expect(page.getByRole("heading", { name: "Confirma los datos del ticket" })).toBeVisible();

@@ -104,7 +104,7 @@ export default function RegistrarCompraPage() {
     const value = amount.trim().replace(",", ".");
     const amountSpent = Number(value);
     if (!code) {
-      setCheckout({ step: "edit", error: "Ingresa el código que aparece junto al QR del miembro." });
+      setCheckout({ step: "edit", error: "Ingresa el código que aparece junto al QR del socio." });
       return;
     }
     if (reference.length > 64) {
@@ -204,7 +204,7 @@ export default function RegistrarCompraPage() {
       } else if (err instanceof ApiError && status === 409 && err.message === "El saldo excedería el límite permitido") {
         setCheckout({ step: "rejected", purchase, reason: "balance" });
       } else if (status === 404) {
-        setCheckout({ step: "edit", error: "No encontramos al miembro. Verifica el código con el cliente." });
+        setCheckout({ step: "edit", error: "No encontramos al socio. Verifica el código con el cliente." });
       } else if (status === 400) {
         setCheckout({ step: "edit", error: "Verifica el código y que el monto alcance para generar puntos." });
       } else if (status === 429) {
@@ -230,7 +230,7 @@ export default function RegistrarCompraPage() {
             </p>
             <fieldset disabled={busy} className="mt-5 grid gap-4 sm:grid-cols-2">
               <label className="text-sm font-semibold">
-                Código de miembro
+                Código de socio
                 <input className={input} placeholder="EV-1234-ABC" required autoCapitalize="characters"
                   spellCheck={false} value={memberCode} onChange={(e) => setMemberCode(e.target.value)} />
               </label>
@@ -283,7 +283,7 @@ export default function RegistrarCompraPage() {
             <p className="mt-1 text-sm text-black/70">{checkout.purchase.storeName}</p>
             <dl className="my-5 grid gap-3 border-y border-black/10 py-4 text-sm sm:grid-cols-2">
               <div>
-                <dt className="text-black/60">Miembro</dt>
+                <dt className="text-black/60">Socio</dt>
                 <dd className="wrap-anywhere font-semibold">
                   {checkout.step === "success"
                     ? `${checkout.result.member.name} · ${checkout.result.member.memberCode}`
@@ -321,7 +321,7 @@ export default function RegistrarCompraPage() {
                   : checkout.reason === "duplicate"
                   ? "Ticket ya registrado. Este folio ya se usó en tu tienda. No registres el mismo ticket con otro folio."
                   : checkout.reason === "key"
-                    ? "Este registro coincide con otra compra ya guardada y no se acreditaron puntos con él. Revisa los movimientos del miembro antes de registrar la compra de nuevo."
+                    ? "Este registro coincide con otra compra ya guardada y no se acreditaron puntos con él. Revisa los movimientos del socio antes de registrar la compra de nuevo."
                     : "El saldo excedería el límite permitido. Consulta a la administración de la plaza."}
               </p>
             )}
