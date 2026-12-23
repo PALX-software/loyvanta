@@ -61,7 +61,7 @@ export default function ComercioAnalyticsPage() {
     {
       icon: "👥",
       title: "Analiza tu Audiencia",
-      description: `${Math.round(analytics.repeatRate)}% de tus clientes son recurrentes. Lánzales una promoción exclusiva de lealtad.`,
+      description: `${Math.round(analytics.repeatRate)}% de tus clientes son recurrentes. Lánzales una promoción de lealtad.`,
       show: true,
     },
   ].filter((s) => s.show);

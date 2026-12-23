@@ -135,7 +135,7 @@ export default function DirectoryScreen() {
               </LinearGradient>
               {item.pointsPerUnit >= 2 && (
                 <View style={styles.premiumBadge}>
-                  <Text style={styles.premiumBadgeText}>★ PREMIUM</Text>
+                  <Text style={styles.premiumBadgeText}>★ GANA {item.pointsPerUnit}x</Text>
                 </View>
               )}
               <View style={styles.cardBody}>
