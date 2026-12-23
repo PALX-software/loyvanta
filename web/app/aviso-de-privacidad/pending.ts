@@ -1,5 +1,4 @@
-// Datos del responsable pendientes de confirmar. Mientras contengan estos marcadores, el
-// build de producción (master en Cloudflare Pages, o LOYVANTA_PUBLIC_RELEASE=1) falla
-// (scripts/public-release.mjs y scripts/public-release.test.mjs).
-export const PRIVACY_EMAIL = "[correo de privacidad pendiente]";
-export const PRIVACY_ADDRESS = "[domicilio pendiente]";
+// Datos del responsable que aparecen en el Aviso de privacidad. Si vuelven a contener los
+// marcadores «[… pendiente]», el build de producción falla (scripts/public-release.mjs).
+export const PRIVACY_EMAIL = "hola@loyvanta.com.mx";
+export const PRIVACY_ADDRESS = "Calle 30 número 19, C.P. 72023, Puebla, Puebla";
