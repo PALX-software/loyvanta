@@ -13,6 +13,7 @@ import {
   View,
 } from "react-native";
 import { serverMessage } from "../api/client";
+import PlazaPicker from "../components/PlazaPicker";
 import { useAuth } from "../context/AuthContext";
 import { loginError } from "../lib/authValidation";
 import { AuthStackParamList } from "../navigation/types";
@@ -22,13 +23,14 @@ type Props = NativeStackScreenProps<AuthStackParamList, "Login">;
 
 export default function LoginScreen({ navigation }: Props) {
   const { login } = useAuth();
+  const [plazaSlug, setPlazaSlug] = useState<string | null>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   async function handleLogin() {
-    const invalid = loginError(email, password);
+    const invalid = plazaSlug ? loginError(email, password) : "Elige tu plaza.";
     if (invalid) {
       setError(invalid);
       return;
@@ -36,7 +38,7 @@ export default function LoginScreen({ navigation }: Props) {
     setError(null);
     setLoading(true);
     try {
-      await login(email.trim(), password);
+      await login(plazaSlug as string, email.trim(), password);
     } catch (e) {
       // `serverMessage` solo devuelve textos: un cuerpo con objeto (p. ej. errores de zod) no llega a <Text>.
       setError(serverMessage(e) ?? "No se pudo iniciar sesión. Intenta de nuevo.");
@@ -64,6 +66,8 @@ export default function LoginScreen({ navigation }: Props) {
 
           <View style={styles.form}>
             <Text style={styles.formTitle}>Bienvenido de nuevo</Text>
+
+            <PlazaPicker value={plazaSlug} onChange={setPlazaSlug} />
 
             <Text style={styles.label}>CORREO ELECTRÓNICO</Text>
             <TextInput

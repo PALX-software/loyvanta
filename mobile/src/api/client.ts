@@ -60,8 +60,16 @@ function isAuthEndpoint(url: string | undefined) {
   return !!url && /^\/?auth\//.test(url);
 }
 
+/** 401, or 403 because the account's plaza was suspended or is not active: the session is over. */
+export function isSessionEnded(err: unknown) {
+  if (!isAxiosError(err)) return false;
+  if (err.response?.status === 401) return true;
+  const code = (err.response?.data as { code?: unknown } | undefined)?.code;
+  return err.response?.status === 403 && (code === "PLAZA_SUSPENDED" || code === "PLAZA_INACTIVE");
+}
+
 api.interceptors.response.use(undefined, async (error) => {
-  if (isAxiosError(error) && error.response?.status === 401 && !isAuthEndpoint(error.config?.url)) {
+  if (isSessionEnded(error) && !isAuthEndpoint(error.config?.url)) {
     // Only react if the request was sent with the token that is still current, so a late 401
     // from a previous session cannot sign out a user who just logged in again.
     const sent = AxiosHeaders.from(error.config?.headers ?? {}).get("Authorization");
@@ -71,9 +79,9 @@ api.interceptors.response.use(undefined, async (error) => {
   return Promise.reject(error);
 });
 
-/** True when the request failed with a 401 (session expired); the interceptor already logged out. */
+/** True when the session ended (401, or plaza suspended); the interceptor already logged out. */
 export function isUnauthorized(err: unknown) {
-  return isAxiosError(err) && err.response?.status === 401;
+  return isSessionEnded(err);
 }
 
 /** True when there was no response (offline, timeout): the server may or may not have applied the action. */

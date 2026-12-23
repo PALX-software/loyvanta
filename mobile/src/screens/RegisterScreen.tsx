@@ -13,6 +13,7 @@ import {
   View,
 } from "react-native";
 import { serverMessage } from "../api/client";
+import PlazaPicker from "../components/PlazaPicker";
 import { useAuth } from "../context/AuthContext";
 import { registerError } from "../lib/authValidation";
 import { AuthStackParamList } from "../navigation/types";
@@ -23,13 +24,14 @@ type Props = NativeStackScreenProps<AuthStackParamList, "Register">;
 export default function RegisterScreen({ navigation }: Props) {
   const { register } = useAuth();
   const [name, setName] = useState("");
+  const [plazaSlug, setPlazaSlug] = useState<string | null>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   async function handleRegister() {
-    const invalid = registerError(name, email, password);
+    const invalid = plazaSlug ? registerError(name, email, password) : "Elige tu plaza.";
     if (invalid) {
       setError(invalid);
       return;
@@ -37,7 +39,7 @@ export default function RegisterScreen({ navigation }: Props) {
     setError(null);
     setLoading(true);
     try {
-      await register(name.trim(), email.trim(), password);
+      await register(plazaSlug as string, name.trim(), email.trim(), password);
     } catch (e) {
       // `serverMessage` solo devuelve textos: un cuerpo con objeto (p. ej. errores de zod) no llega a <Text>.
       setError(serverMessage(e) ?? "No se pudo crear la cuenta. Intenta de nuevo.");
@@ -58,6 +60,8 @@ export default function RegisterScreen({ navigation }: Props) {
           </View>
 
           <View style={styles.form}>
+            <PlazaPicker value={plazaSlug} onChange={setPlazaSlug} />
+
             <Text style={styles.label}>NOMBRE COMPLETO</Text>
             <TextInput style={styles.input} value={name} onChangeText={setName} placeholder="Tu nombre" placeholderTextColor={colors.textMuted} />
 
