@@ -70,6 +70,19 @@ for file in infra/supabase/migrations-manual/*.sql; do
   [[ $(psql -X -At -d loyvanta_setup_test -c "SELECT count(*) FROM loyvanta._prisma_migrations WHERE migration_name = '$target'") == 1 ]]
   dump_schema > "$WORK/incremental.sql"
 
+  # Solo cuenta como aplicada si terminó, no se revirtió y el checksum coincide; con un
+  # registro distinto debe abortar sin tocar nada.
+  expect_abort() {
+    psql_q -d loyvanta_setup_test -c "UPDATE loyvanta._prisma_migrations SET $1 WHERE migration_name = '$target'" >/dev/null
+    if psql_q -d loyvanta_setup_test -f "$file" >/dev/null 2>&1; then
+      echo "$file aceptó un registro inválido ($1)" >&2; exit 1
+    fi
+  }
+  checksum=$(psql -X -At -d loyvanta_setup_test -c "SELECT checksum FROM loyvanta._prisma_migrations WHERE migration_name = '$target'")
+  expect_abort "checksum = repeat('0', 64)"
+  expect_abort "checksum = '$checksum', finished_at = NULL"
+  expect_abort "finished_at = now(), rolled_back_at = now()"
+
   reset_cluster
   python3 "$GEN" --until "$target" | psql_q -d loyvanta_setup_test
   dump_schema > "$WORK/fresh.sql"

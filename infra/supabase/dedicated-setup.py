@@ -240,7 +240,8 @@ def incremental_sql(name):
     p = [f"""-- Migración incremental {name} para el proyecto Supabase dedicado de Loyvanta.
 -- Generado con: python3 infra/supabase/dedicated-setup.py --incremental {name}
 -- Lo ejecuta un operador autorizado (rol postgres), nunca la cuenta del runtime.
--- Idempotente: si la migración ya está registrada y sus tablas existen, no cambia nada.
+-- Idempotente: si la migración ya está registrada (terminada, sin revertir y con el mismo
+-- checksum) y sus tablas existen, no cambia nada.
 -- Si algo no cuadra (estado intermedio o permisos inesperados), revierte la transacción.""",
          "BEGIN;", "SET LOCAL lock_timeout = '5s';", "SET LOCAL search_path TO loyvanta;",
          f"""DO $guard$ BEGIN
@@ -254,18 +255,24 @@ def incremental_sql(name):
 END $guard$;""",
          f"""DO $apply$
 DECLARE
-  registered boolean := EXISTS (SELECT 1 FROM loyvanta."_prisma_migrations" WHERE migration_name = '{name}');
+  -- Registros vigentes (los revertidos con `migrate resolve --rolled-back` no cuentan).
+  active integer := (SELECT count(*) FROM loyvanta."_prisma_migrations"
+                     WHERE migration_name = '{name}' AND rolled_back_at IS NULL);
+  -- Aplicada de verdad: terminó, no se revirtió y es este mismo archivo (mismo checksum).
+  applied boolean := EXISTS (SELECT 1 FROM loyvanta."_prisma_migrations"
+                             WHERE migration_name = '{name}' AND rolled_back_at IS NULL
+                               AND finished_at IS NOT NULL AND checksum = '{checksum}');
 BEGIN
-  IF registered AND {all_exist} THEN
+  IF active = 1 AND applied AND {all_exist} THEN
     RAISE NOTICE 'La migración {name} ya estaba aplicada; solo se revisan permisos';
-  ELSIF NOT registered AND {none_exist} THEN
+  ELSIF active = 0 AND {none_exist} THEN
     EXECUTE $migration$
 {body}
 $migration$;
     INSERT INTO loyvanta."_prisma_migrations" (id, checksum, finished_at, migration_name, started_at, applied_steps_count)
     VALUES (gen_random_uuid()::text, '{checksum}', now(), '{name}', now(), 1);
   ELSE
-    RAISE EXCEPTION 'Estado intermedio de {name} (registro o tablas a medias); abortar';
+    RAISE EXCEPTION 'Estado intermedio de {name} (registro sin terminar, con otro checksum, repetido o tablas a medias); abortar';
   END IF;
 END $apply$;"""]
     for table in tables:
