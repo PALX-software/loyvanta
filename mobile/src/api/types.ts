@@ -33,13 +33,20 @@ export interface WalletData {
   activeCoupons: WalletCoupon[];
 }
 
+export type PaymentProvider = "mercadopago" | "stripe";
+
+// GET /member/elite
 export interface SubscriptionData {
   status: "NONE" | "ACTIVE" | "CANCELED" | "PAST_DUE";
   isElite: boolean;
   renewsAt: string | null;
-  cancelAtPeriodEnd?: boolean;
+  cancelAtPeriodEnd: boolean;
+  canResume: boolean;
+  provider: PaymentProvider | null;
+  pendingCheckout: { provider: PaymentProvider; url: string } | null;
   priceMxn: number;
-  configured: boolean;
+  providers: Record<PaymentProvider, boolean>;
+  defaultProvider: PaymentProvider;
 }
 
 export interface HistoryItem {

@@ -2,7 +2,7 @@ import { useFocusEffect } from "@react-navigation/native";
 import React, { useCallback, useRef, useState } from "react";
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { api, isNoResponse, isUnauthorized, serverMessage } from "../api/client";
-import { HistoryItem, SubscriptionData } from "../api/types";
+import { HistoryItem, PaymentProvider, SubscriptionData } from "../api/types";
 import { useAuth } from "../context/AuthContext";
 import { confirmAsync, notify } from "../lib/dialogs";
 import { colors, radius, spacing, typography } from "../theme";
@@ -15,10 +15,11 @@ export default function ProfileScreen() {
   const [subError, setSubError] = useState(false);
   const [historyError, setHistoryError] = useState(false);
   const cancelInFlight = useRef(false);
+  const [choice, setChoice] = useState<PaymentProvider | null>(null);
 
   const loadSubscription = useCallback(async () => {
     try {
-      const res = await api.get<SubscriptionData>("/subscription");
+      const res = await api.get<SubscriptionData>("/member/elite");
       setSubscription(res.data);
       setSubError(false);
     } catch {
@@ -43,14 +44,26 @@ export default function ProfileScreen() {
     }, [loadHistory, loadSubscription])
   );
 
+  const available = subscription
+    ? (["mercadopago", "stripe"] as PaymentProvider[]).filter((p) => subscription.providers[p])
+    : [];
+  const selected: PaymentProvider | null =
+    choice && available.includes(choice)
+      ? choice
+      : subscription && available.includes(subscription.defaultProvider)
+        ? subscription.defaultProvider
+        : available[0] ?? null;
+
   async function handleSubscribe() {
+    if (!selected) return;
     setSubLoading(true);
     try {
-      const { data } = await api.post<{ url: string }>("/subscription/checkout");
+      const { data } = await api.post<{ url: string }>("/member/elite/checkout", { provider: selected });
       await Linking.openURL(data.url);
     } catch (e) {
       if (isUnauthorized(e)) return;
       notify("No se pudo continuar", serverMessage(e) ?? "Intenta de nuevo más tarde.");
+      await loadSubscription();
     } finally {
       setSubLoading(false);
     }
@@ -63,7 +76,9 @@ export default function ProfileScreen() {
       const confirmed = await confirmAsync({
         title: "¿Cancelar Loyvanta Elite?",
         message:
-          "Ya no se te volverá a cobrar. Conservas los beneficios Elite hasta el fin del periodo que ya pagaste, y puedes reanudar antes de esa fecha.",
+          subscription?.provider === "mercadopago"
+            ? "Ya no se te volverá a cobrar. Conservas los beneficios Elite hasta el fin del periodo que ya pagaste. Con Mercado Pago la cancelación no se puede deshacer."
+            : "Ya no se te volverá a cobrar. Conservas los beneficios Elite hasta el fin del periodo que ya pagaste, y puedes reanudar antes de esa fecha.",
         confirmText: "Cancelar suscripción",
         cancelText: "Mantener Elite",
         destructive: true,
@@ -72,7 +87,7 @@ export default function ProfileScreen() {
 
       setSubLoading(true);
       try {
-        await api.post("/subscription/cancel");
+        await api.post("/member/elite/cancel");
         notify("Suscripción cancelada", "Ya no se renovará. Conservas Elite hasta el fin del periodo pagado.");
       } catch (e) {
         if (isUnauthorized(e)) return;
@@ -97,7 +112,7 @@ export default function ProfileScreen() {
     cancelInFlight.current = true;
     setSubLoading(true);
     try {
-      await api.post("/subscription/resume");
+      await api.post("/member/elite/resume");
       notify("Elite reanudado", "Tu membresía se renovará normalmente.");
     } catch (e) {
       if (!isUnauthorized(e)) notify("No se pudo reanudar", serverMessage(e) ?? "Intenta de nuevo más tarde.");
@@ -136,7 +151,9 @@ export default function ProfileScreen() {
                   {new Date(subscription.renewsAt).toLocaleDateString("es-MX", { day: "2-digit", month: "long" })}
                 </Text>
               )}
-              {subscription.cancelAtPeriodEnd ? (
+              {subscription.cancelAtPeriodEnd && !subscription.canResume ? (
+                <Text style={styles.eliteText}>Ya no se te cobrará. Al terminar el periodo podrás suscribirte de nuevo.</Text>
+              ) : subscription.cancelAtPeriodEnd ? (
                 <Pressable style={styles.eliteButton} onPress={handleResume} disabled={subLoading} accessibilityRole="button">
                   <Text style={styles.eliteButtonText}>{subLoading ? "..." : "Reanudar Elite"}</Text>
                 </Pressable>
@@ -150,13 +167,48 @@ export default function ProfileScreen() {
             <>
               <Text style={styles.eliteBadge}>★ LOYVANTA ELITE</Text>
               <Text style={styles.eliteText}>
-                Duplica tus puntos y desbloquea beneficios VIP al instante, desde ${subscription.priceMxn.toLocaleString("es-MX")} MXN/mes.
+                Duplica tus puntos y desbloquea beneficios VIP al instante por ${subscription.priceMxn.toLocaleString("es-MX")} MXN al mes.
               </Text>
-              <Pressable style={styles.eliteButton} onPress={handleSubscribe} disabled={subLoading || !subscription.configured}>
-                <Text style={styles.eliteButtonText}>
-                  {subLoading ? "Abriendo pago..." : subscription.configured ? "Suscribirme" : "Próximamente"}
-                </Text>
-              </Pressable>
+              <Text style={styles.eliteText}>Se renueva cada mes. Si cancelas, conservas Elite hasta el fin del periodo pagado.</Text>
+              {subscription.pendingCheckout ? (
+                <Pressable
+                  style={styles.eliteButton}
+                  onPress={() => subscription.pendingCheckout && Linking.openURL(subscription.pendingCheckout.url)}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.eliteButtonText}>Continuar pago pendiente</Text>
+                </Pressable>
+              ) : (
+                <>
+                  {available.length > 1 && (
+                    <View style={styles.providerRow} accessibilityRole="radiogroup" accessibilityLabel="Forma de pago">
+                      {available.map((p) => (
+                        <Pressable
+                          key={p}
+                          style={[styles.providerOption, selected === p && styles.providerOptionSelected]}
+                          onPress={() => setChoice(p)}
+                          accessibilityRole="radio"
+                          accessibilityState={{ checked: selected === p }}
+                        >
+                          <Text style={[styles.providerText, selected === p && styles.providerTextSelected]}>
+                            {p === "mercadopago" ? "Mercado Pago" : "Tarjeta (Stripe)"}
+                          </Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  )}
+                  <Pressable
+                    style={styles.eliteButton}
+                    onPress={handleSubscribe}
+                    disabled={subLoading || !selected}
+                    accessibilityRole="button"
+                  >
+                    <Text style={styles.eliteButtonText}>
+                      {subLoading ? "Abriendo pago..." : selected ? "Suscribirme" : "Próximamente"}
+                    </Text>
+                  </Pressable>
+                </>
+              )}
             </>
           )}
         </View>
@@ -237,6 +289,18 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   eliteButtonOutlineText: { color: colors.textOnPrimary, fontWeight: "700", fontSize: 13 },
+  providerRow: { flexDirection: "row", gap: spacing.xs, marginTop: spacing.sm },
+  providerOption: {
+    flex: 1,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.3)",
+    borderRadius: radius.sm,
+    paddingVertical: 8,
+    alignItems: "center",
+  },
+  providerOptionSelected: { borderColor: colors.secondary, backgroundColor: "rgba(255,255,255,0.1)" },
+  providerText: { color: colors.textOnPrimary, fontSize: 12, fontWeight: "600" },
+  providerTextSelected: { color: colors.secondary, fontWeight: "800" },
   sectionTitle: { ...typography.h2, color: colors.textPrimary, alignSelf: "flex-start", marginBottom: spacing.sm },
   emptyText: { color: colors.textMuted, fontSize: 13, alignSelf: "flex-start" },
   historyRow: {
