@@ -168,7 +168,7 @@ export default function AlertasPage() {
                     <th className="pb-2">Fecha</th>
                     <th className="pb-2">Tipo</th>
                     <th className="pb-2">Tienda</th>
-                    <th className="pb-2">Miembro</th>
+                    <th className="pb-2">Socio</th>
                     <th className="pb-2">Detalle</th>
                     <th className="pb-2">Estatus</th>
                   </tr>

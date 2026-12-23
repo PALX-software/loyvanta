@@ -49,7 +49,7 @@ export default function AdminAnalyticsPage() {
       <div className="flex items-start justify-between gap-6">
         <div>
           <p className="text-xs font-bold tracking-wide text-mp-navy/40">PANEL DE CONTROL</p>
-          <h1 className="mt-1 text-3xl font-bold text-mp-navy">Vista General</h1>
+          <h1 className="mt-1 text-3xl font-bold text-mp-navy">Vista general</h1>
           <p className="mt-2 max-w-lg text-sm text-mp-navy/60">
             Te damos la bienvenida. Aquí tienes el resumen de la actividad registrada en tu plaza.
           </p>
@@ -73,25 +73,25 @@ export default function AdminAnalyticsPage() {
       <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
           icon="📈"
-          label="Tráfico Peatonal"
+          label="Tráfico peatonal"
           value={metrics.totalVisits.toLocaleString("es-MX")}
           hint="Visitas registradas en la plaza"
         />
         <StatCard
           icon="🔄"
-          label="Tasa de Conversión"
+          label="Tasa de conversión"
           value={`${(metrics.conversionRate * 100).toFixed(1)}%`}
           hint="Puntos canjeados / emitidos"
         />
         <StatCard
           icon="🏬"
-          label="Locatarios Activos"
+          label="Locatarios activos"
           value={`${metrics.activeStores}`}
           hint={`${Math.round(metrics.occupancyRate * 100)}% de ocupación del programa`}
         />
         <StatCard
           icon="💎"
-          label="Puntos Emitidos"
+          label="Puntos emitidos"
           value={metrics.pointsIssued.toLocaleString("es-MX")}
           hint={`Valor: $${metrics.pointsValueMxn.toLocaleString("es-MX")} MXN`}
         />
@@ -99,7 +99,7 @@ export default function AdminAnalyticsPage() {
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[1.6fr_1fr]">
         <div className="rounded-2xl bg-white p-6 shadow-sm">
-          <h2 className="text-sm font-bold text-mp-navy">Inteligencia de Afluencia</h2>
+          <h2 className="text-sm font-bold text-mp-navy">Inteligencia de afluencia</h2>
           <p className="mt-1 text-xs text-mp-navy/50">Horas pico y densidad de tráfico por zona.</p>
 
           <div className="mt-8 flex items-end justify-between gap-1.5" style={{ height: 160 }}>
@@ -171,7 +171,7 @@ export default function AdminAnalyticsPage() {
       <div className="mt-8 rounded-2xl bg-white p-6 shadow-sm">
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="text-sm font-bold text-mp-navy">Ranking de Locatarios</h2>
+            <h2 className="text-sm font-bold text-mp-navy">Ranking de locatarios</h2>
             <p className="mt-1 text-xs text-mp-navy/50">Líderes en participación y generación de valor Loyvanta.</p>
           </div>
         </div>
@@ -183,7 +183,7 @@ export default function AdminAnalyticsPage() {
               <th className="pb-2">Locatario</th>
               <th className="pb-2">Categoría</th>
               <th className="pb-2">Participación</th>
-              <th className="pb-2">Puntos Gen.</th>
+              <th className="pb-2">Puntos gen.</th>
               <th className="pb-2">Estado</th>
             </tr>
           </thead>
@@ -226,7 +226,7 @@ export default function AdminAnalyticsPage() {
           className="rounded-2xl bg-mp-navy p-6 text-white shadow-sm transition hover:bg-mp-navy-light"
         >
           <span className="text-2xl">🏬</span>
-          <p className="mt-3 font-bold">Añadir Locatario</p>
+          <p className="mt-3 font-bold">Añadir locatario</p>
           <p className="mt-1 text-xs text-white/70">Da de alta un nuevo comercio en tu plaza.</p>
         </Link>
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { multiplierBadge } from "../../lib/multiplier";
+import { tierName } from "../../lib/theme";
 import CouponAction from "./CouponAction";
 import { LoadingState, useMemberResource, useWallet, type Reward } from "./memberData";
 
@@ -27,7 +28,7 @@ export default function MemberHomePage() {
       {/* Hero */}
       <div className="grid gap-5 lg:grid-cols-[1.6fr_1fr]">
         <div className="rounded-2xl bg-mp-navy p-8 text-white">
-          <p className="text-xs font-bold tracking-wide text-mp-gold">NIVEL {wallet.tier}</p>
+          <p className="text-xs font-bold tracking-wide text-mp-gold">NIVEL {tierName(wallet.tier).toUpperCase()}</p>
           <h1 className="mt-3 text-3xl font-bold">Hola, {wallet.name.split(" ")[0]}</h1>
           <p className="mt-3 max-w-sm text-sm text-white/60">
             Acumula puntos en los locales participantes y canjéalos por recompensas y cupones.
@@ -118,7 +119,7 @@ export default function MemberHomePage() {
       {/* Locales cercanos + Próximas recompensas */}
       <div className="mt-10 grid gap-6 lg:grid-cols-[1.6fr_1fr]">
         <div>
-          <h2 className="text-xl font-bold text-mp-navy">Locales Cercanos</h2>
+          <h2 className="text-xl font-bold text-mp-navy">Locales cercanos</h2>
           <div className="mt-4 space-y-3">
             {!stores.data && <LoadingState resource={stores} label="los locales" />}
             {stores.data?.slice(0, 3).map((s) => (
@@ -183,7 +184,7 @@ export default function MemberHomePage() {
           </div>
 
           <div className="mt-4 rounded-2xl bg-mp-navy p-5 text-white">
-            <p className="text-[10px] font-bold tracking-wide text-mp-gold">MIEMBRO {wallet.tier}</p>
+            <p className="text-[10px] font-bold tracking-wide text-mp-gold">SOCIO {tierName(wallet.tier).toUpperCase()}</p>
             <p className="mt-2 text-sm">Muestra tu código en caja para acumular puntos por tu compra.</p>
             <a
               href="/miembro/dashboard/billetera"

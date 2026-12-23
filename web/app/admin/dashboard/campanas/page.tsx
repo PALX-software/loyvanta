@@ -19,7 +19,7 @@ export default function CampanasPage() {
 
   return (
     <div className="mx-auto max-w-6xl px-8 py-10">
-      <h1 className="text-2xl font-bold text-mp-navy">Campañas de Lealtad</h1>
+      <h1 className="text-2xl font-bold text-mp-navy">Campañas de lealtad</h1>
       <p className="mt-2 text-sm text-mp-navy/60">
         Promociones activas creadas por los locatarios de la plaza.
       </p>

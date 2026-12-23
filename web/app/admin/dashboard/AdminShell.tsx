@@ -5,10 +5,10 @@ import { usePathname } from "next/navigation";
 import { clearSession, useRoleSession } from "../../lib/session";
 
 const navItems = [
-  { href: "/admin/dashboard", icon: "📊", label: "Analíticas de Tráfico" },
-  { href: "/admin/dashboard/locatarios", icon: "🏬", label: "Gestión de Locatarios" },
-  { href: "/admin/dashboard/campanas", icon: "🏷️", label: "Campañas de Lealtad" },
-  { href: "/admin/dashboard/reportes", icon: "💳", label: "Reportes Financieros" },
+  { href: "/admin/dashboard", icon: "📊", label: "Analíticas de tráfico" },
+  { href: "/admin/dashboard/locatarios", icon: "🏬", label: "Gestión de locatarios" },
+  { href: "/admin/dashboard/campanas", icon: "🏷️", label: "Campañas de lealtad" },
+  { href: "/admin/dashboard/reportes", icon: "💳", label: "Reportes financieros" },
   { href: "/admin/dashboard/alertas", icon: "🚩", label: "Alertas" },
   { href: "/admin/dashboard/asistente", icon: "✦", label: "Asistente" },
 ];
