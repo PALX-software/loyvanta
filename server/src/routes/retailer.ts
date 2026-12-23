@@ -210,7 +210,7 @@ async function replayPurchase(
   const id = awardLedgerId({ storeId, idempotencyKey }) as string;
   const previous = await prisma.pointsTransaction.findUnique({ where: { id } });
   if (!previous || previous.userId !== member.id || previous.amountSpent !== amountSpent) {
-    return res.status(409).json({ error: "Esta clave de idempotencia ya se usó para otra compra" });
+    return res.status(409).json({ error: "Esta clave de idempotencia ya se usó para otra compra", code: "IDEMPOTENCY_MISMATCH" });
   }
   const current = await prisma.user.findUniqueOrThrow({ where: { id: member.id }, select: { points: true, tier: true } });
   return res.json({
@@ -247,12 +247,12 @@ router.post("/points/award", async (req: AuthedRequest, res) => {
     }
   }
 
-  if (!store.active) return res.status(403).json({ error: "Comercio inactivo" });
-  if (!member) return res.status(404).json({ error: "Miembro no encontrado" });
+  if (!store.active) return res.status(403).json({ error: "Comercio inactivo", code: "STORE_INACTIVE" });
+  if (!member) return res.status(404).json({ error: "Socio no encontrado", code: "MEMBER_NOT_FOUND" });
 
   const pointsEarned = Math.round(amountSpent * store.pointsPerUnit);
   if (!Number.isSafeInteger(pointsEarned) || pointsEarned > MAX_POINTS) {
-    return res.status(409).json({ error: "El saldo excedería el límite permitido" });
+    return res.status(409).json({ error: "El saldo excedería el límite permitido", code: "BALANCE_LIMIT" });
   }
   if (pointsEarned < 1) {
     return res.status(400).json({ error: "El monto de la compra no alcanza para generar puntos" });
@@ -274,7 +274,7 @@ router.post("/points/award", async (req: AuthedRequest, res) => {
       tier,
     });
   } catch (err) {
-    if (err instanceof InactiveStoreError) return res.status(403).json({ error: "Comercio inactivo" });
+    if (err instanceof InactiveStoreError) return res.status(403).json({ error: "Comercio inactivo", code: "STORE_INACTIVE" });
     if (err instanceof DailyLimitError) {
       // Nothing was credited; leave a trace for the plaza's review (ids only).
       // A failure to record the alert must not hide the limit from the cashier.
@@ -282,10 +282,10 @@ router.post("/points/award", async (req: AuthedRequest, res) => {
       return res.status(409).json({ error: DAILY_LIMIT_MESSAGE, code: "DAILY_LIMIT" });
     }
     if (err instanceof BalanceLimitError) {
-      return res.status(409).json({ error: "El saldo excedería el límite permitido" });
+      return res.status(409).json({ error: "El saldo excedería el límite permitido", code: "BALANCE_LIMIT" });
     }
     if (ticketReference && err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
-      return res.status(409).json({ error: "Ticket ya registrado" });
+      return res.status(409).json({ error: "Ticket ya registrado", code: "TICKET_DUPLICATE" });
     }
     if (idempotencyKey && err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
       return replayPurchase(res, store.id, idempotencyKey, member, amountSpent);
