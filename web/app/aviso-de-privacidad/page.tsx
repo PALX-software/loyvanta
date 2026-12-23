@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { PRIVACY_ADDRESS, PRIVACY_EMAIL } from "./pending";
+import { PRIVACY_ADDRESS, PRIVACY_EMAIL, PRIVACY_RESPONSIBLE } from "./pending";
 
 export const metadata: Metadata = {
   title: "Aviso de privacidad",
@@ -20,11 +20,11 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-// Datos que el responsable aún debe confirmar: se ven resaltados y CI impide publicarlos
-// en producción (scripts/public-release.mjs, probado en scripts/public-release.test.mjs).
-function Pending({ children }: { children: ReactNode }) {
+function EmailLink() {
   return (
-    <mark className="rounded-lv-sm bg-lv-secondary-container px-1 font-semibold text-lv-on-secondary-container">{children}</mark>
+    <a className="font-semibold text-lv-primary underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lv-primary" href={`mailto:${PRIVACY_EMAIL}`}>
+      {PRIVACY_EMAIL}
+    </a>
   );
 }
 
@@ -49,12 +49,13 @@ export default function AvisoDePrivacidad() {
 
         <Section title="Responsable">
           <p>
-            <strong className="text-lv-on-surface">Loyvanta by Zeqhora</strong>, con domicilio en <Pending>{PRIVACY_ADDRESS}</Pending>,
+            <strong className="text-lv-on-surface">{PRIVACY_RESPONSIBLE}</strong>, persona física que opera la marca Loyvanta by Zeqhora, con
+            domicilio en {PRIVACY_ADDRESS},
             es responsable del tratamiento de los datos personales que nos compartes en el formulario de contacto de este sitio,
             conforme a la Ley Federal de Protección de Datos Personales en Posesión de los Particulares.
           </p>
           <p>
-            Para cualquier tema de privacidad escríbenos a <Pending>{PRIVACY_EMAIL}</Pending>.
+            Para cualquier tema de privacidad escríbenos a <EmailLink />.
           </p>
         </Section>
 
@@ -66,7 +67,7 @@ export default function AvisoDePrivacidad() {
             <li>Tu rol (administración de plaza, locatario u otro), el plan que te interesa y tu mensaje.</li>
           </ul>
           <p>
-            Para prevenir abusos también registramos la fecha de envío, el identificador del navegador (user agent) y una huella
+            Para prevenir abusos también registramos la fecha de envío y de aceptación de este aviso, el identificador del navegador (user agent) y una huella
             cifrada (seudonimizada) de la dirección IP, a partir de la cual no podemos ver la dirección. No guardamos la dirección IP. No solicitamos datos personales
             sensibles ni financieros.
           </p>
@@ -100,7 +101,7 @@ export default function AvisoDePrivacidad() {
         <Section title="Tus derechos (ARCO) y revocación del consentimiento">
           <p>
             Puedes acceder a tus datos, rectificarlos, cancelarlos u oponerte a su tratamiento, así como revocar tu consentimiento,
-            escribiendo a <Pending>{PRIVACY_EMAIL}</Pending>. Indica tu nombre, el correo con el que enviaste el formulario y lo que
+            escribiendo a <EmailLink />. Indica tu nombre, el correo con el que enviaste el formulario y lo que
             solicitas.
           </p>
           <p>
@@ -126,7 +127,7 @@ export default function AvisoDePrivacidad() {
         </Section>
 
         <p>
-          <Link href="/" className="text-label-lg text-lv-primary underline underline-offset-2">
+          <Link href="/" className="text-label-lg text-lv-primary underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lv-primary">
             Volver al inicio
           </Link>
         </p>
