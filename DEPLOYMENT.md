@@ -24,10 +24,16 @@ Loyvanta ya tiene su propio proyecto Supabase, en una cuenta y organización exc
 - **Asesor de seguridad de Supabase**: sin errores ni advertencias (solo el aviso informativo de `_prisma_migrations` sin política, intencional).
 - **Se reproduce** con `python3 infra/supabase/dedicated-setup.py`, que genera una transacción que verifica los permisos y revierte todo si algo no cuadra. Solo para un proyecto nuevo y vacío.
 
-**Pendiente (lo hace el titular, sin compartir la contraseña):**
-1. En el SQL Editor del proyecto, crear la cuenta de conexión de la API: `CREATE ROLE loyvanta_api LOGIN PASSWORD '<contraseña larga y aleatoria>' IN ROLE loyvanta_runtime;`
-2. Guardar en Render `DATABASE_URL` con el pooler de sesión (puerto 5432), usuario `loyvanta_api.<project-ref>`, `schema=loyvanta` y `sslmode=require` (formato abajo).
-3. Las migraciones futuras se aplican con una URL de operador (rol `postgres`) guardada aparte, nunca con la cuenta del runtime. Cada tabla nueva necesita, en la misma entrega, RLS, la política y los permisos mínimos de `loyvanta_runtime`.
+- **Cuenta de conexión `loyvanta_api`**: login que solo hereda `loyvanta_runtime`, `CONNECTION LIMIT 5`, `search_path=loyvanta` y `statement_timeout=15s`. Se creó **sin contraseña** (no puede conectarse hasta que el titular la asigne). Las funciones nuevas en `loyvanta` no se conceden a PUBLIC. Verificable en cualquier momento con `python3 infra/supabase/dedicated-setup.py --verify` (bloque de solo lectura que termina en ROLLBACK).
+
+**Pendiente (lo hace el titular; la contraseña no pasa por chats, el repositorio ni el SQL Editor):**
+1. En tu computadora: `python3 infra/supabase/scram-password.py`. Pide la contraseña sin mostrarla (24+ caracteres, idealmente de un gestor de contraseñas) y escribe un `ALTER ROLE loyvanta_api PASSWORD 'SCRAM-SHA-256$…'`.
+2. Pega esa sentencia en el SQL Editor del proyecto. **No uses** `CREATE/ALTER ROLE … PASSWORD 'texto'`: el proyecto registra las sentencias DDL (`log_statement = ddl`) y `pg_stat_statements`, y la contraseña quedaría en texto plano en los registros. Con el verificador SCRAM solo queda registrado el verificador.
+3. Guardar en Render `DATABASE_URL` con el pooler de sesión (puerto 5432), usuario `loyvanta_api.<project-ref>`, `schema=loyvanta` y `sslmode=require` (formato abajo). En producción la API solo acepta el login `loyvanta_api`.
+4. Tras el primer despliegue, comprobar a través del pooler `current_setting('search_path')` = `loyvanta` y probar el asistente (usa consultas SQL sin esquema).
+5. Las migraciones futuras se aplican con una URL de operador (rol `postgres`) guardada aparte, nunca con la cuenta del runtime. Cada tabla nueva necesita, en la misma entrega, RLS, la política y los permisos mínimos de `loyvanta_runtime`, y su entrada en `GRANTS` de `infra/supabase/dedicated-setup.py`.
+
+Pendiente de endurecer: `sslmode=require` cifra pero no valida el certificado; para validarlo, incluir la CA de Supabase en la imagen y usar `sslrootcert` con `sslaccept=strict`.
 
 ## Base de datos (inventario del proyecto compartido)
 
