@@ -146,7 +146,7 @@ router.patch("/promotions/:id", async (req: AuthedRequest, res) => {
 
   const promotion = await prisma.promotion.findUnique({ where: { id: req.params.id } });
   if (!promotion || promotion.retailerId !== req.userId) {
-    return res.status(404).json({ error: "Promotion not found" });
+    return res.status(404).json({ error: "Promoción no encontrada" });
   }
 
   const updated = await prisma.promotion.update({

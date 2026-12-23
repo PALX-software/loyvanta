@@ -28,7 +28,7 @@ router.post("/register", registerRateLimit, async (req, res) => {
 
   const existing = await prisma.user.findUnique({ where: { email } });
   if (existing) {
-    return res.status(409).json({ error: "Email already registered" });
+    return res.status(409).json({ error: "Ese correo ya está registrado." });
   }
 
   const passwordHash = await bcrypt.hash(password, 10);
@@ -62,10 +62,10 @@ router.post("/login", loginRateLimit("member"), async (req, res) => {
   const { email, password } = parsed.data;
 
   const user = await prisma.user.findUnique({ where: { email } });
-  if (!user) return res.status(401).json({ error: "Invalid credentials" });
+  if (!user) return res.status(401).json({ error: "Correo o contraseña incorrectos." });
 
   const valid = await bcrypt.compare(password, user.passwordHash);
-  if (!valid) return res.status(401).json({ error: "Invalid credentials" });
+  if (!valid) return res.status(401).json({ error: "Correo o contraseña incorrectos." });
 
   const token = signAuthToken(user.id, "user");
   res.json({ token, user: { id: user.id, name: user.name, email: user.email } });

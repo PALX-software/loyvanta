@@ -89,7 +89,7 @@ test.describe("Registrar compra: reintentos de un registro sin confirmar", () =>
     let call = 0;
     await page.route(AWARD, (route) => {
       call += 1;
-      return call === 1 ? route.abort("failed") : json(route, 401, "Invalid or expired token");
+      return call === 1 ? route.abort("failed") : json(route, 401, "Tu sesión no es válida o ya venció. Inicia sesión de nuevo.");
     });
 
     await reviewPurchase(page);

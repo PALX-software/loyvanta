@@ -18,10 +18,10 @@ router.post("/login", loginRateLimit("admin"), async (req, res) => {
   const { email, password } = parsed.data;
 
   const admin = await prisma.admin.findUnique({ where: { email } });
-  if (!admin) return res.status(401).json({ error: "Invalid credentials" });
+  if (!admin) return res.status(401).json({ error: "Correo o contraseña incorrectos." });
 
   const valid = await bcrypt.compare(password, admin.passwordHash);
-  if (!valid) return res.status(401).json({ error: "Invalid credentials" });
+  if (!valid) return res.status(401).json({ error: "Correo o contraseña incorrectos." });
 
   const token = signAuthToken(admin.id, "admin");
   res.json({ token, admin: { id: admin.id, name: admin.name, email: admin.email } });

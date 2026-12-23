@@ -9,7 +9,7 @@ export async function handleStripeWebhook(req: Request, res: Response) {
   const stripe = getStripe();
   const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
   if (!stripe || !webhookSecret) {
-    return res.status(503).send("Stripe webhook not configured");
+    return res.status(503).send("Webhook de Stripe no configurado");
   }
 
   const signature = req.headers["stripe-signature"];
@@ -17,8 +17,8 @@ export async function handleStripeWebhook(req: Request, res: Response) {
   try {
     event = stripe.webhooks.constructEvent(req.body, signature as string, webhookSecret);
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Invalid signature";
-    return res.status(400).send(`Webhook Error: ${message}`);
+    const message = err instanceof Error ? err.message : "Firma no válida";
+    return res.status(400).send(`Error del webhook: ${message}`);
   }
 
   // Events can arrive late, twice or out of order, so their payload is only a hint: each
