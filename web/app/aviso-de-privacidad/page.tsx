@@ -67,7 +67,7 @@ export default function AvisoDePrivacidad() {
           </ul>
           <p>
             Para prevenir abusos también registramos la fecha de envío, el identificador del navegador (user agent) y una huella
-            seudonimizada e irreversible de la dirección IP. No guardamos la dirección IP. No solicitamos datos personales
+            cifrada (seudonimizada) de la dirección IP, a partir de la cual no podemos ver la dirección. No guardamos la dirección IP. No solicitamos datos personales
             sensibles ni financieros.
           </p>
         </Section>
@@ -106,6 +106,11 @@ export default function AvisoDePrivacidad() {
           <p>
             Te responderemos en un máximo de 20 días hábiles y, si procede, lo haremos efectivo dentro de los 15 días hábiles
             siguientes. Podemos pedirte que acredites tu identidad.
+          </p>
+          <p>
+            Si consideras que tu derecho a la protección de datos personales fue vulnerado, o no estás conforme con nuestra
+            respuesta, puedes acudir a la autoridad de protección de datos personales (hoy, la Secretaría Anticorrupción y Buen
+            Gobierno).
           </p>
         </Section>
 
