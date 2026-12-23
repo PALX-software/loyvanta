@@ -18,9 +18,10 @@ type Fields = {
   plan: LeadPlan | "";
   message: string;
   privacyAccepted: boolean;
-  website: string;
+  /** Campo trampa; su nombre (HONEYPOT) no significa nada para el autocompletado. */
+  trap: string;
 };
-type FieldName = Exclude<keyof Fields, "website">;
+type FieldName = Exclude<keyof Fields, "trap">;
 type Status = { kind: "idle" | "sending" | "sent" | "error"; text: string };
 
 const EMPTY: Fields = {
@@ -34,8 +35,11 @@ const EMPTY: Fields = {
   plan: "",
   message: "",
   privacyAccepted: false,
-  website: "",
+  trap: "",
 };
+
+/** Debe coincidir con HONEYPOT_FIELD de server/src/routes/publicLeads.ts. */
+const HONEYPOT = "f7c2";
 
 // Orden en que se enfoca el primer campo con error.
 const ORDER: FieldName[] = ["name", "company", "city", "storeCount", "email", "phone", "role", "plan", "message", "privacyAccepted"];
@@ -43,22 +47,23 @@ const ORDER: FieldName[] = ["name", "company", "city", "storeCount", "email", "p
 function validate(f: Fields): Partial<Record<FieldName, string>> {
   const errors: Partial<Record<FieldName, string>> = {};
   if (!f.name.trim()) errors.name = "Escribe tu nombre.";
-  if (!f.company.trim()) errors.company = "Escribe el nombre de la plaza o empresa.";
+  if (!f.company.trim()) errors.company = "Escribe el nombre de tu plaza, local o empresa.";
   if (!f.city.trim()) errors.city = "Escribe la ciudad.";
   if (f.storeCount.trim()) {
     const n = Number(f.storeCount);
     if (!Number.isInteger(n) || n < 1 || n > 10000) errors.storeCount = "Escribe un número entero entre 1 y 10,000.";
   }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim())) errors.email = "Escribe un correo válido, por ejemplo nombre@empresa.mx.";
-  if (f.phone.trim() && !/^[+()\d\s-]{8,40}$/.test(f.phone.trim())) errors.phone = "Escribe un número de WhatsApp válido o deja el campo vacío.";
+  if (f.phone.trim() && !/^[0-9+ ()-]{7,40}$/.test(f.phone.trim())) errors.phone = "Escribe un número de WhatsApp válido o deja el campo vacío.";
   if (!f.role) errors.role = "Elige la opción que mejor te describe.";
   if (f.message.length > MESSAGE_MAX) errors.message = `El mensaje puede tener hasta ${MESSAGE_MAX.toLocaleString("es-MX")} caracteres.`;
   if (!f.privacyAccepted) errors.privacyAccepted = "Para enviar tu solicitud, acepta el Aviso de privacidad.";
   return errors;
 }
 
+// Borde lv-outline (contraste ≥ 3:1 sobre blanco) y anillo de foco visible con separación.
 const field =
-  "w-full rounded-lv-md border bg-lv-surface-container-lowest px-3 py-2.5 text-body-md text-lv-on-surface placeholder:text-lv-on-surface-variant focus:outline-none focus-visible:ring-2 focus-visible:ring-lv-primary";
+  "w-full rounded-lv-md border bg-lv-surface-container-lowest px-3 py-2.5 text-body-md text-lv-on-surface placeholder:text-lv-on-surface-variant focus:outline-none focus-visible:ring-2 focus-visible:ring-lv-primary focus-visible:ring-offset-2 focus-visible:ring-offset-lv-surface-container-lowest";
 const label = "text-label-lg text-lv-on-surface";
 
 export default function ContactForm() {
@@ -85,7 +90,7 @@ export default function ContactForm() {
 
   const set = <K extends keyof Fields>(key: K, value: Fields[K]) => {
     setFields((current) => ({ ...current, [key]: value }));
-    if (key !== "website" && errors[key as FieldName]) {
+    if (key !== "trap" && errors[key as FieldName]) {
       setErrors((current) => ({ ...current, [key]: undefined }));
     }
   };
@@ -121,12 +126,12 @@ export default function ContactForm() {
           plan: fields.plan,
           message: fields.message.trim(),
           privacyAccepted: fields.privacyAccepted,
-          website: fields.website,
+          [HONEYPOT]: fields.trap,
         }),
       });
       if (res.status === 201) {
         setFields(EMPTY);
-        setStatus({ kind: "sent", text: "Gracias, recibimos tu solicitud. Te escribiremos al correo que nos compartiste." });
+        setStatus({ kind: "sent", text: "Recibimos tu solicitud. Te contactaremos por correo." });
       } else if (res.status === 400) {
         setStatus({ kind: "error", text: "Revisa los datos del formulario e inténtalo de nuevo." });
       } else if (res.status === 429) {
@@ -146,7 +151,7 @@ export default function ContactForm() {
     const ids = [hint, errors[name] ? `lead-${name}-error` : undefined].filter(Boolean).join(" ");
     return ids || undefined;
   };
-  const border = (name: FieldName) => (errors[name] ? "border-lv-error" : "border-lv-outline-variant");
+  const border = (name: FieldName) => (errors[name] ? "border-lv-error" : "border-lv-outline");
   const errorText = (name: FieldName) =>
     errors[name] ? (
       <p id={`lead-${name}-error`} className="text-body-sm text-lv-error">
@@ -180,10 +185,10 @@ export default function ContactForm() {
       <div className="mx-auto grid max-w-[1280px] grid-cols-1 gap-8 px-4 py-8 md:px-8 md:py-16 lg:grid-cols-12">
         <div className="flex flex-col gap-3 lg:col-span-4">
           <h2 id="contacto-titulo" className="text-balance font-display text-headline-lg-mobile text-lv-on-surface md:text-headline-lg">
-            Agenda una demo
+            Solicita una demo
           </h2>
           <p className="text-pretty text-body-md text-lv-on-surface-variant">
-            Cuéntanos sobre tu plaza o tu local. Te contactaremos para mostrarte la plataforma y preparar una cotización.
+            Cuéntanos sobre tu plaza o tu local. Te contactaremos por correo para resolver tus dudas y, si te interesa, preparar una cotización.
           </p>
           <p className="text-body-sm text-lv-on-surface-variant">Los campos marcados con * son obligatorios.</p>
         </div>
@@ -196,7 +201,7 @@ export default function ContactForm() {
           className="grid grid-cols-1 gap-4 rounded-lv-lg border border-lv-outline-variant bg-lv-surface-container-lowest p-4 md:grid-cols-2 md:p-6 lg:col-span-8"
         >
           {text("name", "Nombre *", { autoComplete: "name", maxLength: 120 })}
-          {text("company", "Plaza o empresa *", { autoComplete: "organization", maxLength: 160 })}
+          {text("company", "Plaza, local o empresa *", { autoComplete: "organization", maxLength: 160 })}
           {text("city", "Ciudad *", { autoComplete: "address-level2", maxLength: 120 })}
 
           <div className="flex flex-col gap-1.5">
@@ -256,7 +261,7 @@ export default function ContactForm() {
               name="plan"
               value={fields.plan}
               onChange={(e) => set("plan", e.target.value as LeadPlan | "")}
-              className={`${field} border-lv-outline-variant`}
+              className={`${field} border-lv-outline`}
             >
               <option value="">Aún no lo sé</option>
               {LEAD_PLANS.map((p) => (
@@ -290,15 +295,15 @@ export default function ContactForm() {
 
           {/* Campo trampa para bots: oculto para las personas y para lectores de pantalla. */}
           <div aria-hidden="true" className="absolute -left-[10000px] h-px w-px overflow-hidden">
-            <label htmlFor="lead-website">No llenes este campo</label>
+            <label htmlFor={`lead-${HONEYPOT}`}>No llenes este campo</label>
             <input
-              id="lead-website"
-              name="website"
+              id={`lead-${HONEYPOT}`}
+              name={HONEYPOT}
               type="text"
               tabIndex={-1}
               autoComplete="off"
-              value={fields.website}
-              onChange={(e) => set("website", e.target.value)}
+              value={fields.trap}
+              onChange={(e) => set("trap", e.target.value)}
             />
           </div>
 
@@ -313,12 +318,17 @@ export default function ContactForm() {
                 onChange={(e) => set("privacyAccepted", e.target.checked)}
                 aria-invalid={errors.privacyAccepted ? true : undefined}
                 aria-describedby={describe("privacyAccepted")}
-                className="mt-0.5 h-5 w-5 shrink-0 accent-lv-primary"
+                className="mt-0.5 h-5 w-5 shrink-0 accent-lv-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lv-primary focus-visible:ring-offset-2 focus-visible:ring-offset-lv-surface-container-lowest"
               />
               <label htmlFor="lead-privacyAccepted" className="text-body-md text-lv-on-surface">
-                Acepto el{" "}
-                <Link href="/aviso-de-privacidad" className="font-semibold text-lv-primary underline underline-offset-2">
-                  Aviso de privacidad
+                He leído y acepto el{" "}
+                <Link
+                  href="/aviso-de-privacidad"
+                  target="_blank"
+                  rel="noopener"
+                  className="rounded-sm font-semibold text-lv-primary underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lv-primary focus-visible:ring-offset-2"
+                >
+                  Aviso de privacidad<span className="sr-only"> (se abre en otra pestaña)</span>
                 </Link>{" "}
                 *
               </label>
@@ -341,7 +351,7 @@ export default function ContactForm() {
               type="submit"
               disabled={sending}
               aria-disabled={sending}
-              className="inline-flex shrink-0 items-center justify-center rounded-lv-md bg-lv-primary px-6 py-3 text-label-lg text-lv-on-primary transition-colors duration-150 ease-state-change hover:bg-lv-primary-container disabled:cursor-wait disabled:opacity-70"
+              className="inline-flex shrink-0 items-center justify-center rounded-lv-md bg-lv-primary px-6 py-3 text-label-lg text-lv-on-primary transition-colors duration-150 ease-state-change hover:bg-lv-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lv-primary focus-visible:ring-offset-2 focus-visible:ring-offset-lv-surface-container-lowest disabled:cursor-wait disabled:opacity-70"
             >
               {sending ? "Enviando…" : "Enviar solicitud"}
             </button>

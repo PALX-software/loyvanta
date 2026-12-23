@@ -1,12 +1,18 @@
+import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import ContactForm from "./components/landing/ContactForm";
 import ContactLink from "./components/landing/ContactLink";
 import Pricing from "./components/landing/Pricing";
-import { ArrowDownIcon, MapIcon, PhoneIcon, QrScanIcon, StorefrontIcon } from "./components/landing/icons";
+import { focusRing } from "./components/landing/styles";
+import { ArrowDownIcon, MapIcon, PhoneIcon, ReceiptIcon, StorefrontIcon } from "./components/landing/icons";
 
 // Landing basada en el diseño oficial de Stitch ("Landing page — Loyvanta").
 // Solo describe funciones que existen hoy en el producto (server/src es la fuente de verdad).
+export const metadata: Metadata = {
+  alternates: { canonical: "/" },
+};
+
 const STEPS = [
   {
     title: "La plaza suma a sus locales",
@@ -14,11 +20,11 @@ const STEPS = [
   },
   {
     title: "El socio suma puntos en caja",
-    description: "El locatario escanea el código QR del socio y registra el monto de la compra desde su celular o computadora.",
+    description: "El locatario captura el código de socio (aparece junto a su QR) y registra el monto de la compra desde su celular o computadora.",
   },
   {
     title: "Canjes dentro de la plaza",
-    description: "El socio canjea sus puntos por recompensas del catálogo de la plaza, y tú ves visitas, clientes únicos y recompras por local.",
+    description: "El socio canjea sus puntos por recompensas del catálogo. La plaza ve visitas y puntos por local, y cada locatario ve sus clientes únicos y recompras.",
   },
 ];
 
@@ -31,8 +37,8 @@ const PILLARS = [
   },
   {
     title: "Locatarios",
-    description: "Registran compras escaneando el QR del socio y consultan sus visitas, clientes únicos y recompras.",
-    Icon: QrScanIcon,
+    description: "Registran compras con el código de socio y consultan sus visitas, clientes únicos y recompras.",
+    Icon: ReceiptIcon,
     tone: "bg-lv-secondary-container text-lv-on-secondary-container",
   },
   {
@@ -43,12 +49,9 @@ const PILLARS = [
   },
 ];
 
-const navLink =
-  "text-label-lg text-lv-on-surface-variant transition-colors duration-150 ease-state-change hover:text-lv-on-surface";
-const outlineButton =
-  "rounded-lv-md border border-lv-outline-variant bg-lv-surface-container-lowest text-lv-on-surface transition-colors duration-150 ease-state-change hover:bg-lv-surface-container-low";
-const primaryButton =
-  "rounded-lv-md bg-lv-primary text-lv-on-primary transition-colors duration-150 ease-state-change hover:bg-lv-primary-container";
+const navLink = `rounded-sm text-label-lg text-lv-on-surface-variant transition-colors duration-150 ease-state-change hover:text-lv-on-surface ${focusRing}`;
+const outlineButton = `rounded-lv-md border border-lv-outline-variant bg-lv-surface-container-lowest text-lv-on-surface transition-colors duration-150 ease-state-change hover:bg-lv-surface-container-low ${focusRing}`;
+const primaryButton = `rounded-lv-md bg-lv-primary text-lv-on-primary transition-colors duration-150 ease-state-change hover:bg-lv-primary-container ${focusRing}`;
 const sectionTitle = "text-balance font-display text-headline-lg-mobile text-lv-on-surface md:text-headline-lg";
 
 export default function Home() {
@@ -57,7 +60,7 @@ export default function Home() {
       <header className="sticky top-0 z-30 border-b border-lv-outline-variant bg-lv-surface-container-lowest">
         <div className="mx-auto flex h-16 max-w-[1280px] items-center justify-between gap-6 px-4 md:px-8">
           <div className="flex items-center gap-8">
-            <Link href="/" className="flex items-center gap-2 text-lv-primary">
+            <Link href="/" className={`flex items-center gap-2 rounded-lv-md text-lv-primary ${focusRing}`}>
               <span className="inline-flex h-9 w-9 items-center justify-center rounded-lv-md bg-lv-primary text-lv-on-primary">
                 <StorefrontIcon className="h-5 w-5" />
               </span>
@@ -70,7 +73,7 @@ export default function Home() {
             </nav>
           </div>
           <ContactLink intent={{}} className={`${primaryButton} px-4 py-2 text-label-md`}>
-            Agenda una demo
+            Solicita una demo
           </ContactLink>
         </div>
       </header>
@@ -85,15 +88,15 @@ export default function Home() {
               Fideliza toda tu plaza desde un solo club
             </h1>
             <p className="max-w-prose text-pretty text-body-lg text-lv-on-surface-variant">
-              Tus visitantes suman puntos en cada local participante y los canjean dentro de la plaza. Tú ves qué locales
-              generan más visitas y recompras, sin instalar nada en caja.
+              Tus visitantes suman puntos en cada local participante y los canjean por recompensas. Tú ves qué locales
+              generan más visitas y puntos, sin instalar nada en caja.
             </p>
             <div className="flex flex-wrap items-center gap-3">
               <ContactLink
                 intent={{ role: "PLAZA_ADMIN" }}
                 className={`${primaryButton} inline-flex items-center gap-1 px-6 py-3 text-label-lg`}
               >
-                Agenda una demo para tu plaza
+                Solicita una demo para tu plaza
                 <ArrowDownIcon className="h-4 w-4" />
               </ContactLink>
               <ContactLink intent={{ role: "RETAILER" }} className={`${outlineButton} inline-flex items-center px-6 py-3 text-label-lg`}>
@@ -123,7 +126,7 @@ export default function Home() {
             <div>
               <h2 id="como-funciona-titulo" className={sectionTitle}>Cómo funciona</h2>
               <p className="mt-1 text-body-md text-lv-on-surface-variant">
-                En tres pasos, sin integrarse con el punto de venta.
+                En tres pasos y sin conectarse a tu punto de venta.
               </p>
             </div>
             <ol className="grid grid-cols-1 items-stretch gap-6 md:grid-cols-3">
