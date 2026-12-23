@@ -4,7 +4,9 @@ Uso (en tu computadora, no en un servidor compartido):
     python3 infra/supabase/scram-password.py
 
 Pide la contraseña sin mostrarla y escribe un `ALTER ROLE ... PASSWORD 'SCRAM-SHA-256$...'`.
-Pega esa sentencia en el SQL Editor del proyecto Supabase de Loyvanta. Lo que queda
+Pega esa sentencia SOLO en el SQL Editor del proyecto Supabase de Loyvanta (o con
+`psql -f archivo.sql`); nunca dentro de comillas dobles en una terminal, porque el
+signo $ del verificador se alteraría. Lo que queda
 registrado es el verificador SCRAM, no la contraseña. Usa una contraseña larga y
 aleatoria (por ejemplo, de tu gestor de contraseñas, 32+ caracteres).
 """
@@ -35,6 +37,8 @@ if __name__ == "__main__":
     first = getpass.getpass("Contraseña para loyvanta_api: ")
     if len(first) < 24:
         raise SystemExit("Usa al menos 24 caracteres.")
+    if not all(33 <= ord(ch) <= 126 for ch in first):
+        raise SystemExit("Usa solo caracteres ASCII imprimibles, sin espacios ni acentos.")
     if getpass.getpass("Repítela: ") != first:
         raise SystemExit("No coinciden.")
     print(f"ALTER ROLE {role} PASSWORD '{scram_verifier(first)}';")

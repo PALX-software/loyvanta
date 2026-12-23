@@ -19,8 +19,10 @@ export function assertProductionEnvironment(env: NodeJS.ProcessEnv = process.env
     throw new Error("Set a strong JWT_SECRET (at least 32 characters).");
   }
   let db: URL;
+  let dbUser = "";
   try {
     db = new URL(env.DATABASE_URL ?? "");
+    dbUser = decodeURIComponent(db.username);
   } catch {
     throw new Error("Set DATABASE_URL for the isolated Loyvanta schema.");
   }
@@ -28,7 +30,7 @@ export function assertProductionEnvironment(env: NodeJS.ProcessEnv = process.env
     || db.searchParams.get("sslmode") !== "require"
     // Only the restricted API login (member of loyvanta_runtime) is accepted;
     // on the Supabase pooler the user name is "loyvanta_api.<project-ref>".
-    || decodeURIComponent(db.username).split(".")[0] !== "loyvanta_api") {
+    || dbUser.split(".")[0] !== "loyvanta_api") {
     throw new Error("Production DATABASE_URL must use the restricted loyvanta_api login, SSL, and schema=loyvanta.");
   }
   // The shared Zeqhora project has PUBLIC-executable SECURITY DEFINER
@@ -36,7 +38,7 @@ export function assertProductionEnvironment(env: NodeJS.ProcessEnv = process.env
   // effective privileges (including those functions) have been remediated.
   const sharedProjectRef = "xbdowxyqbukfeewmimgo";
   if (db.hostname.toLowerCase().split(".").includes(sharedProjectRef)
-      || decodeURIComponent(db.username).toLowerCase().split(".").includes(sharedProjectRef)) {
+      || dbUser.toLowerCase().split(".").includes(sharedProjectRef)) {
     throw new Error("Loyvanta production must not connect to the shared Zeqhora database until its effective privileges have been reviewed.");
   }
   if (!env.CLIENT_URL || allowedOrigins(env).length === 0) {

@@ -34,6 +34,7 @@ describe("production config", () => {
     expect(() => assertProductionEnvironment({ ...valid, DATABASE_URL: valid.DATABASE_URL.replace("schema=loyvanta", "schema=public") })).toThrow();
     expect(() => assertProductionEnvironment({ ...valid, DATABASE_URL: valid.DATABASE_URL.replace("schema=loyvanta", "schema=elevva") })).toThrow();
     expect(() => assertProductionEnvironment({ ...valid, DATABASE_URL: valid.DATABASE_URL.replace("loyvanta_api", "postgres") })).toThrow();
+    expect(() => assertProductionEnvironment({ ...valid, DATABASE_URL: valid.DATABASE_URL.replace("loyvanta_api", "loyvanta_api%E0") })).toThrow(/DATABASE_URL/);
     for (const login of ["supabase_admin", "service_role", "authenticator", "loyvanta_runtime", "loyvanta_api_admin", "postgres.loyvanta_api"]) {
       expect(() => assertProductionEnvironment({ ...valid, DATABASE_URL: valid.DATABASE_URL.replace("loyvanta_api", login) })).toThrow(/loyvanta_api login/);
     }

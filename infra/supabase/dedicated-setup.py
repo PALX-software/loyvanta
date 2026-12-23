@@ -48,51 +48,86 @@ def verify_block():
     tables = ",".join(f"'{t}'" for t in sorted(list(GRANTS) + ["_prisma_migrations"]))
     return f"""-- Verificación: aborta y revierte todo si algo no quedó como se espera.
 DO $$
-DECLARE pub text;
+DECLARE
+  rt oid := to_regrole('loyvanta_runtime');
+  api oid := to_regrole('loyvanta_api');
+  pub text;
 BEGIN
+  IF rt IS NULL OR api IS NULL THEN RAISE EXCEPTION 'Faltan los roles loyvanta_runtime o loyvanta_api'; END IF;
 {chr(10).join(checks)}
+  -- Solo las tablas esperadas (más sus índices): sin vistas, secuencias ni funciones.
   IF (SELECT array_agg(c.relname::text ORDER BY c.relname::text) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
       WHERE n.nspname = 'loyvanta' AND c.relkind = 'r') IS DISTINCT FROM ARRAY[{tables}]::text[] THEN
     RAISE EXCEPTION 'El esquema loyvanta no contiene exactamente las tablas esperadas'; END IF;
   IF EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+             WHERE n.nspname = 'loyvanta' AND c.relkind NOT IN ('r', 'i')) THEN
+    RAISE EXCEPTION 'Hay objetos inesperados (vistas, secuencias, etc.) en loyvanta'; END IF;
+  IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'loyvanta') THEN
+    RAISE EXCEPTION 'No se esperan funciones en loyvanta'; END IF;
+  IF EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
              WHERE n.nspname = 'loyvanta' AND c.relkind = 'r' AND NOT c.relrowsecurity) THEN
     RAISE EXCEPTION 'Hay tablas sin RLS'; END IF;
-  IF (SELECT count(*) FROM pg_policies WHERE schemaname = 'loyvanta' AND policyname = 'loyvanta_runtime_access'
-      AND roles = ARRAY['loyvanta_runtime']::name[]) <> {len(GRANTS)}
-     OR (SELECT count(*) FROM pg_policies WHERE schemaname = 'loyvanta') <> {len(GRANTS)} THEN
-    RAISE EXCEPTION 'Las políticas RLS no son las esperadas'; END IF;
-  IF has_table_privilege('loyvanta_runtime', 'loyvanta."_prisma_migrations"', 'SELECT')
-     OR has_table_privilege('loyvanta_runtime', 'loyvanta."_prisma_migrations"', 'INSERT')
-     OR has_table_privilege('loyvanta_runtime', 'loyvanta."_prisma_migrations"', 'UPDATE')
-     OR has_table_privilege('loyvanta_runtime', 'loyvanta."_prisma_migrations"', 'DELETE') THEN
+  -- Las ACL de tablas y columnas solo pueden nombrar al dueño y a loyvanta_runtime.
+  IF EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace,
+                    aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) a
+             WHERE n.nspname = 'loyvanta' AND a.grantee NOT IN (c.relowner, rt)) THEN
+    RAISE EXCEPTION 'Hay permisos de tabla para roles no autorizados en loyvanta'; END IF;
+  IF EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace JOIN pg_attribute att ON att.attrelid = c.oid
+             WHERE n.nspname = 'loyvanta' AND att.attacl IS NOT NULL) THEN
+    RAISE EXCEPTION 'No se esperan permisos por columna en loyvanta'; END IF;
+  IF has_any_column_privilege(rt, 'loyvanta."_prisma_migrations"', 'SELECT,INSERT,UPDATE,REFERENCES') THEN
     RAISE EXCEPTION 'El runtime no debe acceder a _prisma_migrations'; END IF;
-  IF has_schema_privilege('loyvanta_runtime', 'loyvanta', 'CREATE') OR NOT has_schema_privilege('loyvanta_runtime', 'loyvanta', 'USAGE')
-     OR has_schema_privilege('loyvanta_runtime', 'public', 'CREATE') THEN
+  -- Políticas: exactamente una por tabla de la app, permisiva, FOR ALL, solo para el runtime, sin condiciones.
+  IF (SELECT count(*) FROM pg_policies WHERE schemaname = 'loyvanta') <> {len(GRANTS)}
+     OR EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'loyvanta' AND (
+          policyname <> 'loyvanta_runtime_access' OR permissive <> 'PERMISSIVE' OR cmd <> 'ALL'
+          OR roles <> ARRAY['loyvanta_runtime']::name[] OR qual <> 'true' OR with_check <> 'true'
+          OR tablename = '_prisma_migrations')) THEN
+    RAISE EXCEPTION 'Las políticas RLS no son las esperadas'; END IF;
+  -- Esquema: el runtime usa loyvanta sin crear objetos; PUBLIC, anon y authenticated no tienen nada en él.
+  IF has_schema_privilege(rt, 'loyvanta', 'CREATE') OR NOT has_schema_privilege(rt, 'loyvanta', 'USAGE')
+     OR has_schema_privilege(rt, 'public', 'CREATE') THEN
     RAISE EXCEPTION 'Permisos de esquema inesperados para el runtime'; END IF;
-  IF EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-             WHERE n.nspname = 'public' AND c.relkind IN ('r','v','m','p') AND (
-               has_table_privilege('loyvanta_runtime', c.oid, 'SELECT') OR has_table_privilege('loyvanta_runtime', c.oid, 'INSERT')
-               OR has_table_privilege('loyvanta_runtime', c.oid, 'UPDATE') OR has_table_privilege('loyvanta_runtime', c.oid, 'DELETE'))) THEN
-    RAISE EXCEPTION 'El runtime tiene acceso a tablas de public'; END IF;
-  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'loyvanta_runtime' AND (rolcanlogin OR rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb)) THEN
-    RAISE EXCEPTION 'loyvanta_runtime debe ser NOLOGIN y sin atributos elevados'; END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'loyvanta_api' AND rolcanlogin AND NOT rolsuper AND NOT rolbypassrls
-                 AND NOT rolcreaterole AND NOT rolcreatedb AND rolconnlimit BETWEEN 1 AND 10)
-     OR NOT pg_has_role('loyvanta_api', 'loyvanta_runtime', 'USAGE')
-     OR (SELECT count(*) FROM pg_auth_members m WHERE m.member = 'loyvanta_api'::regrole) <> 1 THEN
-    RAISE EXCEPTION 'loyvanta_api debe ser un login limitado que solo hereda loyvanta_runtime'; END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_db_role_setting s WHERE s.setrole = 'loyvanta_api'::regrole AND s.setdatabase = 0
-                 AND 'search_path=loyvanta' = ANY (s.setconfig)) THEN
-    RAISE EXCEPTION 'loyvanta_api debe tener search_path=loyvanta'; END IF;
   FOREACH pub IN ARRAY ARRAY['PUBLIC', 'anon', 'authenticated'] LOOP
-    IF (pub = 'PUBLIC' OR EXISTS (SELECT 1 FROM pg_roles WHERE rolname = pub)) AND EXISTS (
+    IF (pub = 'PUBLIC' OR to_regrole(pub) IS NOT NULL) AND EXISTS (
          SELECT 1 FROM pg_namespace n, aclexplode(coalesce(n.nspacl, acldefault('n', n.nspowner))) a
-         WHERE n.nspname = 'loyvanta' AND a.grantee = CASE WHEN pub = 'PUBLIC' THEN 0 ELSE pub::regrole::oid END) THEN
+         WHERE n.nspname = 'loyvanta' AND a.grantee = CASE WHEN pub = 'PUBLIC' THEN 0::oid ELSE to_regrole(pub)::oid END) THEN
       RAISE EXCEPTION 'El rol % tiene permisos en el esquema loyvanta', pub; END IF;
   END LOOP;
-  IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-             WHERE n.nspname = 'loyvanta' AND p.prosecdef) THEN
-    RAISE EXCEPTION 'No se esperan funciones SECURITY DEFINER en loyvanta'; END IF;
+  -- Ninguna tabla fuera de loyvanta (salvo el catálogo del sistema) es accesible para el runtime.
+  IF EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+             WHERE n.nspname NOT IN ('loyvanta', 'pg_catalog', 'information_schema') AND n.nspname NOT LIKE 'pg\\_%'
+               AND c.relkind IN ('r', 'v', 'm', 'p', 'f')
+               AND has_schema_privilege(rt, n.oid, 'USAGE')
+               AND (has_any_column_privilege(rt, c.oid, 'SELECT,INSERT,UPDATE,REFERENCES')
+                    OR has_table_privilege(rt, c.oid, 'DELETE') OR has_table_privilege(rt, c.oid, 'TRUNCATE'))) THEN
+    RAISE EXCEPTION 'El runtime tiene acceso a tablas fuera de loyvanta'; END IF;
+  -- Roles: runtime NOLOGIN sin atributos; api login limitado que solo hereda runtime.
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE oid = rt AND (rolcanlogin OR rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb OR rolreplication)) THEN
+    RAISE EXCEPTION 'loyvanta_runtime debe ser NOLOGIN y sin atributos elevados'; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE oid = api AND rolcanlogin AND NOT rolsuper AND NOT rolbypassrls
+                 AND NOT rolcreaterole AND NOT rolcreatedb AND NOT rolreplication AND rolconnlimit BETWEEN 1 AND 10) THEN
+    RAISE EXCEPTION 'loyvanta_api debe ser un login limitado y sin atributos elevados'; END IF;
+  IF EXISTS (SELECT 1 FROM pg_auth_members m WHERE m.member = rt) THEN
+    RAISE EXCEPTION 'loyvanta_runtime no debe pertenecer a otros roles'; END IF;
+  IF EXISTS (SELECT 1 FROM pg_auth_members m WHERE m.roleid = rt AND NOT (
+               m.member = api OR (m.member = to_regrole('postgres') AND m.admin_option AND NOT m.inherit_option AND NOT m.set_option))) THEN
+    RAISE EXCEPTION 'loyvanta_runtime solo puede concederse a loyvanta_api'; END IF;
+  IF (SELECT array_agg(m.roleid) FROM pg_auth_members m WHERE m.member = api) IS DISTINCT FROM ARRAY[rt]
+     OR NOT pg_has_role(api, rt, 'USAGE') THEN
+    RAISE EXCEPTION 'loyvanta_api debe heredar solo loyvanta_runtime'; END IF;
+  IF EXISTS (SELECT 1 FROM pg_auth_members m WHERE m.roleid = api AND NOT (
+               m.member = to_regrole('postgres') AND m.admin_option AND NOT m.inherit_option AND NOT m.set_option)) THEN
+    RAISE EXCEPTION 'loyvanta_api no debe concederse a otros roles'; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_db_role_setting s WHERE s.setrole = api AND s.setdatabase = 0
+                 AND 'search_path=loyvanta' = ANY (s.setconfig))
+     OR EXISTS (SELECT 1 FROM pg_db_role_setting s WHERE s.setrole = api AND s.setdatabase <> 0) THEN
+    RAISE EXCEPTION 'loyvanta_api debe tener search_path=loyvanta y ningún ajuste por base'; END IF;
+  -- Las funciones que cree postgres no se conceden a PUBLIC por defecto.
+  IF to_regrole('postgres') IS NOT NULL AND NOT EXISTS (
+       SELECT 1 FROM pg_default_acl d WHERE d.defaclrole = to_regrole('postgres') AND d.defaclnamespace = 0 AND d.defaclobjtype = 'f'
+         AND NOT EXISTS (SELECT 1 FROM aclexplode(d.defaclacl) a WHERE a.grantee = 0)) THEN
+    RAISE EXCEPTION 'Falta revocar EXECUTE por defecto a PUBLIC en funciones de postgres'; END IF;
 END $$;"""
 
 
@@ -105,7 +140,7 @@ def setup_sql():
 END $$;
 CREATE SCHEMA loyvanta;
 REVOKE ALL ON SCHEMA loyvanta FROM PUBLIC;
-ALTER DEFAULT PRIVILEGES IN SCHEMA loyvanta REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
 SET LOCAL search_path TO loyvanta;
 CREATE TABLE "_prisma_migrations" (
   "id" VARCHAR(36) PRIMARY KEY NOT NULL,
