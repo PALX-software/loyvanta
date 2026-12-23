@@ -1,5 +1,6 @@
 "use client";
 
+import { multiplierBadge } from "../../lib/multiplier";
 import CouponAction from "./CouponAction";
 import { LoadingState, useMemberResource, useWallet, type Reward } from "./memberData";
 
@@ -134,9 +135,9 @@ export default function MemberHomePage() {
                     </p>
                   </div>
                 </div>
-                {s.pointsPerUnit > 1 && (
+                {multiplierBadge(s.pointsPerUnit) && (
                   <p className="text-right text-xs font-bold text-mp-gold-dark">
-                    ★ GANA {s.pointsPerUnit}x
+                    {multiplierBadge(s.pointsPerUnit)}
                     <span className="block font-normal text-mp-navy/40">pts por compra</span>
                   </p>
                 )}

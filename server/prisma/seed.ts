@@ -89,7 +89,7 @@ async function main() {
         independent: true,
         pointsPerUnit: 2,
         tagline: "Bienestar cotidiano, a tu ritmo y cerca de ti.",
-        perks: "Envío a domicilio,Reserva en línea",
+        perks: "Envío a domicilio",
         // Sin reseñas: Loyvanta no tiene función de reseñas.
         rating: null,
         reviewCount: null,
@@ -161,9 +161,9 @@ async function main() {
     }),
     prisma.coupon.create({
       data: {
-        title: "$50 Cashback",
-        description: "Sobre TAEO acumulado",
-        type: "CASHBACK",
+        title: "$50 de descuento",
+        description: "En compras desde $500 en Nativa Moda",
+        type: "DISCOUNT",
         value: "$50",
         storeId: nativaModa.id,
         expiresAt: inDays(30),
@@ -218,7 +218,7 @@ async function main() {
         expiresAt: inDays(90),
       },
       {
-        title: "Tarjeta de regalo de $100",
+        title: "Cupón de $100",
         description: "Para usar en cualquier tienda participante de la plaza.",
         type: "CASHBACK",
         value: "$100",

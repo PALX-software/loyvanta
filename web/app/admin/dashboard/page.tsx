@@ -51,7 +51,7 @@ export default function AdminAnalyticsPage() {
           <p className="text-xs font-bold tracking-wide text-mp-navy/40">PANEL DE CONTROL</p>
           <h1 className="mt-1 text-3xl font-bold text-mp-navy">Vista General</h1>
           <p className="mt-2 max-w-lg text-sm text-mp-navy/60">
-            Bienvenido, Admin. Aquí tienes la inteligencia en tiempo real de tu Plaza Loyvanta.
+            Bienvenido, Admin. Aquí tienes el resumen de la actividad registrada en tu plaza.
           </p>
         </div>
         <div className="flex shrink-0 gap-3">
@@ -75,7 +75,7 @@ export default function AdminAnalyticsPage() {
           icon="📈"
           label="Tráfico Peatonal"
           value={metrics.totalVisits.toLocaleString("es-MX")}
-          hint="Visitas registradas en el ecosistema"
+          hint="Visitas registradas en la plaza"
         />
         <StatCard
           icon="🔄"
@@ -159,10 +159,11 @@ export default function AdminAnalyticsPage() {
               label="ACCESO RÁPIDO"
               title="Reportes financieros"
               description="Consulta el resumen financiero del programa."
+              href="/admin/dashboard/reportes"
             />
           </div>
-          <Link href="/admin/dashboard/reportes" className="mt-4 block text-xs font-semibold text-mp-blue hover:underline">
-            Ver todas las notificaciones
+          <Link href="/admin/dashboard/alertas" className="mt-4 block text-xs font-semibold text-mp-blue hover:underline">
+            Ver todas las alertas
           </Link>
         </div>
       </div>
@@ -219,27 +220,21 @@ export default function AdminAnalyticsPage() {
         </table>
       </div>
 
-      <div className="mt-8 grid gap-5 sm:grid-cols-3">
+      <div className="mt-8 grid gap-5 sm:grid-cols-2">
         <Link
           href="/admin/dashboard/locatarios/nuevo"
           className="rounded-2xl bg-mp-navy p-6 text-white shadow-sm transition hover:bg-mp-navy-light"
         >
           <span className="text-2xl">🏬</span>
           <p className="mt-3 font-bold">Añadir Locatario</p>
-          <p className="mt-1 text-xs text-white/60">Integra un nuevo comercio al ecosistema Loyvanta.</p>
+          <p className="mt-1 text-xs text-white/70">Da de alta un nuevo comercio en tu plaza.</p>
         </Link>
 
-        <Link href="/admin/dashboard/ajustes" className="rounded-2xl bg-white p-6 shadow-sm transition hover:bg-black/5">
-          <p className="font-bold text-mp-navy">Configuración</p>
-          <p className="mt-1 text-xs text-mp-navy/50">Ajusta los parámetros globales de la plaza y el programa de puntos.</p>
-          <p className="mt-3 text-xs font-semibold text-mp-blue">Ir a Ajustes →</p>
+        <Link href="/admin/dashboard/reportes" className="rounded-2xl bg-white p-6 shadow-sm transition hover:bg-black/5">
+          <p className="font-bold text-mp-navy">Reportes financieros</p>
+          <p className="mt-1 text-xs text-mp-navy/60">Puntos emitidos, canjeados y en circulación del programa.</p>
+          <p className="mt-3 text-xs font-semibold text-mp-blue">Ver reportes →</p>
         </Link>
-
-        <div className="rounded-2xl border-2 border-dashed border-black/10 p-6 text-center text-mp-navy/40">
-          <p className="text-2xl">⬆</p>
-          <p className="mt-3 text-sm font-bold">Importar Datos de Tráfico</p>
-          <p className="mt-1 text-xs">Archivos CSV o integraciones API externas.</p>
-        </div>
       </div>
     </div>
   );
@@ -258,12 +253,18 @@ function StatCard({ icon, label, value, hint }: { icon: string; label: string; v
   );
 }
 
-function Alert({ color, label, title, description }: { color: string; label: string; title: string; description: string }) {
-  return (
-    <div className={`border-l-4 ${color} rounded-r-lg bg-mp-surface py-2.5 pl-3 pr-2`}>
+function Alert({ color, label, title, description, href }: { color: string; label: string; title: string; description: string; href?: string }) {
+  const className = `block border-l-4 ${color} rounded-r-lg bg-mp-surface py-2.5 pl-3 pr-2`;
+  const content = (
+    <>
       <p className="text-[10px] font-bold tracking-wide text-mp-navy/50">{label}</p>
       <p className="mt-0.5 text-sm font-semibold text-mp-navy">{title}</p>
       <p className="mt-0.5 text-xs text-mp-navy/50">{description}</p>
-    </div>
+    </>
+  );
+  return href ? (
+    <Link href={href} className={`${className} transition hover:bg-black/5`}>{content}</Link>
+  ) : (
+    <div className={className}>{content}</div>
   );
 }

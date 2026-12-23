@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { multiplierBadge } from "../../../lib/multiplier";
 import { LoadingState, useMemberResource } from "../memberData";
 
 interface Store {
@@ -76,9 +77,9 @@ export default function MemberDirectoryPage() {
             {filtered.map((s, i) => (
               <div key={s.id} className="overflow-hidden rounded-2xl bg-white shadow-sm">
                 <div className="relative flex h-32 items-center justify-center" style={{ background: GRADIENTS[i % GRADIENTS.length] }}>
-                  {s.pointsPerUnit > 1 && (
+                  {multiplierBadge(s.pointsPerUnit) && (
                     <span className="absolute right-3 top-3 flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[10px] font-bold text-mp-navy">
-                      ★ GANA {s.pointsPerUnit}x
+                      {multiplierBadge(s.pointsPerUnit)}
                     </span>
                   )}
                   <span className="text-2xl font-bold text-white/70">{s.name.charAt(0)}</span>
