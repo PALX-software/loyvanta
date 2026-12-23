@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { Router } from "express";
+import { temporaryPassword } from "../lib/passwords";
 import { z } from "zod";
 import { validationErrorBody } from "../lib/validationError";
 import { plazaWeekdayAndHour } from "../lib/fraud";
@@ -106,11 +107,12 @@ const createStoreSchema = z.object({
   coverUrl: imageUrlSchema,
   independent: z.boolean().optional(),
   pointsPerUnit: pointsPerUnitSchema.optional(),
+  // The retailer's password is generated here (temporaryPassword), shown once in the response
+  // and must be changed on first sign-in; the client never chooses it.
   retailer: z
     .object({
       name: z.string().min(2),
       email: z.string().email(),
-      password: z.string().min(6),
     })
     .optional(),
 });
@@ -122,7 +124,8 @@ router.post("/stores", async (req: AuthedRequest, res) => {
     parsed.data;
 
   // Create the store and its retailer together so a taken e-mail leaves no orphan store.
-  const passwordHash = retailer ? await bcrypt.hash(retailer.password, 10) : null;
+  const password = retailer ? temporaryPassword() : null;
+  const passwordHash = password ? await bcrypt.hash(password, 10) : null;
   let store;
   try {
     store = await scoped(req).$transaction(async (tx) => {
@@ -142,7 +145,7 @@ router.post("/stores", async (req: AuthedRequest, res) => {
       });
       if (retailer && passwordHash) {
         await tx.retailer.create({
-          data: { name: retailer.name, email: retailer.email, passwordHash, storeId: store.id },
+          data: { name: retailer.name, email: retailer.email, passwordHash, mustChangePassword: true, storeId: store.id },
         });
       }
       return store;
@@ -158,7 +161,8 @@ router.post("/stores", async (req: AuthedRequest, res) => {
     where: { id: store.id },
     include: { retailer: { select: { id: true, name: true, email: true } } },
   });
-  res.status(201).json(created);
+  if (password) res.set("Cache-Control", "no-store");
+  res.status(201).json(password ? { ...created, temporaryPassword: password } : created);
 });
 
 router.patch("/stores/:id", async (req: AuthedRequest, res) => {
