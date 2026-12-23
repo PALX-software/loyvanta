@@ -37,7 +37,8 @@ Cloud Run pide una cuenta de facturación aunque el uso de Loyvanta quepa en el 
      360,000 GiB-segundos de memoria por cuenta de facturación, con el cobro por petición que
      usa el script. Cuando no hay visitas la instancia se apaga y no cobra.
    - Artifact Registry (donde se guardan las imágenes) incluye unos 0.5 GB. El script deja una
-     limpieza automática que conserva solo las últimas 3 imágenes.
+     limpieza automática que conserva las últimas 3 imágenes y, siempre, la que está en
+     servicio y la anterior (etiquetas `en-servicio`, `anterior` y `latest`).
    - Secret Manager incluye 6 versiones de secretos activas. La API usa 3; cada rotación suma
      una, así que conviene destruir las versiones viejas (ver «Opciones del script»).
    - Cloud Build incluye minutos de compilación gratuitos al mes.
@@ -108,8 +109,14 @@ ejemplo `https://loyvanta-api-xxxxx-uk.a.run.app`, y los comandos para comprobar
 
 ```sh
 curl -fsS https://loyvanta-api-xxxxx-uk.a.run.app/health   # {"ok":true,"imageUploads":false}
-curl -fsS https://loyvanta-api-xxxxx-uk.a.run.app/ready    # {"ok":true} = conecta a la base
+curl -fsS https://loyvanta-api-xxxxx-uk.a.run.app/ready    # {"ok":true} = conecta a la base y tiene sus migraciones
 ```
+
+`/ready` responde `{"ok":true}` solo si la API conecta a la base **y** la base tiene aplicadas
+todas las migraciones que trae esa versión del código. Si no, responde 503 con un código
+(sin datos de la base): `DATABASE_UNAVAILABLE` (no conecta), `MIGRATIONS_PENDING` (faltan
+migraciones), `MIGRATIONS_UNREADABLE` (falta el permiso para leer la lista de migraciones; ver
+«Despliegue automático») o `MIGRATIONS_UNKNOWN` (imagen mal construida).
 
 Si la API no logra conectar, el script lo dice y la contraseña queda pendiente: revisa con el
 operador que el `ALTER ROLE` se haya aplicado tal cual y vuelve a correr con
@@ -118,7 +125,109 @@ operador que el `ALTER ROLE` se haya aplicado tal cual y vuelve a correr con
 Después, el script se puede volver a correr sin opciones cuando se quiera (por ejemplo, para
 publicar una versión nueva del código después de `git pull`): no cambia los secretos.
 
-## 5. Conectar la web
+## 5. Despliegue automático (GitHub Actions)
+
+Después de la instalación con `setup.sh`, cada cambio que entra a `master` y pasa CI se puede
+publicar sin correr nada a mano: el flujo **«Despliegue de la API»**
+(`.github/workflows/deploy-api.yml`) espera la aprobación de una persona, compila la imagen,
+la prueba sin usuarios y solo entonces les pasa el tráfico. La web ya se publica sola con
+Cloudflare Pages.
+
+### Instalación (una sola vez)
+
+1. **Permiso de lectura de migraciones en Supabase.** El operador ejecuta, con el rol
+   `postgres`, [infra/supabase/migrations-manual/20261225000000_runtime_lee_migraciones.sql](../supabase/migrations-manual/20261225000000_runtime_lee_migraciones.sql)
+   y después `python3 infra/supabase/dedicated-setup.py --verify`. Permite a la API leer
+   **solo** el nombre y el estado de cada migración (no el checksum ni los registros de error),
+   sin poder escribir. Sin esto `/ready` responde `MIGRATIONS_UNREADABLE` y ningún despliegue
+   nuevo recibe tráfico. Si hay migraciones manuales anteriores pendientes (por ejemplo
+   `20261224120000_multitenant.sql`), van primero.
+2. **Actualizar la instalación.** En Cloud Shell, actualiza la copia del repositorio
+   (`git pull`) y corre una vez `bash infra/gcp-cloud-run/setup.sh loyvanta-518615 us-east4`
+   (sin opciones). Publica el código actual y aplica la política de limpieza nueva de Artifact
+   Registry, que nunca borra la imagen en servicio ni la anterior. Debe terminar con `/ready`
+   en `{"ok":true}`.
+3. **Google Cloud.** En Cloud Shell, desde la copia del repositorio:
+
+   ```sh
+   bash infra/gcp-cloud-run/setup-github-deploy.sh loyvanta-518615 us-east4 \
+     --repository-id "$(gh api repos/PALX-software/loyvanta --jq .id)"
+   ```
+
+   (Si `gh` no está disponible, el ID aparece en GitHub → el repositorio → Settings → General,
+   o se puede omitir `--repository-id`; con él la federación sigue funcionando si el
+   repositorio se renombra.) El script es idempotente y crea:
+   - Un **pool de identidades** `github-actions` con el proveedor OIDC `loyvanta-deploy`, que
+     solo acepta tokens de GitHub Actions de este repositorio, de la rama `master`, del
+     environment `production` y del archivo `deploy-api.yml`. No hay llaves JSON.
+   - La cuenta **`loyvanta-deployer@`**, sin roles de proyecto y con permisos solo sobre:
+     el servicio `loyvanta-api` (`roles/run.developer`), la cuenta de ejecución `loyvanta-api@`
+     (`roles/iam.serviceAccountUser`, para crear revisiones que corren como ella) y el
+     repositorio de imágenes `loyvanta` (`roles/artifactregistry.writer`). Solo el repositorio
+     de GitHub puede usarla (`roles/iam.workloadIdentityUser`). No puede leer secretos: la
+     revisión nueva conserva las referencias que dejó `setup.sh` y quien los lee es
+     `loyvanta-api@`. El script se detiene si encuentra roles de proyecto o llaves en esa
+     cuenta y dice cómo quitarlos.
+4. **GitHub.** El script imprime cuatro valores no secretos. En GitHub → Settings → Secrets and
+   variables → Actions → **Variables**, crea `GCP_WIF_PROVIDER`, `GCP_DEPLOYER_SA`,
+   `GCP_PROJECT_ID` y `GCP_REGION` con esos valores. Mientras `GCP_WIF_PROVIDER` no exista, el
+   flujo no hace nada.
+5. **Environment `production`.** Settings → Environments → New environment → `production`:
+   - **Required reviewers**: quienes pueden aprobar despliegues (activa «Prevent self-review»).
+   - **Deployment branches and tags**: «Selected branches and tags» → solo `master`.
+   - No hace falta ningún secreto.
+
+### Cómo se aprueba un despliegue
+
+1. Un cambio entra a `master` y CI termina en verde. El flujo «Despliegue de la API» arranca
+   solo y queda **esperando aprobación** (Actions → el flujo → «Review deployments»).
+   También se puede lanzar a mano: Actions → «Despliegue de la API» → **Run workflow** en
+   `master` (solo si CI ya pasó en ese commit).
+2. Quien aprueba pulsa **Approve and deploy**. El job:
+   - despliega solo el commit que es la punta de `master` (si `master` ya avanzó, no hace nada:
+     se desplegará el commit más nuevo cuando termine su CI);
+   - compila `server/Dockerfile` y sube la imagen a Artifact Registry;
+   - crea una revisión **sin tráfico** (etiqueta `candidata-ci`) cambiando **solo la imagen**:
+     secretos, variables, cuenta y límites quedan como los dejó `setup.sh`;
+   - espera a que `/ready` de esa revisión responda `{"ok":true}` (conexión a la base y todas
+     sus migraciones aplicadas);
+   - solo entonces le pasa el 100 % del tráfico, vuelve a comprobar `/ready` y, si falla,
+     regresa el tráfico a la revisión anterior.
+3. Si algo falla, el job termina en rojo con el motivo en español y los usuarios siguen en la
+   revisión anterior. El caso más común es `MIGRATIONS_PENDING`: aplica la migración manual
+   (ver «Qué sigue siendo manual») y vuelve a lanzar el flujo (Re-run jobs o Run workflow).
+4. Si hay una revisión candidata de `setup.sh` sin terminar (contraseña de base pendiente), el
+   flujo no despliega: primero termina con `setup.sh … --confirm-db-applied`.
+
+### Cómo revertir
+
+El resumen del job muestra la revisión anterior y el comando exacto. En Cloud Shell:
+
+```sh
+gcloud run revisions list --service loyvanta-api --project loyvanta-518615 --region us-east4
+gcloud run services update-traffic loyvanta-api --project loyvanta-518615 --region us-east4 \
+  --to-revisions REVISIÓN_ANTERIOR=100
+```
+
+(O en la consola: Cloud Run → `loyvanta-api` → Revisiones → Administrar tráfico.) Revertir
+el código **no revierte las migraciones** de la base. La imagen anterior se conserva
+(etiqueta `anterior`). Para volver a un código anterior después de rotar la contraseña de la
+base, no reactives una revisión vieja (usa la contraseña anterior): revierte el commit en
+`master` y deja que el flujo lo despliegue.
+
+### Qué sigue siendo manual
+
+- **Migraciones de la base.** El flujo no tiene acceso a la base ni a sus contraseñas. El
+  operador aplica cada migración nueva con el rol `postgres` (archivo de
+  `infra/supabase/migrations-manual/` y `dedicated-setup.py --verify`) **antes** de aprobar
+  el despliegue del código que la necesita. Si no, `/ready` lo detecta y el despliegue se
+  detiene sin mover tráfico.
+- **Rotación de secretos** (contraseña de la base, `JWT_SECRET`, etc.): con `setup.sh
+  --rotate …` como hasta ahora. El flujo sigue usando las versiones que dejó `setup.sh`.
+- **Cambios de configuración** del servicio (memoria, instancias, variables, secretos nuevos):
+  con `setup.sh` o `gcloud run services update`; el flujo solo cambia la imagen.
+
+## 6. Conectar la web
 
 En Cloudflare Pages (proyecto de la web) → Settings → Variables, pon `NEXT_PUBLIC_API_URL`
 con la dirección de Cloud Run **sin barra final** y vuelve a desplegar la web. Detalle y orden
@@ -194,5 +303,6 @@ borra estos secretos.
 
 ```sh
 bash infra/gcp-cloud-run/test/test-setup.sh          # con gcloud y curl simulados, sin red
+bash infra/gcp-cloud-run/test/test-github-deploy.sh  # setup-github-deploy.sh y deploy-api.sh, simulados
 bash infra/gcp-cloud-run/test/test-scram-postgres.sh # contra un PostgreSQL local temporal
 ```

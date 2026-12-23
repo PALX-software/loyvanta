@@ -115,12 +115,16 @@ check "imprime la URL y el comando de comprobación" contains "curl -fsS https:/
 check "cuenta de compilación dedicada con Cloud Run Builder" grep -q "projects add-iam-policy-binding loyvanta-prueba --member=serviceAccount:loyvanta-build@loyvanta-prueba.iam.gserviceaccount.com --role=roles/run.builder" "$GCLOUD_STUB_DIR/calls.log"
 check "no toca la cuenta de cómputo predeterminada" bash -c '! grep -q "compute@developer" "$1"' _ "$GCLOUD_STUB_DIR/calls.log"
 policy="$GCLOUD_STUB_DIR/state/ar/loyvanta.cleanup.json"
-check "política de limpieza: conserva las últimas 3 imágenes y borra el resto" python3 -I -c '
+check "política de limpieza: conserva las últimas 3 imágenes, la imagen en servicio y la anterior, y borra el resto" python3 -I -c '
 import json, sys
 rules = json.load(open(sys.argv[1]))
 keep = [r for r in rules if r["action"]["type"] == "Keep"]
 delete = [r for r in rules if r["action"]["type"] == "Delete"]
-sys.exit(not (len(keep) == 1 and keep[0]["mostRecentVersions"]["keepCount"] == 3 and len(delete) == 1))' "$policy"
+recent = [r for r in keep if "mostRecentVersions" in r]
+tagged = [r for r in keep if (r.get("condition") or {}).get("tagState") == "tagged"]
+sys.exit(not (len(keep) == 2 and len(recent) == 1 and recent[0]["mostRecentVersions"]["keepCount"] == 3
+              and len(tagged) == 1 and sorted(tagged[0]["condition"]["tagPrefixes"]) == ["anterior", "en-servicio", "latest"]
+              and len(delete) == 1))' "$policy"
 check "la limpieza se aplica sin modo de prueba" grep -q "set-cleanup-policies loyvanta .*--no-dry-run" "$GCLOUD_STUB_DIR/calls.log"
 
 # --- 4. Corrida normal: misma versión confirmada, sin candidata ---------------------------
@@ -175,6 +179,15 @@ check "comprueba /ready de la candidata" grep -qx "https://candidata---loyvanta-
 check "no mueve el tráfico si /ready falla" bash -c '! grep -q "update-traffic" "$1"' _ "$GCLOUD_STUB_DIR/calls.log"
 check "la versión 2 sigue pendiente y la 1 confirmada" test "$(annotation loyvanta-db-confirmed)" == 1 -a "$(annotation loyvanta-db-pending)" == 2
 check "explica qué pasó" contains "El tráfico sigue en la revisión anterior" "$out"
+
+# La contraseña funciona pero faltan migraciones: tampoco recibe tráfico y lo explica.
+echo MIGRATIONS_PENDING >"$GCLOUD_STUB_DIR/ready"
+reset_logs
+if out="$(run_setup loyvanta-prueba us-east4 --confirm-db-applied 2>&1)"; then fail "candidata con migraciones pendientes termina con error"; else pass "candidata con migraciones pendientes termina con error"; fi
+all_output+="$out"
+check "con migraciones pendientes no mueve el tráfico" bash -c '! grep -q "update-traffic" "$1"' _ "$GCLOUD_STUB_DIR/calls.log"
+check "con migraciones pendientes la versión 2 sigue pendiente" test "$(annotation loyvanta-db-confirmed)" == 1
+check "explica que la conexión funciona y faltan migraciones" contains "sí se conectó a la base, pero faltan migraciones" "$out"
 
 echo ok >"$GCLOUD_STUB_DIR/ready"
 reset_logs

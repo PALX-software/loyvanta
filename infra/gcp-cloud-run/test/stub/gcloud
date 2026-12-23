@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# gcloud simulado para las pruebas de setup.sh. Registra cada llamada (sin stdin) en
+# gcloud simulado para las pruebas de setup.sh, setup-github-deploy.sh y deploy-api.sh. Registra cada llamada (sin stdin) en
 # $GCLOUD_STUB_DIR/calls.log y guarda lo que llega por stdin a `secrets versions add` en
 # $GCLOUD_STUB_DIR/store/, que hace las veces de Secret Manager. Cualquier comando no
 # previsto falla para que la prueba lo note. Con GCLOUD_STUB_FAIL="<texto>", las llamadas
@@ -89,43 +89,145 @@ case "$cmd" in
     case "$sub" in
       describe) [[ -e "$state/sa/$name" ]] ;;
       create) touch "$state/sa/$name@$project.iam.gserviceaccount.com" ;;
+      add-iam-policy-binding)
+        [[ -e "$state/sa/$name" ]] || exit 1
+        line="$(flag_value --role) $(flag_value --member)"
+        grep -qxF "$line" "$state/sa/$name.iam" 2>/dev/null || echo "$line" >>"$state/sa/$name.iam" ;;
+      remove-iam-policy-binding)
+        line="$(flag_value --role) $(flag_value --member)"
+        grep -qxF "$line" "$state/sa/$name.iam" 2>/dev/null || { echo "ERROR: binding inexistente" >&2; exit 1; }
+        grep -vxF "$line" "$state/sa/$name.iam" >"$state/sa/$name.iam.new" || true
+        mv "$state/sa/$name.iam.new" "$state/sa/$name.iam" ;;
+      get-iam-policy)
+        python3 -I -c '
+import json, sys
+roles = {}
+try:
+    for line in open(sys.argv[1]):
+        role, member = line.split()
+        roles.setdefault(role, []).append(member)
+except FileNotFoundError:
+    pass
+print(json.dumps({"bindings": [{"role": r, "members": m} for r, m in roles.items()]}))' "$state/sa/$name.iam" ;;
+      keys)
+        # Llaves administradas por el usuario: $state/sa-keys (una por línea), para probar la auditoría.
+        [[ "${positional[3]}" == list ]] || exit 3
+        cat "$state/sa-keys" 2>/dev/null || true ;;
       *) exit 3 ;;
     esac ;;
   "artifacts repositories")
     case "${positional[2]}" in
       describe) [[ -e "$state/ar/${positional[3]}" ]] ;;
       create) touch "$state/ar/${positional[3]}" ;;
+      add-iam-policy-binding) [[ -e "$state/ar/${positional[3]}" ]] ;;
       set-cleanup-policies)
         [[ -e "$state/ar/${positional[3]}" ]] || exit 1
         cp "$(flag_value --policy)" "$state/ar/${positional[3]}.cleanup.json" ;;
       *) exit 3 ;;
     esac ;;
   "projects add-iam-policy-binding") ;;
+  "projects describe") echo "123456789012" ;;
+  "projects get-iam-policy")
+    # Roles de proyecto de otras cuentas (o de la desplegadora, para probar la auditoría).
+    cat "$state/project-policy.json" 2>/dev/null || echo '{"bindings": []}' ;;
   "run deploy")
     if has_flag --no-traffic; then
       [[ -e "$state/run/exists" ]] || { echo "ERROR: --no-traffic no se admite al crear un servicio" >&2; exit 1; }
-      touch "$state/run/candidate"
     fi
     touch "$state/run/exists"
+    n=$(( $(cat "$state/run/counter" 2>/dev/null || echo 0) + 1 ))
+    echo "$n" >"$state/run/counter"
+    rev="$(printf 'loyvanta-api-%05d' "$n")"
+    echo "$rev" >"$state/run/latest"
+    image="$(flag_value --image)"
+    printf '%s' "$image" >"$state/run/image.$rev"
+    if has_flag --no-traffic; then
+      touch "$state/run/candidate"
+    else
+      echo "$rev" >"$state/run/serving"
+    fi
+    tag="$(flag_value --tag)"
+    if [[ -n "$tag" ]]; then mkdir -p "$state/run/tags"; echo "$rev" >"$state/run/tags/$tag"; fi
     envs="$(flag_value --update-env-vars)"
     if [[ "$envs" == *CLIENT_URL=* ]]; then
       client="${envs#*CLIENT_URL=}"; printf '%s' "${client%%,*}" >"$state/run/client_url"
     fi
-    echo "Service [loyvanta-api] revision has been deployed." >&2 ;;
+    echo "Service [loyvanta-api] revision [$rev] has been deployed." >&2 ;;
   "run services")
     case "${positional[2]}" in
       list) if [[ -e "$state/run/exists" ]]; then echo "loyvanta-api"; fi ;;
       describe)
         [[ -e "$state/run/exists" ]] || exit 1
         client="$(cat "$state/run/client_url" 2>/dev/null || true)"
-        traffic='[{"latestRevision": true, "percent": 100}]'
-        if [[ -e "$state/run/candidate" ]]; then
-          traffic='[{"revisionName": "loyvanta-api-00001", "percent": 100}, {"tag": "candidata", "url": "https://candidata---loyvanta-api-abc123-uk.a.run.app"}]'
+        python3 -I -c '
+import json, os, sys
+run, url, client = sys.argv[1], sys.argv[2], sys.argv[3]
+read = lambda name: open(os.path.join(run, name)).read().strip() if os.path.exists(os.path.join(run, name)) else ""
+traffic = []
+split = read("split")
+if split:
+    traffic = json.loads(split)
+elif read("serving"):
+    traffic.append({"revisionName": read("serving"), "percent": 100})
+tags = os.path.join(run, "tags")
+for tag in sorted(os.listdir(tags)) if os.path.isdir(tags) else []:
+    host = url.split("://", 1)[1]
+    traffic.append({"revisionName": read("tags/" + tag), "tag": tag, "url": f"https://{tag}---{host}"})
+print(json.dumps({
+    "spec": {"template": {"spec": {"containers": [{"image": read("image." + read("latest")),
+                                                   "env": [{"name": "CLIENT_URL", "value": client}]}]}}},
+    "status": {"url": url, "traffic": traffic, "latestCreatedRevisionName": read("latest"),
+               "latestReadyRevisionName": read("latest")}}))' "$state/run" "$service_url" "$client" ;;
+      update-traffic)
+        rm -f "$state/run/candidate" "$state/run/split"
+        if has_flag --to-latest; then cp "$state/run/latest" "$state/run/serving"; fi
+        to="$(flag_value --to-revisions)"
+        if [[ -n "$to" ]]; then
+          [[ "$to" == *=100 ]] || exit 3
+          [[ -e "$state/run/image.${to%=100}" ]] || { echo "ERROR: revisión inexistente" >&2; exit 1; }
+          echo "${to%=100}" >"$state/run/serving"
         fi
-        printf '{"spec": {"template": {"spec": {"containers": [{"env": [{"name": "CLIENT_URL", "value": "%s"}]}]}}}, "status": {"url": "%s", "traffic": %s}}\n' \
-          "$client" "$service_url" "$traffic" ;;
-      update-traffic) rm -f "$state/run/candidate" ;;
+        tag="$(flag_value --remove-tags)"
+        [[ -z "$tag" ]] || rm -f "$state/run/tags/$tag" ;;
+      add-iam-policy-binding) [[ -e "$state/run/exists" ]] ;;
       *) exit 3 ;;
     esac ;;
+  "artifacts docker")
+    # Etiquetas del repositorio de imágenes simulado: $state/ar/tags/<etiqueta> = digest.
+    mkdir -p "$state/ar/tags"
+    resolve() { # imagen:etiqueta | imagen@sha256:… → digest
+      if [[ "$1" == *@sha256:* ]]; then printf '%s' "sha256:${1##*@sha256:}"
+      else local t="${1##*:}"; [[ -e "$state/ar/tags/$t" ]] || return 1; cat "$state/ar/tags/$t"; fi
+    }
+    case "${positional[2]} ${positional[3]}" in
+      "images describe")
+        digest="$(resolve "${positional[4]}")" || { echo "ERROR: NOT_FOUND" >&2; exit 1; }
+        echo "$digest" ;;
+      "tags add")
+        digest="$(resolve "${positional[4]}")" || { echo "ERROR: NOT_FOUND" >&2; exit 1; }
+        printf '%s' "$digest" >"$state/ar/tags/${positional[5]##*:}" ;;
+      *) exit 3 ;;
+    esac ;;
+  "iam workload-identity-pools")
+    mkdir -p "$state/wif"
+    if [[ "${positional[2]}" == providers ]]; then
+      sub="${positional[3]}" name="${positional[4]}" file="$state/wif/provider.${positional[4]}"
+      case "$sub" in
+        describe) [[ -e "$file" ]] || { echo "NOT_FOUND" >&2; exit 1; }; echo ACTIVE ;;
+        create-oidc) [[ ! -e "$file" ]] || exit 1
+          { echo "issuer=$(flag_value --issuer-uri)"; echo "mapping=$(flag_value --attribute-mapping)"; echo "condition=$(flag_value --attribute-condition)"; } >"$file" ;;
+        update-oidc) [[ -e "$file" ]] || exit 1
+          { echo "issuer=$(flag_value --issuer-uri)"; echo "mapping=$(flag_value --attribute-mapping)"; echo "condition=$(flag_value --attribute-condition)"; } >"$file" ;;
+        *) exit 3 ;;
+      esac
+    else
+      sub="${positional[2]}" file="$state/wif/pool.${positional[3]}"
+      case "$sub" in
+        describe) [[ -e "$file" ]] || { echo "NOT_FOUND" >&2; exit 1; }; cat "$file" ;;
+        create) [[ ! -e "$file" ]] || exit 1; echo ACTIVE >"$file" ;;
+        undelete) echo ACTIVE >"$file" ;;
+        *) exit 3 ;;
+      esac
+    fi ;;
   *) echo "gcloud simulado: comando no previsto: $*" >&2; exit 3 ;;
 esac

@@ -1,13 +1,26 @@
 #!/usr/bin/env bash
-# curl simulado: registra la URL y responde /ready según $GCLOUD_STUB_DIR/ready («ok» por
-# omisión, «fail» para simular que la base rechaza la contraseña).
+# curl simulado: registra la URL y responde /ready según $GCLOUD_STUB_DIR/ready.d/<host> o, si
+# no existe, $GCLOUD_STUB_DIR/ready: «ok» (por omisión), «fail» (sin respuesta, como si la base
+# rechazara la contraseña o la revisión no arrancara) o un código de /ready
+# (p. ej. MIGRATIONS_PENDING), que responde 503 con {"ok":false,"code":...}.
 set -euo pipefail
 : "${GCLOUD_STUB_DIR:?}"
 url="${*: -1}"
 printf '%s\n' "$url" >>"$GCLOUD_STUB_DIR/curl.log"
-if [[ "$(cat "$GCLOUD_STUB_DIR/ready" 2>/dev/null || echo ok)" == ok ]]; then
-  echo '{"ok":true}'
-else
-  echo "curl: (22) The requested URL returned error: 503" >&2
-  exit 22
-fi
+host="${url#*://}"
+host="${host%%/*}"
+state="$(cat "$GCLOUD_STUB_DIR/ready.d/$host" 2>/dev/null || cat "$GCLOUD_STUB_DIR/ready" 2>/dev/null || echo ok)"
+fail_on_error=false
+for arg in "$@"; do [[ "$arg" == -*f* && "$arg" != --* ]] && fail_on_error=true; done
+case "$state" in
+  ok) echo '{"ok":true}' ;;
+  fail)
+    echo "curl: (22) The requested URL returned error: 503" >&2
+    exit 22 ;;
+  *)
+    if [[ "$fail_on_error" == true ]]; then
+      echo "curl: (22) The requested URL returned error: 503" >&2
+      exit 22
+    fi
+    printf '{"ok":false,"code":"%s"}\n' "$state" ;;
+esac
