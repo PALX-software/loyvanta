@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { LEAD_INTENT_EVENT, LEAD_PLANS, LEAD_ROLES, type LeadIntent, type LeadPlan, type LeadRole } from "./leadIntent";
+import { LEAD_INTENT_EVENT, LEAD_PLANS, LEAD_ROLES, isValidPhone, type LeadIntent, type LeadPlan, type LeadRole } from "./leadIntent";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
 const MESSAGE_MAX = 1000;
@@ -54,7 +54,7 @@ function validate(f: Fields): Partial<Record<FieldName, string>> {
     if (!Number.isInteger(n) || n < 1 || n > 10000) errors.storeCount = "Escribe un número entero entre 1 y 10,000.";
   }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim())) errors.email = "Escribe un correo válido, por ejemplo nombre@empresa.mx.";
-  if (f.phone.trim() && !/^[0-9+ ()-]{7,40}$/.test(f.phone.trim())) errors.phone = "Escribe un número de WhatsApp válido o deja el campo vacío.";
+  if (f.phone.trim() && !isValidPhone(f.phone)) errors.phone = "Escribe un número de WhatsApp de al menos 7 dígitos o deja el campo vacío.";
   if (!f.role) errors.role = "Elige la opción que mejor te describe.";
   if (f.message.length > MESSAGE_MAX) errors.message = `El mensaje puede tener hasta ${MESSAGE_MAX.toLocaleString("es-MX")} caracteres.`;
   if (!f.privacyAccepted) errors.privacyAccepted = "Para enviar tu solicitud, acepta el Aviso de privacidad.";

@@ -1,6 +1,7 @@
 import { createHash } from "crypto";
-import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
-import { RateCounters, ipRateKey, setRateLimitCapacityForTests } from "../src/lib/authRateLimit";
+import { afterAll, afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import app from "../src/app";
+import { RateCounters, ipRateKey, ipv6Block48, setRateLimitCapacityForTests } from "../src/lib/authRateLimit";
 import { prisma } from "../src/lib/prisma";
 import { HONEYPOT_FIELD, hashIp } from "../src/routes/publicLeads";
 import { api, resetDb } from "./helpers";
@@ -11,7 +12,10 @@ beforeEach(async () => {
   process.env.LEADS_MAX_PER_IP = "1000";
 });
 afterEach(() => {
-  for (const name of ["LEADS_MAX_PER_IP", "LEADS_MAX_GLOBAL_PER_HOUR", "LEADS_MAX_PER_EMAIL_PER_DAY", "LOGIN_MAX_FAILURES_PER_IP", "LEAD_IP_HASH_KEY"]) {
+  for (const name of [
+    "LEADS_MAX_PER_IP", "LEADS_MAX_GLOBAL_PER_HOUR", "LEADS_MAX_PER_EMAIL_PER_DAY", "LOGIN_MAX_FAILURES_PER_IP",
+    "LOGIN_MAX_FAILURES_PER_EMAIL", "LEAD_IP_HASH_KEY", "LEADS_MAX_PER_IPV6_48", "REGISTER_MAX_PER_IP",
+  ]) {
     delete process.env[name];
   }
 });
@@ -161,14 +165,18 @@ describe("POST /public/leads", () => {
     expect(res.status).toBe(400);
   });
 
-  it("caps stored leads per e-mail and day with a generic 429", async () => {
+  it("caps stored leads per e-mail and day silently: same 201, nothing stored, e-mail not logged", async () => {
     for (let i = 0; i < 3; i++) {
       expect((await api().post("/public/leads").send(validLead())).status).toBe(201);
     }
-    const blocked = await api().post("/public/leads").send({ ...validLead(), email: "MARIANA@plaza.example" });
-    expect(blocked.status).toBe(429);
-    expect(blocked.body).toEqual({ error: "Demasiados intentos. Espera unos minutos y vuelve a intentarlo." });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    onTestFinished(() => warn.mockRestore());
+    const capped = await api().post("/public/leads").send({ ...validLead(), email: "MARIANA@plaza.example" });
+    expect(capped.status).toBe(201);
+    expect(capped.body).toEqual({ ok: true });
     expect(await leads()).toHaveLength(3);
+    expect(warn).toHaveBeenCalled();
+    expect(JSON.stringify(warn.mock.calls)).not.toMatch(/mariana|plaza\.example/i);
     // Another e-mail is still accepted.
     expect((await api().post("/public/leads").send({ ...validLead(), email: "otra@plaza.example" })).status).toBe(201);
   });
@@ -215,6 +223,36 @@ describe("POST /public/leads", () => {
     expect(hashIp("203.0.113.7")).not.toBe(derived);
   });
 
+  it("a capped e-mail does not use up the hourly budget", async () => {
+    process.env.LEADS_MAX_GLOBAL_PER_HOUR = "4";
+    process.env.LEADS_MAX_PER_EMAIL_PER_DAY = "1";
+    expect((await api().post("/public/leads").send(validLead())).status).toBe(201);
+    for (let i = 0; i < 5; i++) expect((await api().post("/public/leads").send(validLead())).status).toBe(201);
+    for (const email of ["a@x.example", "b@x.example", "c@x.example"]) {
+      expect((await api().post("/public/leads").send({ ...validLead(), email })).status).toBe(201);
+    }
+    expect(await leads()).toHaveLength(4);
+    expect((await api().post("/public/leads").send({ ...validLead(), email: "d@x.example" })).status).toBe(429);
+  });
+
+  it("gives the hourly and per-e-mail budget back when the INSERT fails", async () => {
+    process.env.LEADS_MAX_GLOBAL_PER_HOUR = "1";
+    process.env.LEADS_MAX_PER_EMAIL_PER_DAY = "1";
+    const insert = vi.spyOn(prisma.lead, "createMany").mockRejectedValueOnce(new Error("database unavailable"));
+    onTestFinished(() => insert.mockRestore());
+    const failed = await api().post("/public/leads").send(validLead());
+    expect(failed.status).toBe(500);
+    expect((await api().post("/public/leads").send(validLead())).status).toBe(201);
+    expect(await leads()).toHaveLength(1);
+  });
+
+  it("requires at least 7 digits in the phone", async () => {
+    for (const phone of ["+++ ---", "(1) 2-3", "123 45-6", "+52 () () ()"]) {
+      expect((await api().post("/public/leads").send({ ...validLead(), phone })).status).toBe(400);
+    }
+    expect((await api().post("/public/leads").send({ ...validLead(), phone: "222 123 4" })).status).toBe(201);
+  });
+
   it("rate-limits submissions per IP", async () => {
     process.env.LEADS_MAX_PER_IP = "2";
     expect((await api().post("/public/leads").send(validLead())).status).toBe(201);
@@ -228,6 +266,59 @@ describe("POST /public/leads", () => {
   it("has no endpoint to read leads back", async () => {
     await api().post("/public/leads").send(validLead());
     expect((await api().get("/public/leads")).status).toBe(404);
+  });
+});
+
+describe("counters survive floods from many addresses", () => {
+  // Distinct client addresses through X-Forwarded-For, as behind the production proxy.
+  const fromIp = (ip: string) => {
+    app.set("trust proxy", true);
+    onTestFinished(() => app.set("trust proxy", false));
+    return { post: (path: string, body: object) => api().post(path).set("X-Forwarded-For", ip).send(body) };
+  };
+
+  it("with capacity 5, a flood from 20 distinct /64 keeps the global cap and a capped e-mail blocked", async () => {
+    setRateLimitCapacityForTests(5);
+    process.env.LEADS_MAX_GLOBAL_PER_HOUR = "3";
+    process.env.LEADS_MAX_PER_EMAIL_PER_DAY = "1";
+    // The victim e-mail reaches its daily cap.
+    expect((await fromIp("2001:db8:aaaa:1::1").post("/public/leads", validLead())).status).toBe(201);
+    expect((await fromIp("2001:db8:aaaa:1::1").post("/public/leads", validLead())).status).toBe(201);
+    for (let i = 0; i < 20; i++) {
+      await fromIp(`2001:db8:${(0x100 + i).toString(16)}:${i}::1`).post("/public/leads", { ...validLead(), email: `spam${i}@x.example` });
+    }
+    // The global cap (3) was reached and is still in force.
+    expect((await fromIp("2001:db8:ffff:1::1").post("/public/leads", { ...validLead(), email: "nueva@x.example" })).status).toBe(429);
+    // The capped e-mail stays capped: nothing new stored for it.
+    process.env.LEADS_MAX_GLOBAL_PER_HOUR = "1000";
+    expect((await fromIp("2001:db8:fffe:1::1").post("/public/leads", validLead())).status).toBe(201);
+    expect((await leads()).filter((l) => l.email === "mariana@plaza.example")).toHaveLength(1);
+  });
+
+  it("a login e-mail counter survives a flood of registrations from many addresses", async () => {
+    setRateLimitCapacityForTests(5);
+    process.env.LOGIN_MAX_FAILURES_PER_EMAIL = "2";
+    for (let i = 0; i < 2; i++) {
+      expect((await fromIp("203.0.113.10").post("/auth/login", { email: "victima@test.com", password: "incorrecta" })).status).toBe(401);
+    }
+    expect((await fromIp("203.0.113.11").post("/auth/login", { email: "victima@test.com", password: "incorrecta" })).status).toBe(429);
+    for (let i = 0; i < 20; i++) {
+      await fromIp(`2001:db8:${(0x200 + i).toString(16)}::1`).post("/auth/register", { name: "Bot", email: `bot${i}@x.example`, password: "secret123" });
+      await fromIp(`2001:db8:${(0x300 + i).toString(16)}::1`).post("/auth/login", { email: `bot${i}@x.example`, password: "incorrecta" });
+    }
+    expect((await fromIp("203.0.113.12").post("/auth/login", { email: "victima@test.com", password: "incorrecta" })).status).toBe(429);
+  });
+
+  it("limits a whole IPv6 /48 besides each /64", async () => {
+    process.env.LEADS_MAX_PER_IPV6_48 = "3";
+    for (let i = 0; i < 3; i++) {
+      expect((await fromIp(`2001:db8:77:${i}::1`).post("/public/leads", { ...validLead(), email: `p${i}@x.example` })).status).toBe(201);
+    }
+    expect((await fromIp("2001:db8:77:99::1").post("/public/leads", { ...validLead(), email: "p9@x.example" })).status).toBe(429);
+    expect((await fromIp("2001:db8:78:0::1").post("/public/leads", { ...validLead(), email: "q@x.example" })).status).toBe(201);
+    expect(ipv6Block48("2001:db8:77:99::1")).toBe("2001:db8:77::/48");
+    expect(ipv6Block48("203.0.113.7")).toBeNull();
+    expect(ipv6Block48("::ffff:203.0.113.7")).toBeNull();
   });
 });
 
@@ -249,6 +340,27 @@ describe("ipRateKey", () => {
 });
 
 describe("RateCounters", () => {
+  it("when full evicts entries below their limit before a blocked one", () => {
+    const counters = new RateCounters(3);
+    counters.hit("blocked", 1000, 0, 1);
+    counters.hit("x", 1000, 1, 5);
+    counters.hit("y", 1000, 2, 5);
+    counters.hit("z", 1000, 3, 5);
+    expect(counters.current("blocked", 3)).toBe(1);
+    expect(counters.current("x", 3)).toBe(0);
+  });
+
+  it("drops expired entries anywhere in the map, whatever their window", () => {
+    const counters = new RateCounters(3);
+    counters.hit("long", 10_000, 0);
+    counters.hit("short", 10, 1);
+    counters.hit("live", 10_000, 2);
+    counters.hit("new", 10_000, 50);
+    expect(counters.current("long", 50)).toBe(1);
+    expect(counters.current("live", 50)).toBe(1);
+    expect(counters.current("new", 50)).toBe(1);
+  });
+
   it("when full evicts expired entries first, then only the oldest, never everything", () => {
     const counters = new RateCounters(3);
     counters.hit("a", 1000, 0);

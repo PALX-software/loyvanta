@@ -43,7 +43,8 @@ SELECT "ipHash", count(*), min("createdAt"), max("createdAt")
 FROM loyvanta."Lead" GROUP BY "ipHash" HAVING count(*) > 3 ORDER BY 2 DESC;
 ```
 
-`ipHash` es una huella seudonimizada e irreversible (HMAC-SHA256) de la IP. La clave es
+`ipHash` es una huella cifrada (seudonimizada) de la IP: un HMAC-SHA256 con clave secreta.
+Con ella no se puede ver la dirección. La clave es
 `LEAD_IP_HASH_KEY` si está definida (secreto propio, opcional) o, si no, una derivada de
 `JWT_SECRET`. Cambiar cualquiera de las dos hace que las huellas nuevas ya no coincidan con
 las anteriores; no se puede recuperar la IP.
@@ -99,11 +100,41 @@ privacidad indicado en el Aviso de privacidad (`/aviso-de-privacidad`).
 
 ## Límites del formulario
 
-Se aplican en memoria en cada instancia de la API (hay 2): por IP (`LEADS_MAX_PER_IP`, 5 por
-hora; IPv6 agrupado por /64), por correo (`LEADS_MAX_PER_EMAIL_PER_DAY`, 3 al día) y global
-(`LEADS_MAX_GLOBAL_PER_HOUR`, 200 por hora y por instancia, es decir, hasta 400 en total).
-Al superarlos la API responde 429 con un mensaje genérico. Un reinicio del contenedor
+Se aplican en memoria en cada instancia de la API (hay 2). Un reinicio del contenedor
 reinicia los contadores.
+
+| Límite | Variable | Valor | Al superarlo |
+| --- | --- | --- | --- |
+| Por IP (IPv4, o IPv6 por /64) | `LEADS_MAX_PER_IP` | 5 por hora | 429 genérico |
+| Por bloque IPv6 /48 | `LEADS_MAX_PER_IPV6_48` | 20 por hora | 429 genérico |
+| Por correo | `LEADS_MAX_PER_EMAIL_PER_DAY` | 3 al día | 201 `{ ok: true }` sin guardar |
+| Global | `LEADS_MAX_GLOBAL_PER_HOUR` | 200 por hora y por instancia (hasta 400 en total) | 429 genérico |
+
+- **Por correo:** la respuesta es la misma que la de un envío guardado, para no revelar qué
+  correos ya enviaron solicitudes. El log solo registra el descarte, sin el correo.
+- **Global:** el contador global vive aparte de los demás y no se puede desalojar. Si el
+  `INSERT` falla, el envío devuelve su lugar en el contador global y en el del correo.
+- Los contadores por correo (formulario e inicio de sesión) viven en un mapa propio al que
+  solo llegan solicitudes válidas. Cuando un mapa se llena, se desalojan primero las
+  entradas vencidas y después las que no han llegado a su límite. Las bloqueadas se quedan.
+
+### Riesgo: el límite global puede usarse para negar el servicio
+
+Quien envíe muchas solicitudes válidas desde muchas IP (por ejemplo, rotando bloques
+IPv6) puede agotar el cupo global de una hora. Mientras dure, el formulario responde 429
+también a los interesados reales. Los datos guardados no corren riesgo. El límite existe para
+que un ataque no llene la tabla `Lead`.
+
+Mitigación:
+
+1. **Ahora:** si se detecta (muchos 429 en los logs del Worker o una ráfaga de filas con el
+   mismo `ipHash` o con correos desechables), crear en Cloudflare una regla de *Rate
+   limiting* para `POST /public/leads` (por ejemplo, 10 solicitudes por minuto por IP, con
+   bloqueo de 1 hora) o una regla WAF temporal con *Managed Challenge* para esa ruta.
+2. **Después:** agregar Cloudflare Turnstile al formulario y validar el token en la API
+   antes de contar el envío en el cupo global.
+3. Mientras tanto, el correo comercial publicado en el aviso de privacidad sigue disponible
+   como canal alterno.
 
 ## Pendiente
 

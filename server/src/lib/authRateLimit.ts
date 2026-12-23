@@ -5,13 +5,20 @@ import { NextFunction, Request, Response } from "express";
 // Move them to Postgres or Redis before running more instances.
 const DEFAULT_MAX_KEYS = 50_000;
 
+type Entry = { count: number; resetAt: number; limit: number };
+
 /**
- * Bounded map of fixed-window counters. When full it first drops expired entries from the
- * oldest end and then evicts the oldest entry, never the whole map, so a flood of new keys
- * cannot reset the counters an attacker is trying to escape.
+ * Bounded map of fixed-window counters. When full it never clears the whole map, so a flood
+ * of new keys cannot reset the counters an attacker is trying to escape:
+ * 1. it drops every expired entry (the whole map is scanned: windows of different lengths
+ *    expire out of insertion order);
+ * 2. if still full, it evicts the oldest entries that are below their limit (a small batch,
+ *    so a flood does not rescan the map on every request);
+ * 3. only if every entry is at its limit, the oldest one.
+ * A key that reached its limit (a blocked IP or e-mail) is therefore the last to go.
  */
 export class RateCounters {
-  private entries = new Map<string, { count: number; resetAt: number }>();
+  private entries = new Map<string, Entry>();
   constructor(private maxKeys = DEFAULT_MAX_KEYS) {}
 
   get size() { return this.entries.size; }
@@ -23,26 +30,38 @@ export class RateCounters {
     return entry && entry.resetAt > now ? entry.count : 0;
   }
 
-  hit(key: string, windowMs: number, now: number) {
+  // limit: the count at which the caller blocks this key; used to choose what to evict.
+  hit(key: string, windowMs: number, now: number, limit = Number.POSITIVE_INFINITY) {
     const entry = this.entries.get(key);
     if (entry && entry.resetAt > now) {
       entry.count += 1;
+      entry.limit = limit;
       return;
     }
     // Re-insert so the map stays ordered by window start (oldest first).
     this.entries.delete(key);
-    if (this.entries.size >= this.maxKeys) {
-      for (const [k, v] of this.entries) {
-        if (v.resetAt > now) break;
+    if (this.entries.size >= this.maxKeys) this.makeRoom(now);
+    this.entries.set(key, { count: 1, resetAt: now + windowMs, limit });
+  }
+
+  private makeRoom(now: number) {
+    for (const [k, v] of this.entries) {
+      if (v.resetAt <= now) this.entries.delete(k);
+    }
+    if (this.entries.size < this.maxKeys) return;
+    let batch = Math.max(1, Math.floor(this.maxKeys / 100));
+    for (const [k, v] of this.entries) {
+      if (batch === 0) break;
+      if (v.count < v.limit) {
         this.entries.delete(k);
-      }
-      while (this.entries.size >= this.maxKeys) {
-        const oldest = this.entries.keys().next().value;
-        if (oldest === undefined) break;
-        this.entries.delete(oldest);
+        batch -= 1;
       }
     }
-    this.entries.set(key, { count: 1, resetAt: now + windowMs });
+    while (this.entries.size >= this.maxKeys) {
+      const oldest = this.entries.keys().next().value;
+      if (oldest === undefined) break;
+      this.entries.delete(oldest);
+    }
   }
 
   undo(key: string) {
@@ -55,10 +74,16 @@ export class RateCounters {
   clear() { this.entries.clear(); }
 }
 
-// Login and registration counters live apart from the public contact form ones, so filling
-// the lead map can never evict a login counter.
+// Separate maps so one kind of flood cannot evict another kind of counter:
+// - authCounters: login failures and registrations per IP;
+// - emailCounters: login failures and stored leads per e-mail. Only well-formed requests
+//   add to it (a valid e-mail; for leads, a submission that passed validation);
+// - leadIpCounters: contact form submissions per IP (/64 and /48 for IPv6).
+// The global lead counter is a plain variable: it cannot be evicted at all.
 const authCounters = new RateCounters();
-const leadCounters = new RateCounters();
+const emailCounters = new RateCounters();
+const leadIpCounters = new RateCounters();
+let leadGlobal = { count: 0, resetAt: 0 };
 
 /**
  * Rate-limit key for an address: IPv4-mapped IPv6 ("::ffff:1.2.3.4") becomes plain IPv4 and
@@ -71,6 +96,13 @@ export function ipRateKey(ip: string | undefined): string {
   if (isIP(ip) !== 6) return ip;
   const groups = expandIpv6(ip.split("%")[0].toLowerCase());
   return `${groups.slice(0, 4).join(":")}::/64`;
+}
+
+/** The /48 block of an IPv6 address (a typical site allocation), or null for IPv4. */
+export function ipv6Block48(ip: string | undefined): string | null {
+  if (!ip || /^::ffff:\d/i.test(ip) || isIP(ip) !== 6) return null;
+  const groups = expandIpv6(ip.split("%")[0].toLowerCase());
+  return `${groups.slice(0, 3).join(":")}::/48`;
 }
 
 /** Eight hex groups without leading zeros; the input must already be a valid IPv6 address. */
@@ -105,6 +137,7 @@ function settings() {
     registersPerIp: limitFromEnv("REGISTER_MAX_PER_IP", 50),
     leadsWindowMs: limitFromEnv("LEADS_RATE_WINDOW_MS", 60 * 60 * 1000),
     leadsPerIp: limitFromEnv("LEADS_MAX_PER_IP", 5),
+    leadsPerIpv6Block48: limitFromEnv("LEADS_MAX_PER_IPV6_48", 20),
     leadsGlobalPerHour: limitFromEnv("LEADS_MAX_GLOBAL_PER_HOUR", 200),
     leadsPerEmailPerDay: limitFromEnv("LEADS_MAX_PER_EMAIL_PER_DAY", 3),
   };
@@ -113,9 +146,12 @@ function settings() {
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 
+// Only a plausible e-mail gets a per-e-mail counter, so junk cannot fill that map.
+const PLAUSIBLE_EMAIL = /^[^\s@]{1,64}@[^\s@]{1,253}\.[^\s@]{1,63}$/;
 function emailOf(req: Request) {
   const email = req.body?.email;
-  return typeof email === "string" ? email.trim().toLowerCase() : "";
+  const normalized = typeof email === "string" ? email.trim().toLowerCase() : "";
+  return normalized.length <= 254 && PLAUSIBLE_EMAIL.test(normalized) ? normalized : "";
 }
 
 // Blocks a login once the IP or the e-mail has too many failed attempts (the route
@@ -127,20 +163,20 @@ export function loginRateLimit(scope: string) {
     const ipKey = `login:${scope}:ip:${ipRateKey(req.ip)}`;
     const email = emailOf(req);
     const emailKey = email ? `login:${scope}:email:${email}` : null;
-    if (authCounters.current(ipKey, now) >= failuresPerIp || (emailKey && authCounters.current(emailKey, now) >= failuresPerEmail)) {
+    if (authCounters.current(ipKey, now) >= failuresPerIp || (emailKey && emailCounters.current(emailKey, now) >= failuresPerEmail)) {
       res.set("Retry-After", String(Math.ceil(windowMs / 1000)));
       return res.status(429).json({ error: TOO_MANY });
     }
     // Count the attempt up front so a burst of parallel requests cannot exceed the
     // limit, then give it back unless the credentials were rejected.
-    authCounters.hit(ipKey, windowMs, now);
-    if (emailKey) authCounters.hit(emailKey, windowMs, now);
+    authCounters.hit(ipKey, windowMs, now, failuresPerIp);
+    if (emailKey) emailCounters.hit(emailKey, windowMs, now, failuresPerEmail);
     res.on("finish", () => {
       if (res.statusCode === 401) return;
       authCounters.undo(ipKey);
       if (emailKey) {
-        if (res.statusCode === 200) authCounters.delete(emailKey);
-        else authCounters.undo(emailKey);
+        if (res.statusCode === 200) emailCounters.delete(emailKey);
+        else emailCounters.undo(emailKey);
       }
     });
     next();
@@ -156,38 +192,50 @@ export function registerRateLimit(req: Request, res: Response, next: NextFunctio
     res.set("Retry-After", String(Math.ceil(windowMs / 1000)));
     return res.status(429).json({ error: TOO_MANY });
   }
-  authCounters.hit(key, windowMs, now);
+  authCounters.hit(key, windowMs, now, registersPerIp);
   next();
 }
 
-// Limits submissions of the public contact form per IP, counting every attempt
-// (valid, invalid or honeypot) so the endpoint cannot be used to flood the database.
+// Limits submissions of the public contact form per IP (IPv6 per /64, and also per /48 so
+// one site cannot rotate through its /64 blocks), counting every attempt (valid, invalid
+// or honeypot) so the endpoint cannot be used to flood the database.
 export function leadRateLimit(req: Request, res: Response, next: NextFunction) {
-  const { leadsWindowMs, leadsPerIp } = settings();
+  const { leadsWindowMs, leadsPerIp, leadsPerIpv6Block48 } = settings();
   const now = Date.now();
   const key = `lead:ip:${ipRateKey(req.ip)}`;
-  if (leadCounters.current(key, now) >= leadsPerIp) {
+  const block = ipv6Block48(req.ip);
+  const blockKey = block ? `lead:ip48:${block}` : null;
+  if (leadIpCounters.current(key, now) >= leadsPerIp || (blockKey && leadIpCounters.current(blockKey, now) >= leadsPerIpv6Block48)) {
     res.set("Retry-After", String(Math.ceil(leadsWindowMs / 1000)));
     return res.status(429).json({ error: TOO_MANY });
   }
-  leadCounters.hit(key, leadsWindowMs, now);
+  leadIpCounters.hit(key, leadsWindowMs, now, leadsPerIp);
+  if (blockKey) leadIpCounters.hit(blockKey, leadsWindowMs, now, leadsPerIpv6Block48);
   next();
 }
 
+export type LeadQuota = "ok" | "global" | "email";
+
 /**
- * Caps the leads actually stored: per instance and hour, and per e-mail and day. Checked after
- * validation so junk requests (already capped per IP) do not use up the budget. Returns false
- * when a cap is reached; otherwise counts the submission.
+ * Caps the leads actually stored: per instance and hour ("global"), and per e-mail and day
+ * ("email"). Checked after validation so junk requests (already capped per IP) do not use up
+ * the budget. Counts the submission only when it returns "ok".
  */
-export function takeLeadQuota(email: string, now = Date.now()) {
+export function takeLeadQuota(email: string, now = Date.now()): LeadQuota {
   const { leadsGlobalPerHour, leadsPerEmailPerDay } = settings();
-  const globalKey = "lead:global";
   const emailKey = `lead:email:${email}`;
-  if (leadCounters.current(globalKey, now) >= leadsGlobalPerHour) return false;
-  if (leadCounters.current(emailKey, now) >= leadsPerEmailPerDay) return false;
-  leadCounters.hit(globalKey, HOUR_MS, now);
-  leadCounters.hit(emailKey, DAY_MS, now);
-  return true;
+  if (leadGlobal.resetAt <= now) leadGlobal = { count: 0, resetAt: now + HOUR_MS };
+  if (leadGlobal.count >= leadsGlobalPerHour) return "global";
+  if (emailCounters.current(emailKey, now) >= leadsPerEmailPerDay) return "email";
+  leadGlobal.count += 1;
+  emailCounters.hit(emailKey, DAY_MS, now, leadsPerEmailPerDay);
+  return "ok";
+}
+
+/** Gives back a quota taken by takeLeadQuota when the lead could not be stored. */
+export function releaseLeadQuota(email: string) {
+  if (leadGlobal.count > 0) leadGlobal.count -= 1;
+  emailCounters.undo(`lead:email:${email}`);
 }
 
 export const TOO_MANY_REQUESTS = TOO_MANY;
@@ -201,7 +249,7 @@ const ELITE_CHECKOUT_WINDOW_MS = 10 * 60 * 1000;
 export function takeEliteSyncSlot(userId: string, now = Date.now()) {
   const key = `elite:sync:${userId}`;
   if (eliteCounters.current(key, now) >= 1) return false;
-  eliteCounters.hit(key, ELITE_SYNC_INTERVAL_MS, now);
+  eliteCounters.hit(key, ELITE_SYNC_INTERVAL_MS, now, 1);
   return true;
 }
 
@@ -214,20 +262,21 @@ export function eliteCheckoutRateLimit(req: Request & { userId?: string }, res: 
     res.set("Retry-After", String(Math.ceil(ELITE_CHECKOUT_WINDOW_MS / 1000)));
     return res.status(429).json({ error: TOO_MANY, code: "RATE_LIMITED" });
   }
-  eliteCounters.hit(key, ELITE_CHECKOUT_WINDOW_MS, now);
+  eliteCounters.hit(key, ELITE_CHECKOUT_WINDOW_MS, now, max);
   next();
 }
 
+const ALL_COUNTERS = [authCounters, emailCounters, leadIpCounters, eliteCounters];
+
 export function resetAuthRateLimits() {
-  eliteCounters.clear();
-  authCounters.clear();
-  leadCounters.clear();
-  authCounters.setMaxKeys(DEFAULT_MAX_KEYS);
-  leadCounters.setMaxKeys(DEFAULT_MAX_KEYS);
+  leadGlobal = { count: 0, resetAt: 0 };
+  for (const counters of ALL_COUNTERS) {
+    counters.clear();
+    counters.setMaxKeys(DEFAULT_MAX_KEYS);
+  }
 }
 
 /** Lowers the capacity of the counter maps so tests can fill them (tests only). */
 export function setRateLimitCapacityForTests(maxKeys: number) {
-  authCounters.setMaxKeys(maxKeys);
-  leadCounters.setMaxKeys(maxKeys);
+  for (const counters of ALL_COUNTERS) counters.setMaxKeys(maxKeys);
 }

@@ -22,3 +22,10 @@ export const LEAD_INTENT_EVENT = "loyvanta:lead-intent";
 export function announceLeadIntent(intent: LeadIntent) {
   window.dispatchEvent(new CustomEvent<LeadIntent>(LEAD_INTENT_EVENT, { detail: intent }));
 }
+
+/** Igual que el servidor (server/src/routes/publicLeads.ts): caracteres de teléfono y al menos 7 dígitos. */
+export const MIN_PHONE_DIGITS = 7;
+export function isValidPhone(value: string): boolean {
+  const v = value.trim();
+  return /^[0-9+ ()-]{7,40}$/.test(v) && (v.match(/\d/g)?.length ?? 0) >= MIN_PHONE_DIGITS;
+}
