@@ -158,16 +158,24 @@ el límite de conexiones.
   cifrado con AES-256-GCM y su propia llave (`TOTP_ENCRYPTION_KEY`, obligatoria en producción,
   secreto `loyvanta-totp-key` en Cloud Run): una copia de la base no basta para generar códigos.
 - **Sesión:** token con audiencia `loyvanta-superadmin`, 8 horas, verificado contra la tabla
-  `SuperAdmin` en cada petición (debe existir, con TOTP activo y sin cambio de contraseña
-  pendiente).
+  `SuperAdmin` en cada petición (debe existir, con TOTP activo y su secreto, y sin cambio de
+  contraseña pendiente). Los tokens de plaza no sirven en `/superadmin/*` y el de
+  superadministrador no sirve en ninguna ruta de plaza (audiencias distintas). En la web, el
+  token de la plataforma se guarda en `sessionStorage`: solo vale en la pestaña donde se inició
+  sesión y se pierde al cerrarla (la pantalla de acceso lo avisa: «Por seguridad, tu sesión de
+  plataforma solo vale en esta pestaña.»). Las sesiones de plaza siguen en `localStorage`.
 - **Revocación al cambiar la contraseña (todas las cuentas):** socios, administración,
   locatarios y superadministración tienen `passwordChangedAt`. El token lleva esa marca en
   milisegundos (`pwd`) y la API lo rechaza si no coincide con la de la base, así que cambiar la
   contraseña o recibir una temporal nueva cierra todas las sesiones anteriores, incluso las
   emitidas en el mismo segundo (`iat` solo tiene segundos). El cambio de contraseña devuelve un
   token nuevo para la sesión que lo hizo. Los tokens sin `pwd` (anteriores a esta versión) se
-  rechazan: tras el despliegue todos vuelven a iniciar sesión. Los tokens de plaza no sirven en `/superadmin/*` y el de superadministrador no
-  sirve en ninguna ruta de plaza (audiencias distintas).
+  rechazan: tras el despliegue todos vuelven a iniciar sesión.
+- **Peticiones en vuelo (aceptado):** la marca se comprueba al inicio de cada petición. Una
+  petición que ya pasó la autenticación cuando se cambia la contraseña, se genera una temporal
+  nueva, se suspende la plaza o se desactiva el comercio termina con la sesión anterior; la
+  siguiente ya se rechaza. Se acepta porque la ventana dura lo que una petición (máximo 60 s en
+  Cloud Run) y bloquear filas de cuenta en cada petición costaría conexiones del pooler.
 - **Qué puede hacer** (`/superadmin/*`, siempre con `plazaId` explícito en la ruta y validado):
   listar plazas con conteos, crear, editar, suspender y reactivar plazas; crear administradores
   de plaza y locatarios (tienda + cuenta) con contraseña temporal que se muestra una vez y debe
@@ -183,7 +191,15 @@ el límite de conexiones.
   `dedicated-setup.py`); la bitácora se consulta directamente en la base.
 - **Permisos del runtime sobre `SuperAdmin`:** solo `SELECT` y `UPDATE` (no `INSERT` ni
   `DELETE`). Las cuentas se crean únicamente por CLI con la conexión de operador. No se usan
-  permisos por columna porque la verificación del Supabase dedicado no los admite.
+  permisos por columna porque la verificación del Supabase dedicado no los admite; en su lugar,
+  un disparador `BEFORE UPDATE` (`loyvanta_guard.superadmin_update_guard`, en un esquema sin
+  permisos para el runtime y verificado por su código exacto en `dedicated-setup.py`) impide a
+  cualquier rol que no sea el dueño de la tabla cambiar `id`, `email`, `name` o `createdAt`,
+  quitar o cambiar un segundo factor activo (`totpEnabledAt`, `totpSecret`) y volver a exigir
+  el cambio de contraseña. Los pasos de la API (configurar TOTP, confirmarlo, cambiar la
+  contraseña temporal, avanzar `totpLastStep`) siguen permitidos, y el operador puede
+  restablecer el segundo factor. El disparador solo existe en Supabase: la base local de
+  desarrollo y pruebas no tiene esos roles.
 
 ### Riesgos aceptados
 
