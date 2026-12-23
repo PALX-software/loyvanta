@@ -185,6 +185,7 @@ El Dockerfile está fuera del directorio raíz (`../../server/Dockerfile`). Si W
 | Móvil | `EXPO_PUBLIC_API_URL` | URL HTTPS pública del API. |
 | API | `MERCADOPAGO_ACCESS_TOKEN` | Access token de producción de Mercado Pago (opcional; activa Mercado Pago). Secreto. |
 | API | `MERCADOPAGO_WEBHOOK_SECRET` | Clave secreta de las notificaciones (webhooks) de Mercado Pago; obligatoria si hay access token. Secreto. |
+| API | `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | Opcionales; activan Stripe. El webhook necesita los tres eventos de la sección de Stripe. Secretos. |
 
 Stripe y el asistente permanecen deshabilitados mientras no existan claves configuradas de forma segura. Los proveedores de imágenes local y Supabase están implementados. Antes de usar el proveedor Supabase, completa la configuración y las pruebas reales de [Storage privado](infra/supabase/storage-setup.md). El frontend mantiene las URLs `/uploads/<nombre>` y nunca recibe credenciales de Storage.
 
@@ -198,6 +199,35 @@ Diseño y decisiones en [docs/adr-suscripciones-elite.md](docs/adr-suscripciones
 4. Probar con usuarios de prueba de Mercado Pago antes de abrir al público: alta, cobro, notificación, cancelación (Elite sigue hasta el fin del periodo) y simulación del webhook desde el panel (debe responder 200).
 
 Sin `MERCADOPAGO_ACCESS_TOKEN`, el portal y la app solo ofrecen Stripe (si está configurado). En producción, la API no arranca si solo existe una de las dos variables de Mercado Pago o si la clave del webhook tiene menos de 16 caracteres.
+
+### Stripe (opcional)
+
+Stripe solo se activa con `STRIPE_SECRET_KEY` y `STRIPE_WEBHOOK_SECRET` en el almacén de secretos. Los cambios de los miembros que pagan con Stripe (renovaciones, cobros fallidos, cancelaciones) llegan por webhook, así que el endpoint es obligatorio:
+
+1. En el panel de Stripe → **Developers → Webhooks** → «Add endpoint», URL `https://api.loyvanta.com.mx/subscription/webhook` (el mismo origen HTTPS de la API).
+2. Suscribir **exactamente estos tres eventos**, todos necesarios:
+   - `checkout.session.completed`: activa Elite al terminar el pago;
+   - `customer.subscription.updated`: renovaciones, cobros fallidos (`past_due`) y cancelaciones programadas. Sin este evento, un miembro que renueva perdería Elite 3 días después de su fecha de renovación;
+   - `customer.subscription.deleted`: fin de la suscripción.
+3. Copiar el **Signing secret** (`whsec_…`) como `STRIPE_WEBHOOK_SECRET`. No guardarlo en el repositorio ni en registros.
+4. En modo de prueba, enviar un evento de prueba de cada tipo desde el panel y comprobar que la API responde 200.
+
+Como respaldo, `GET /member/elite` relee la suscripción en Stripe cuando la fecha de renovación ya pasó y no hay cancelación pendiente (como máximo una vez cada 30 segundos por miembro), pero eso solo ocurre cuando el miembro abre su membresía: no sustituye al webhook.
+
+### Comprobación antes de cada despliegue
+
+Ningún miembro con Elite activo debe quedar sin fecha de fin pagada: con la regla de `lib/elite.ts`, `ACTIVE` sin `subscriptionRenewsAt` no da Elite. Con una conexión de solo lectura:
+
+```sql
+SELECT count(*) FROM loyvanta."User" WHERE "subscriptionStatus"='ACTIVE' AND "subscriptionRenewsAt" IS NULL;
+```
+
+El resultado debe ser `0`. Si no lo es, resincronizar a esos miembros antes de desplegar (sin copiar correos ni otros datos personales a tickets o registros; trabajar solo con ids):
+
+1. Obtener los ids: `SELECT id, "stripeSubscriptionId" FROM loyvanta."User" WHERE "subscriptionStatus"='ACTIVE' AND "subscriptionRenewsAt" IS NULL;` y, para Mercado Pago, la fila abierta de cada uno en `loyvanta."Subscription"` (`provider`, `providerSubscriptionId`).
+2. **Stripe:** en el panel, abrir la suscripción y usar «Resend» sobre su último evento `customer.subscription.updated` (o reenviarlo con `stripe events resend <evt_id>`). La API relee la suscripción en Stripe y guarda la fecha de fin.
+3. **Mercado Pago:** desde el panel de Webhooks, «Simular» una notificación `subscription_preapproval` con el `providerSubscriptionId` de la fila. La API relee la preapproval y guarda la fecha.
+4. Repetir la consulta hasta que dé `0`. Si un miembro no tiene suscripción viva en el proveedor, el reenvío lo deja `CANCELED` o `PAST_DUE`, que es lo correcto. No editar a mano las columnas de Elite.
 
 ## Lista de verificación
 
