@@ -1,14 +1,22 @@
 import { Request, Response } from "express";
 import { prisma } from "../lib/prisma";
-import { getAuthorizedPayment, isMercadoPagoConfigured, verifyMercadoPagoSignature } from "../lib/mercadopago";
+import { getAuthorizedPayment, isMercadoPagoConfigured, isSafeMercadoPagoId, verifyMercadoPagoSignature } from "../lib/mercadopago";
 import { syncMercadoPagoSubscription } from "../lib/subscriptions";
 
 const header = (req: Request, name: string) => {
   const value = req.headers[name];
   return typeof value === "string" ? value : undefined;
 };
-const asId = (value: unknown) =>
+// The raw id as sent (string or safe integer), used for the signature and the
+// query/body comparison exactly as Mercado Pago signed it.
+const rawId = (value: unknown) =>
   typeof value === "string" ? value : typeof value === "number" && Number.isSafeInteger(value) ? String(value) : undefined;
+// An id we may use: digits or safe alphanumerics only, so it can never make a local
+// request fail in a way that looks like an answer from Mercado Pago.
+const asId = (value: unknown) => {
+  const id = rawId(value);
+  return id !== undefined && isSafeMercadoPagoId(id) ? id : undefined;
+};
 
 // POST /webhooks/mercadopago. Only a correctly signed, recent notification is acted on,
 // and its payload is just a pointer: the preapproval (or authorized payment) is re-read
@@ -22,8 +30,8 @@ export async function handleMercadoPagoWebhook(req: Request, res: Response) {
   }
 
   const body = (req.body && typeof req.body === "object" ? req.body : {}) as { type?: unknown; data?: { id?: unknown } };
-  const queryId = asId(req.query["data.id"]);
-  const bodyId = asId(body.data?.id);
+  const queryId = rawId(req.query["data.id"]);
+  const bodyId = rawId(body.data?.id);
   if (queryId && bodyId && queryId !== bodyId) return res.status(400).json({ error: "Notificación no válida" });
   const dataId = queryId ?? bodyId;
 
@@ -36,8 +44,8 @@ export async function handleMercadoPagoWebhook(req: Request, res: Response) {
   if (!check.ok) return res.status(401).json({ error: "Firma no válida" });
 
   const type = asId(req.query.type) ?? asId(body.type) ?? asId(req.query.topic);
-  const id = dataId as string;
-  if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) return res.json({ received: true, ignored: true });
+  const id = asId(dataId);
+  if (!id) return res.json({ received: true, ignored: true });
 
   if (type === "subscription_preapproval") {
     const row = await prisma.subscription.findUnique({
@@ -52,7 +60,7 @@ export async function handleMercadoPagoWebhook(req: Request, res: Response) {
 
   if (type === "subscription_authorized_payment") {
     const payment = await getAuthorizedPayment(id);
-    const preapprovalId = payment?.preapproval_id;
+    const preapprovalId = asId(payment?.preapproval_id);
     if (!preapprovalId) return res.json({ received: true, ignored: true });
     const row = await prisma.subscription.findUnique({
       where: { provider_providerSubscriptionId: { provider: "MERCADOPAGO", providerSubscriptionId: preapprovalId } },
