@@ -1,4 +1,4 @@
-// Todo texto visible de la web y de la app móvil va en español de México.
+// Todo texto visible de la web, de la app móvil y de los correos de marketing va en español de México.
 // Revisa el texto JSX, los atributos que se leen en pantalla o con lector de pantalla y las
 // cadenas de texto del código, y falla si aparece una palabra de interfaz común en inglés.
 // Los identificadores (clases CSS, rutas, valores de enums, nombres de pantalla) no cuentan.
@@ -11,12 +11,14 @@ const require = createRequire(import.meta.url);
 const ts = require("typescript");
 
 const ROOTS = ["../app", "../../mobile/src"];
+const EMAILS_DIR = "../../marketing/emails";
 const ENGLISH_UI = new RegExp(
   "\\b(" +
     [
       "Log ?out", "Log ?in", "Sign ?in", "Sign ?up", "Dashboard", "Settings", "Loading", "Submit", "Save", "Cancel", "Search",
       "Welcome", "PERKS?", "Luxury", "Analytics", "Promotions", "Support", "Help", "Profile", "Upgrade", "Partner",
       "Brand", "Members?", "Points", "Rewards", "Engagement", "Insights", "Tagline", "Mall",
+      "Home", "Wallet", "Coupons?", "Stores?", "E-?mail", "Password", "Next", "Back", "Benefits?", "Deals?",
     ].join("|") +
     ")\\b",
   "i",
@@ -100,6 +102,48 @@ test("ningún texto visible de la web ni de la app móvil usa palabras de interf
   assert.deepEqual(found, []);
 });
 
+/** Texto visible de un correo HTML: sin <style>, comentarios ni etiquetas; incluye alt y title. */
+export function emailVisibleText(html) {
+  const attrs = [...html.matchAll(/\s(?:alt|title)="([^"]*)"/gi)].map((m) => m[1]);
+  const body = html
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&[a-z]+;|&#\d+;/gi, " ");
+  return [body, ...attrs]
+    .join(" ")
+    .replace(/\{\{[^}]*\}\}/g, " ") // etiquetas del ESP ({{first_name}})
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+test("ningún texto visible de los correos de marketing usa palabras de interfaz en inglés", () => {
+  const dir = new URL(EMAILS_DIR, import.meta.url);
+  const files = readdirSync(dir).filter((f) => f.endsWith(".html"));
+  assert.ok(files.length >= 4, "faltan correos en marketing/emails");
+  const found = [];
+  for (const file of files) {
+    const text = emailVisibleText(readFileSync(new URL(`${EMAILS_DIR}/${file}`, import.meta.url), "utf8"));
+    const re = new RegExp(ENGLISH_UI.source, "gi");
+    for (const m of text.matchAll(re)) found.push(`${file}: «${m[1]}» en «…${text.slice(Math.max(0, m.index - 30), m.index + 40)}…»`);
+  }
+  assert.deepEqual(found, []);
+});
+
+test("el texto visible de un correo ignora etiquetas, estilos y merge tags", () => {
+  const html = `<html><head><style>.home{color:red}</style><title>Tu membresía</title></head>
+    <body><!-- Wallet --><a href="{{app_link}}/home" class="next">Ver tiendas</a>
+    <img alt="Logotipo de Loyvanta" src="x.png"><p>Hola {{first_name}}, tus Coupons</p></body></html>`;
+  const text = emailVisibleText(html);
+  assert.equal(text.includes("home"), false);
+  assert.equal(text.includes("Wallet"), false);
+  assert.equal(text.includes("first_name"), false);
+  assert.match(text, /Logotipo de Loyvanta/);
+  assert.deepEqual([...text.matchAll(new RegExp(ENGLISH_UI.source, "gi"))].map((m) => m[1]), ["Coupons"]);
+});
+
 test("el escáner detecta textos en inglés y respeta identificadores y textos en español", () => {
   const sample = `
     import Link from "next/link";
@@ -122,7 +166,14 @@ test("el escáner detecta textos en inglés y respeta identificadores y textos e
     .map(([, text]) => text)
     .filter((text) => ENGLISH_UI.test(text));
   assert.deepEqual(hits, ["Analytics", "PERK", "↪ Logout", "Search stores", "Welcome back"]);
-  for (const ok of ["Cerrar sesión", "Cancelar", "Panel de marca", "Buscar comercios", "Beneficio", "Miembro Gold", "Puntos Loyvanta", "Lema"]) {
+  for (const bad of ["Home", "My Wallet", "Coupons", "Stores", "Email", "E-mail", "Password", "Next", "Back", "Benefits", "Hot Deals"]) {
+    assert.ok(ENGLISH_UI.test(bad), bad);
+  }
+  for (const ok of [
+    "Cerrar sesión", "Cancelar", "Panel de marca", "Buscar comercios", "Beneficio", "Miembro Gold", "Puntos Loyvanta", "Lema",
+    "Inicio", "Billetera", "Cupones", "Tiendas", "Correo electrónico", "Contraseña", "Siguiente", "Regresar", "Beneficios",
+    "Ofertas", "Homenaje", "Backstage de la plaza", "Nextel", "Restore",
+  ]) {
     assert.ok(!ENGLISH_UI.test(ok), ok);
   }
 });
