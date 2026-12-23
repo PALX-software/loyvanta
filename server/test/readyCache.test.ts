@@ -37,7 +37,7 @@ describe("/ready guarda el resultado unos segundos", () => {
     const spy = vi.spyOn(prisma.user, "findFirst").mockRejectedValueOnce(new Error("sin conexión"));
     const failed = await api().get("/ready");
     expect(failed.status).toBe(503);
-    expect(failed.body).toEqual({ ok: false });
+    expect(failed.body).toEqual({ ok: false, code: "DATABASE_UNAVAILABLE" });
     expect((await api().get("/ready")).status).toBe(503);
     expect(spy).toHaveBeenCalledTimes(1);
 
