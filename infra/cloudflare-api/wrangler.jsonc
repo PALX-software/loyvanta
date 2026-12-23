@@ -1,0 +1,39 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "loyvanta-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-17",
+  "observability": { "enabled": true },
+  // Se usa mientras no exista el dominio propio; desactivar al conectar api.loyvanta.com.mx.
+  "workers_dev": true,
+  "preview_urls": false,
+  // Activar cuando la zona loyvanta.com.mx esté en esta cuenta de Cloudflare:
+  // "routes": [{ "pattern": "api.loyvanta.com.mx", "custom_domain": true }],
+  "containers": [
+    {
+      "class_name": "ApiContainer",
+      "scheduling_policy": "durable_object",
+      "images": {
+        // El contexto de compilación por defecto es el directorio del Dockerfile (server/).
+        "api": { "dockerfile": "../../server/Dockerfile" }
+      },
+      "observability": { "enabled": true }
+    }
+  ],
+  "durable_objects": {
+    "bindings": [{ "name": "API", "class_name": "ApiContainer" }]
+  },
+  "exports": {
+    "ApiContainer": { "type": "durable-object", "storage": "sqlite" }
+  },
+  // Configuración no secreta. Los secretos se cargan en el panel o con `wrangler secret put`,
+  // nunca en este archivo.
+  "vars": {
+    "NODE_ENV": "production",
+    "CLIENT_URL": "https://loyvanta.zeqhora.com",
+    "IMAGE_STORAGE": "disabled"
+  },
+  "secrets": {
+    "required": ["DATABASE_URL", "JWT_SECRET"]
+  }
+}
