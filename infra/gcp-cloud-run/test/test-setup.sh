@@ -56,16 +56,20 @@ use_stub_dir main
 reset_logs
 out="$(run_setup loyvanta-prueba us-east4 2>&1)" || { fail "primera corrida termina bien"; printf '%s\n' "$out"; }
 all_output+="$out"
-check "guarda los tres secretos (versión 1)" test -f "$store/loyvanta-database-url.1" -a -f "$store/loyvanta-jwt-secret.1" -a -f "$store/loyvanta-lead-ip-hash-key.1"
+check "guarda los cuatro secretos (versión 1)" test -f "$store/loyvanta-database-url.1" -a -f "$store/loyvanta-jwt-secret.1" -a -f "$store/loyvanta-lead-ip-hash-key.1" -a -f "$store/loyvanta-totp-key.1"
 db_url="$(cat "$store/loyvanta-database-url.1")"
 jwt="$(cat "$store/loyvanta-jwt-secret.1")"
 lead="$(cat "$store/loyvanta-lead-ip-hash-key.1")"
+totp_key="$(cat "$store/loyvanta-totp-key.1")"
 url_re='^postgresql://loyvanta_api\.vysrbcgyvezvoguwgbxb:([0-9a-f]{48})@aws-2-us-east-1\.pooler\.supabase\.com:5432/postgres\?sslmode=require&schema=loyvanta&connection_limit=2&pool_timeout=10$'
 password=""
 if [[ "$db_url" =~ $url_re ]]; then password="${BASH_REMATCH[1]}"; pass "DATABASE_URL con el formato esperado"; else fail "DATABASE_URL con el formato esperado"; fi
 check "contraseña de al menos 32 caracteres alfanuméricos" test "${#password}" -ge 32
 check "JWT_SECRET de al menos 48 caracteres" test "${#jwt}" -ge 48
 check "LEAD_IP_HASH_KEY de al menos 40 caracteres" test "${#lead}" -ge 40
+check "TOTP_ENCRYPTION_KEY de al menos 48 caracteres" test "${#totp_key}" -ge 48
+check "TOTP_ENCRYPTION_KEY distinta de JWT_SECRET" test "$totp_key" != "$jwt"
+check "la cuenta loyvanta-api puede leer la llave TOTP" grep -q "secrets add-iam-policy-binding loyvanta-totp-key .*--member=serviceAccount:loyvanta-api@" "$GCLOUD_STUB_DIR/calls.log"
 check "secretos sin salto de línea final" test "$(wc -l <"$store/loyvanta-database-url.1")" -eq 0
 check "secretos enviados por stdin (--data-file=-)" grep -q -- "secrets versions add loyvanta-database-url --project loyvanta-prueba --data-file=-" "$GCLOUD_STUB_DIR/calls.log"
 check "la versión nueva queda pendiente" test "$(annotation loyvanta-db-pending)" == 1
@@ -100,7 +104,7 @@ for flag in "--source $repo_root/server" "--region us-east4" \
     "--service-account loyvanta-api@loyvanta-prueba.iam.gserviceaccount.com" \
     "--allow-unauthenticated" "--min-instances 0" "--max-instances 1 " "--concurrency 40" \
     "--cpu 1" "--memory 512Mi" "--timeout 60" "--port 8080" \
-    "--update-secrets DATABASE_URL=loyvanta-database-url:1,JWT_SECRET=loyvanta-jwt-secret:1,LEAD_IP_HASH_KEY=loyvanta-lead-ip-hash-key:1" \
+    "--update-secrets DATABASE_URL=loyvanta-database-url:1,JWT_SECRET=loyvanta-jwt-secret:1,LEAD_IP_HASH_KEY=loyvanta-lead-ip-hash-key:1,TOTP_ENCRYPTION_KEY=loyvanta-totp-key:1" \
     "--update-env-vars NODE_ENV=production,IMAGE_STORAGE=disabled,CLIENT_URL=https://loyvanta.zeqhora.com"; do
   if contains "$flag" "$deploy_call"; then pass "deploy usa $flag"; else fail "deploy usa $flag"; fi
 done
@@ -150,7 +154,7 @@ reset_logs
 out="$(run_setup loyvanta-prueba us-east4 --rotate db 2>&1)" || { fail "--rotate db termina bien"; printf '%s\n' "$out"; }
 all_output+="$out"
 check "--rotate db crea la versión 2 pendiente" test -f "$store/loyvanta-database-url.2" -a "$(annotation loyvanta-db-pending)" == 2
-check "--rotate db no toca JWT_SECRET ni LEAD_IP_HASH_KEY" test ! -e "$store/loyvanta-jwt-secret.2" -a ! -e "$store/loyvanta-lead-ip-hash-key.2"
+check "--rotate db no toca JWT_SECRET, LEAD_IP_HASH_KEY ni la llave TOTP" test ! -e "$store/loyvanta-jwt-secret.2" -a ! -e "$store/loyvanta-lead-ip-hash-key.2" -a ! -e "$store/loyvanta-totp-key.2"
 new_url="$(cat "$store/loyvanta-database-url.2")"
 check "la contraseña rotada es distinta" test "$new_url" != "$db_url"
 check "--rotate db imprime un verificador nuevo" contains "ALTER ROLE loyvanta_api" "$out"
@@ -210,13 +214,26 @@ check "con IAM fallando, el verificador ya se imprimió" contains "ALTER ROLE lo
 check "con IAM fallando, la versión quedó pendiente" test "$(annotation loyvanta-db-pending)" == 1
 iam_password="$(sed -n 's/^postgresql:\/\/[^:]*:\([0-9a-f]*\)@.*/\1/p' "$store/loyvanta-database-url.1")"
 
+# --- 8b. --rotate all no regenera la llave TOTP (cambiarla invalida los segundos factores) --
+use_stub_dir rotall
+reset_logs
+run_setup loyvanta-prueba us-east4 >/dev/null 2>&1 || true
+reset_logs
+out="$(run_setup loyvanta-prueba us-east4 --rotate all 2>&1 || true)"
+all_output+="$out"
+check "--rotate all regenera JWT_SECRET" test -f "$store/loyvanta-jwt-secret.2"
+check "--rotate all no crea loyvanta-totp-key versión 2" test -f "$store/loyvanta-totp-key.1" -a ! -e "$store/loyvanta-totp-key.2"
+check "--rotate all no regenera la llave TOTP en los argumentos de gcloud" bash -c '[[ $(grep -c "secrets versions add loyvanta-totp-key" "$1") == 0 ]]' _ "$GCLOUD_STUB_DIR/calls.log"
+rotall_totp="$(cat "$store/loyvanta-totp-key.1")"
+rotall_jwt="$(cat "$store/loyvanta-jwt-secret.2")"
+
 # --- 9. Ningún secreto aparece en la salida, en argumentos ni en archivos ------------------
 use_stub_dir main
 rotated_password="$(sed -n 's/^postgresql:\/\/[^:]*:\([0-9a-f]*\)@.*/\1/p' "$store/loyvanta-database-url.2")"
-for value in "$password" "$rotated_password" "$iam_password" "$db_url" "$new_url" "$jwt" "$lead"; do
+for value in "$password" "$rotated_password" "$iam_password" "$db_url" "$new_url" "$jwt" "$lead" "$totp_key" "$rotall_totp" "$rotall_jwt"; do
   [[ -n "$value" ]] || { fail "valor de prueba vacío"; continue; }
   not_in "$value" "$all_output" || fail "un secreto aparece en la salida"
-  ! grep -rqF -- "$value" "$tmp/main/calls.log" "$tmp/iamfail/calls.log" || fail "un secreto aparece en los argumentos de gcloud"
+  ! grep -rqF -- "$value" "$tmp/main/calls.log" "$tmp/iamfail/calls.log" "$tmp/rotall/calls.log" || fail "un secreto aparece en los argumentos de gcloud"
   leaked="$(grep -rlF -- "$value" "$tmp/home" "$tmp/work" "$repo_root/infra" 2>/dev/null || true)"
   [[ -z "$leaked" ]] || fail "un secreto se escribió a disco: $leaked"
 done

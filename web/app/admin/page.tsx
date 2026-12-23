@@ -18,12 +18,12 @@ export default function AdminLoginPage() {
     setError(null);
     setLoading(true);
     try {
-      const data = await apiFetch<{ token: string }>("/admin/auth/login", ADMIN_TOKEN_KEY, {
+      const data = await apiFetch<{ token: string; admin: { mustChangePassword: boolean } }>("/admin/auth/login", ADMIN_TOKEN_KEY, {
         method: "POST",
         body: JSON.stringify({ email, password }),
       });
       setToken(ADMIN_TOKEN_KEY, data.token);
-      router.push("/admin/plaza");
+      router.push(data.admin.mustChangePassword ? "/admin/contrasena" : "/admin/dashboard");
     } catch (err) {
       setError(loginErrorMessage(err));
     } finally {

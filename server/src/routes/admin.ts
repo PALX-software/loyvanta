@@ -1,11 +1,12 @@
 import { Prisma } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { Router } from "express";
+import { temporaryPassword } from "../lib/passwords";
 import { z } from "zod";
 import { validationErrorBody } from "../lib/validationError";
 import { plazaWeekdayAndHour } from "../lib/fraud";
-import { prisma } from "../lib/prisma";
-import { requireRole } from "../middleware/auth";
+import { AuthedRequest, requireRole } from "../middleware/auth";
+import { plazaOf, scoped } from "../lib/tenant";
 import { imageUrlSchema } from "../lib/imageStorage";
 
 const router = Router();
@@ -14,22 +15,24 @@ router.use(requireRole("admin"));
 const POINTS_PER_MXN = 10;
 const pointsPerUnitSchema = z.number().finite().positive().max(10);
 
-router.get("/metrics", async (_req, res) => {
+// Every query below goes through scoped(req): only the admin's plaza is counted.
+router.get("/metrics", async (req: AuthedRequest, res) => {
+  const db = scoped(req);
   const [totalMembers, totalStores, activeStores, earnAgg, redeemAgg, storeGroups, earnTimestamps, pendingStores] =
     await Promise.all([
-      prisma.user.count(),
-      prisma.store.count(),
-      prisma.store.count({ where: { active: true } }),
-      prisma.pointsTransaction.aggregate({ where: { type: "EARN" }, _sum: { amount: true }, _count: true }),
-      prisma.pointsTransaction.aggregate({ where: { type: "REDEEM" }, _sum: { amount: true }, _count: true }),
-      prisma.pointsTransaction.groupBy({
+      db.user.count(),
+      db.store.count(),
+      db.store.count({ where: { active: true } }),
+      db.pointsTransaction.aggregate({ where: { type: "EARN" }, _sum: { amount: true }, _count: true }),
+      db.pointsTransaction.aggregate({ where: { type: "REDEEM" }, _sum: { amount: true }, _count: true }),
+      db.pointsTransaction.groupBy({
         by: ["storeId"],
         where: { type: "EARN", storeId: { not: null } },
         _sum: { amount: true },
         _count: true,
       }),
-      prisma.pointsTransaction.findMany({ where: { type: "EARN" }, select: { createdAt: true } }),
-      prisma.store.findMany({ where: { active: false } }),
+      db.pointsTransaction.findMany({ where: { type: "EARN" }, select: { createdAt: true } }),
+      db.store.findMany({ where: { active: false } }),
     ]);
 
   const totalVisits = earnAgg._count;
@@ -40,7 +43,7 @@ router.get("/metrics", async (_req, res) => {
   const pointsValueMxn = Math.round(pointsIssued / POINTS_PER_MXN);
 
   const storeIds = storeGroups.map((g) => g.storeId).filter((id): id is string => !!id);
-  const stores = await prisma.store.findMany({ where: { id: { in: storeIds } } });
+  const stores = await db.store.findMany({ where: { id: { in: storeIds } } });
   const storeById = new Map(stores.map((s) => [s.id, s]));
 
   const ranked = storeGroups
@@ -86,8 +89,8 @@ router.get("/metrics", async (_req, res) => {
   });
 });
 
-router.get("/stores", async (_req, res) => {
-  const stores = await prisma.store.findMany({
+router.get("/stores", async (req: AuthedRequest, res) => {
+  const stores = await scoped(req).store.findMany({
     include: { retailer: { select: { id: true, name: true, email: true } } },
     orderBy: { name: "asc" },
   });
@@ -104,26 +107,28 @@ const createStoreSchema = z.object({
   coverUrl: imageUrlSchema,
   independent: z.boolean().optional(),
   pointsPerUnit: pointsPerUnitSchema.optional(),
+  // The retailer's password is generated here (temporaryPassword), shown once in the response
+  // and must be changed on first sign-in; the client never chooses it.
   retailer: z
     .object({
       name: z.string().min(2),
       email: z.string().email(),
-      password: z.string().min(6),
     })
     .optional(),
 });
 
-router.post("/stores", async (req, res) => {
+router.post("/stores", async (req: AuthedRequest, res) => {
   const parsed = createStoreSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json(validationErrorBody(parsed.error));
   const { name, legalName, taxId, category, location, logoUrl, coverUrl, independent, pointsPerUnit, retailer } =
     parsed.data;
 
   // Create the store and its retailer together so a taken e-mail leaves no orphan store.
-  const passwordHash = retailer ? await bcrypt.hash(retailer.password, 10) : null;
+  const password = retailer ? temporaryPassword() : null;
+  const passwordHash = password ? await bcrypt.hash(password, 10) : null;
   let store;
   try {
-    store = await prisma.$transaction(async (tx) => {
+    store = await scoped(req).$transaction(async (tx) => {
       const store = await tx.store.create({
         data: {
           name,
@@ -135,11 +140,12 @@ router.post("/stores", async (req, res) => {
           coverUrl,
           independent: independent ?? false,
           pointsPerUnit: pointsPerUnit ?? 1,
+          plazaId: plazaOf(req),
         },
       });
       if (retailer && passwordHash) {
         await tx.retailer.create({
-          data: { name: retailer.name, email: retailer.email, passwordHash, storeId: store.id },
+          data: { name: retailer.name, email: retailer.email, passwordHash, mustChangePassword: true, storeId: store.id },
         });
       }
       return store;
@@ -151,25 +157,27 @@ router.post("/stores", async (req, res) => {
     throw err;
   }
 
-  const created = await prisma.store.findUnique({
+  const created = await scoped(req).store.findUnique({
     where: { id: store.id },
     include: { retailer: { select: { id: true, name: true, email: true } } },
   });
-  res.status(201).json(created);
+  if (password) res.set("Cache-Control", "no-store");
+  res.status(201).json(password ? { ...created, temporaryPassword: password } : created);
 });
 
-router.patch("/stores/:id", async (req, res) => {
+router.patch("/stores/:id", async (req: AuthedRequest, res) => {
   const { id } = req.params;
   const schema = z.object({ active: z.boolean().optional(), pointsPerUnit: pointsPerUnitSchema.optional() });
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json(validationErrorBody(parsed.error));
 
-  const store = await prisma.store.update({ where: { id }, data: parsed.data });
+  // A store of another plaza is "not found" (P2025 → 404).
+  const store = await scoped(req).store.update({ where: { id }, data: parsed.data });
   res.json(store);
 });
 
-router.get("/promotions", async (_req, res) => {
-  const promotions = await prisma.promotion.findMany({
+router.get("/promotions", async (req: AuthedRequest, res) => {
+  const promotions = await scoped(req).promotion.findMany({
     include: { store: { select: { name: true } }, _count: { select: { redemptions: true } } },
     orderBy: { createdAt: "desc" },
   });

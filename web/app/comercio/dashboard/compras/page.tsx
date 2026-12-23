@@ -30,7 +30,6 @@ function newIdempotencyKey() {
 type Checkout =
   | { step: "edit"; error?: string }
   | { step: "login"; checkAward?: boolean }
-  | { step: "inactive" }
   | { step: "review"; purchase: Purchase; estimated: number }
   | { step: "rejected"; purchase: Purchase; reason: "duplicate" | "balance" | "key" }
   | { step: "rejected"; purchase: Purchase; reason: "limit"; message: string }
@@ -120,14 +119,12 @@ export default function RegistrarCompraPage() {
     setBusy(true);
     setCheckout({ step: "edit" });
     try {
-      const { store } = await apiFetch<{ store: { name: string; pointsPerUnit: number; active: boolean } }>(
+      // A deactivated store's session is refused (STORE_INACTIVE): apiFetch closes it and the
+      // sign-in page shows the reason, so sameSession() is false below.
+      const { store } = await apiFetch<{ store: { name: string; pointsPerUnit: number } }>(
         "/retailer/me", RETAILER_TOKEN_KEY, { cache: "no-store", signal: AbortSignal.timeout(30000) }
       );
       if (!sameSession()) return;
-      if (!store.active) {
-        setCheckout({ step: "inactive" });
-        return;
-      }
       const estimated = Math.round(amountSpent * store.pointsPerUnit);
       if (estimated < 1) {
         setCheckout({ step: "edit", error: "El monto de esta compra no alcanza para generar puntos en tu tienda." });
@@ -143,9 +140,7 @@ export default function RegistrarCompraPage() {
       });
     } catch (err) {
       if (!sameSession()) return;
-      if (err instanceof ApiError && err.status === 403 && err.code === "STORE_INACTIVE") {
-        setCheckout({ step: "inactive" });
-      } else if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
         endSession(false);
       } else {
         setCheckout({ step: "edit", error: "No pudimos consultar la tasa de tu tienda. Revisa tu conexión y vuelve a intentarlo." });
@@ -187,9 +182,10 @@ export default function RegistrarCompraPage() {
       } else if (status === 409 && code === "DAILY_LIMIT") {
         // Definitive: a retry of an attempt that already landed is replayed before any limit check.
         setCheckout({ step: "rejected", purchase, reason: "limit", message });
-      } else if (retrying && !(status === 401 || (status === 403 && code !== "STORE_INACTIVE"))) {
-        // Inactive store, member not found, rate limit or network: none of them says whether
-        // the first attempt was credited. Stay here so a retry reuses the same key.
+      } else if (retrying && status !== 401 && status !== 403) {
+        // Member not found, rate limit or network: none of them says whether the first attempt
+        // was credited. Stay here so a retry reuses the same key. (A deactivated store closes
+        // the session in apiFetch, which asks to verify the purchase on the next sign-in.)
         setCheckout({
           step: "uncertain",
           purchase,
@@ -197,8 +193,6 @@ export default function RegistrarCompraPage() {
             ? "Hay demasiadas solicitudes. Espera un momento y vuelve a reintentar."
             : "El reintento no se pudo completar. Vuelve a intentarlo en unos momentos.",
         });
-      } else if (status === 403 && code === "STORE_INACTIVE") {
-        setCheckout({ step: "inactive" });
       } else if (status === 401 || status === 403) {
         endSession(retrying);
       } else if (status === 409 && code === "TICKET_DUPLICATE") {
@@ -264,14 +258,6 @@ export default function RegistrarCompraPage() {
               <p className="mt-2">La compra pudo haberse registrado. Verifica los movimientos y evita duplicar el registro.</p>
             )}
             <Link href="/comercio" className="mt-3 inline-block font-semibold underline">Iniciar sesión</Link>
-          </div>
-        )}
-
-        {checkout.step === "inactive" && (
-          <div role="alert" className="text-sm">
-            <p className="font-bold">Comercio inactivo</p>
-            <p className="mt-2">No se acreditaron puntos. Contacta a la administración de la plaza para reactivar tu tienda.</p>
-            <Link href="/comercio/dashboard" className="mt-3 inline-block font-semibold underline">Volver al panel</Link>
           </div>
         )}
 

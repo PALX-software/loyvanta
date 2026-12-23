@@ -3,15 +3,19 @@ import { eliteWhere, isEliteNow } from "../lib/elite";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
+import { tenantDb } from "../lib/tenant";
 import { nextTierInfo } from "../lib/tiers";
 import { Role, Tier } from "../types";
 import { knowledgeBase } from "./rag";
 
 // Who is asking. Always taken from the verified login token, never from the model,
 // so a prompt can't make a tool read another member's or another store's data.
+// plazaId is the caller's verified plaza: every tool reads only that plaza's data
+// (tenantDb(ctx.plazaId), and "plazaId" = ... in raw SQL).
 export interface ToolContext {
   role: Role;
   actorId: string;
+  plazaId: string;
 }
 
 export interface Source {
@@ -58,10 +62,11 @@ const round = (n: number, digits = 1) => Math.round(n * 10 ** digits) / 10 ** di
 const change = (current: number, previous: number) =>
   previous === 0 ? null : round(((current - previous) / previous) * 100);
 
-async function earnStats(where: Prisma.PointsTransactionWhereInput) {
+async function earnStats(ctx: ToolContext, where: Prisma.PointsTransactionWhereInput) {
+  const db = tenantDb(ctx.plazaId);
   const [agg, customers] = await Promise.all([
-    prisma.pointsTransaction.aggregate({ where: { ...where, type: "EARN" }, _sum: { amount: true }, _count: true }),
-    prisma.pointsTransaction.groupBy({ by: ["userId"], where: { ...where, type: "EARN" }, _count: true }),
+    db.pointsTransaction.aggregate({ where: { ...where, type: "EARN" }, _sum: { amount: true }, _count: true }),
+    db.pointsTransaction.groupBy({ by: ["userId"], where: { ...where, type: "EARN" }, _count: true }),
   ]);
   return {
     visits: agg._count,
@@ -72,7 +77,7 @@ async function earnStats(where: Prisma.PointsTransactionWhereInput) {
 }
 
 async function retailerStore(ctx: ToolContext) {
-  const retailer = await prisma.retailer.findUniqueOrThrow({ where: { id: ctx.actorId }, include: { store: true } });
+  const retailer = await tenantDb(ctx.plazaId).retailer.findUniqueOrThrow({ where: { id: ctx.actorId }, include: { store: true } });
   return retailer.store;
 }
 
@@ -114,8 +119,9 @@ const getMyWalletSummary = defineTool({
   schema: z.object({}),
   jsonSchema: { type: "object", properties: {}, required: [], additionalProperties: false },
   async run(ctx) {
-    const user = await prisma.user.findUniqueOrThrow({ where: { id: ctx.actorId } });
-    const coupons = await prisma.userCoupon.findMany({
+    const db = tenantDb(ctx.plazaId);
+    const user = await db.user.findUniqueOrThrow({ where: { id: ctx.actorId } });
+    const coupons = await db.userCoupon.findMany({
       where: { userId: user.id, status: "ACTIVE", coupon: { expiresAt: { gt: new Date() } } },
       include: { coupon: { include: { store: true } } },
       orderBy: { coupon: { expiresAt: "asc" } },
@@ -148,7 +154,7 @@ const getMyRecentActivity = defineTool({
   jsonSchema: { type: "object", properties: { period_days: periodJson }, required: ["period_days"], additionalProperties: false },
   async run(ctx, { period_days }) {
     const { start } = periodRange(period_days);
-    const txs = await prisma.pointsTransaction.findMany({
+    const txs = await tenantDb(ctx.plazaId).pointsTransaction.findMany({
       where: { userId: ctx.actorId, createdAt: { gte: start } },
       include: { store: true },
       orderBy: { createdAt: "desc" },
@@ -187,13 +193,13 @@ const getMyStorePerformance = defineTool({
     const store = await retailerStore(ctx);
     const { start, end, prevStart } = periodRange(period_days);
     const [current, previous, byWeekday] = await Promise.all([
-      earnStats({ storeId: store.id, createdAt: { gte: start, lt: end } }),
-      earnStats({ storeId: store.id, createdAt: { gte: prevStart, lt: start } }),
+      earnStats(ctx, { storeId: store.id, createdAt: { gte: start, lt: end } }),
+      earnStats(ctx, { storeId: store.id, createdAt: { gte: prevStart, lt: start } }),
       prisma.$queryRaw<{ weekday: number; visits: number }[]>`
         SELECT EXTRACT(DOW FROM "createdAt" AT TIME ZONE 'UTC' AT TIME ZONE ${TIMEZONE})::int AS weekday,
                count(*)::int AS visits
         FROM "PointsTransaction"
-        WHERE "storeId" = ${store.id} AND type = 'EARN' AND "createdAt" >= ${start}
+        WHERE "plazaId" = ${ctx.plazaId} AND "storeId" = ${store.id} AND type = 'EARN' AND "createdAt" >= ${start}
         GROUP BY 1 ORDER BY 1`,
     ]);
     const days = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
@@ -222,7 +228,7 @@ const getMyPromotions = defineTool({
   schema: z.object({}),
   jsonSchema: { type: "object", properties: {}, required: [], additionalProperties: false },
   async run(ctx) {
-    const promotions = await prisma.promotion.findMany({
+    const promotions = await tenantDb(ctx.plazaId).promotion.findMany({
       where: { retailerId: ctx.actorId },
       include: { _count: { select: { redemptions: true } } },
       orderBy: { createdAt: "desc" },
@@ -251,20 +257,21 @@ const getPlazaOverview = defineTool({
   roles: ["admin"],
   schema: z.object({ period_days: periodSchema }),
   jsonSchema: { type: "object", properties: { period_days: periodJson }, required: ["period_days"], additionalProperties: false },
-  async run(_ctx, { period_days }) {
+  async run(ctx, { period_days }) {
+    const db = tenantDb(ctx.plazaId);
     const { start, end, prevStart } = periodRange(period_days);
     const redeemed = (gte: Date, lt: Date) =>
-      prisma.pointsTransaction.aggregate({ where: { type: "REDEEM", createdAt: { gte, lt } }, _sum: { amount: true } });
+      db.pointsTransaction.aggregate({ where: { type: "REDEEM", createdAt: { gte, lt } }, _sum: { amount: true } });
     const [members, newMembers, prevNewMembers, stores, activeStores, elite, current, previous, red, prevRed] =
       await Promise.all([
-        prisma.user.count(),
-        prisma.user.count({ where: { createdAt: { gte: start, lt: end } } }),
-        prisma.user.count({ where: { createdAt: { gte: prevStart, lt: start } } }),
-        prisma.store.count(),
-        prisma.store.count({ where: { active: true } }),
-        prisma.user.count({ where: eliteWhere() }),
-        earnStats({ createdAt: { gte: start, lt: end } }),
-        earnStats({ createdAt: { gte: prevStart, lt: start } }),
+        db.user.count(),
+        db.user.count({ where: { createdAt: { gte: start, lt: end } } }),
+        db.user.count({ where: { createdAt: { gte: prevStart, lt: start } } }),
+        db.store.count(),
+        db.store.count({ where: { active: true } }),
+        db.user.count({ where: eliteWhere() }),
+        earnStats(ctx, { createdAt: { gte: start, lt: end } }),
+        earnStats(ctx, { createdAt: { gte: prevStart, lt: start } }),
         redeemed(start, end),
         redeemed(prevStart, start),
       ]);
@@ -316,9 +323,9 @@ const getStoreRanking = defineTool({
     required: ["period_days", "metric", "order", "limit", "category"],
     additionalProperties: false,
   },
-  async run(_ctx, { period_days, metric, order, limit, category }) {
+  async run(ctx, { period_days, metric, order, limit, category }) {
     const { start } = periodRange(period_days);
-    const stores = await prisma.store.findMany({
+    const stores = await tenantDb(ctx.plazaId).store.findMany({
       where: { active: true, ...(category ? { category: { equals: category, mode: "insensitive" } } : {}) },
       select: { id: true, name: true, category: true },
     });
@@ -326,7 +333,7 @@ const getStoreRanking = defineTool({
       SELECT "storeId", count(*)::int AS visits, coalesce(sum(amount), 0)::int AS points,
              count(DISTINCT "userId")::int AS customers
       FROM "PointsTransaction"
-      WHERE type = 'EARN' AND "storeId" IS NOT NULL AND "createdAt" >= ${start}
+      WHERE "plazaId" = ${ctx.plazaId} AND type = 'EARN' AND "storeId" IS NOT NULL AND "createdAt" >= ${start}
       GROUP BY "storeId"`;
     const byStore = new Map(rows.map((r) => [r.storeId, r]));
     const key = { points: "points", visits: "visits", unique_customers: "customers" } as const;
@@ -355,11 +362,12 @@ const getTierDistribution = defineTool({
   roles: ["admin"],
   schema: z.object({}),
   jsonSchema: { type: "object", properties: {}, required: [], additionalProperties: false },
-  async run() {
+  async run(ctx) {
+    const db = tenantDb(ctx.plazaId);
     const [groups, elite, total] = await Promise.all([
-      prisma.user.groupBy({ by: ["tier"], _count: true }),
-      prisma.user.count({ where: eliteWhere() }),
-      prisma.user.count(),
+      db.user.groupBy({ by: ["tier"], _count: true }),
+      db.user.count({ where: eliteWhere() }),
+      db.user.count(),
     ]);
     const counts = Object.fromEntries(groups.map((g) => [g.tier, g._count]));
     const tiers = ["SILVER", "GOLD", "PLATINUM"].map((tier) => ({
@@ -382,14 +390,14 @@ const getActivityTrend = defineTool({
     required: ["period_days", "granularity"],
     additionalProperties: false,
   },
-  async run(_ctx, { period_days, granularity }) {
+  async run(ctx, { period_days, granularity }) {
     const { start } = periodRange(period_days);
     const rows = await prisma.$queryRaw<{ bucket: Date; visits: number; points: number; members: number }[]>`
       SELECT date_trunc(${granularity}, "createdAt" AT TIME ZONE 'UTC' AT TIME ZONE ${TIMEZONE}) AS bucket,
              count(*)::int AS visits, coalesce(sum(amount), 0)::int AS points,
              count(DISTINCT "userId")::int AS members
       FROM "PointsTransaction"
-      WHERE type = 'EARN' AND "createdAt" >= ${start}
+      WHERE "plazaId" = ${ctx.plazaId} AND type = 'EARN' AND "createdAt" >= ${start}
       GROUP BY 1 ORDER BY 1`;
     return {
       data: {
@@ -417,8 +425,8 @@ const getPromotionPerformance = defineTool({
     required: ["limit", "only_active"],
     additionalProperties: false,
   },
-  async run(_ctx, { limit, only_active }) {
-    const promotions = await prisma.promotion.findMany({
+  async run(ctx, { limit, only_active }) {
+    const promotions = await tenantDb(ctx.plazaId).promotion.findMany({
       where: only_active ? { active: true, expiresAt: { gt: new Date() } } : {},
       include: { store: { select: { name: true } }, _count: { select: { redemptions: true } } },
       orderBy: { redemptions: { _count: "desc" } },

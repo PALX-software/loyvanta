@@ -3,7 +3,7 @@ import { isEliteNow } from "../lib/elite";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { AuthedRequest, requireRole } from "../middleware/auth";
-import { prisma } from "../lib/prisma";
+import { plazaOf, scoped } from "../lib/tenant";
 import { nextTierInfo, tierForPoints } from "../lib/tiers";
 import { Tier } from "../types";
 
@@ -12,9 +12,10 @@ router.use(requireRole("user"));
 
 router.get("/", async (req: AuthedRequest, res) => {
   const userId = req.userId as string;
-  const [user, userCoupons] = await prisma.$transaction([
-    prisma.user.findUniqueOrThrow({ where: { id: userId } }),
-    prisma.userCoupon.findMany({
+  const db = scoped(req);
+  const [user, userCoupons] = await db.$transaction([
+    db.user.findUniqueOrThrow({ where: { id: userId } }),
+    db.userCoupon.findMany({
       where: { userId, status: "ACTIVE", coupon: { expiresAt: { gt: new Date() } } },
       include: { coupon: { include: { store: true } } },
       orderBy: { coupon: { expiresAt: "asc" } },
@@ -62,9 +63,11 @@ function availableReward(): Prisma.CouponWhereInput {
 
 router.get("/rewards", async (req: AuthedRequest, res) => {
   const userId = req.userId as string;
-  const [user, rewards] = await prisma.$transaction([
-    prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { points: true } }),
-    prisma.coupon.findMany({
+  const db = scoped(req);
+  // Only the rewards of the member's plaza (plaza-wide or of one of its stores).
+  const [user, rewards] = await db.$transaction([
+    db.user.findUniqueOrThrow({ where: { id: userId }, select: { points: true } }),
+    db.coupon.findMany({
       where: { ...availableReward(), userCoupons: { none: { userId } } },
       include: { store: { select: { name: true } } },
       orderBy: [{ pointsCost: "asc" }, { id: "asc" }],
@@ -94,10 +97,12 @@ router.post("/rewards/:couponId/claim", async (req: AuthedRequest, res) => {
   const parsed = claimSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Confirma el costo de la recompensa en puntos." });
   const userId = req.userId as string;
+  const plazaId = plazaOf(req);
   const { couponId } = req.params;
 
   try {
-    const result = await prisma.$transaction(async (tx) => {
+    // scoped(req): a coupon of another plaza is "no longer available" (404).
+    const result = await scoped(req).$transaction(async (tx) => {
       const reward = await tx.coupon.findFirst({
         where: { id: couponId, ...availableReward() },
         select: { pointsCost: true, title: true, storeId: true },
@@ -120,9 +125,9 @@ router.post("/rewards/:couponId/claim", async (req: AuthedRequest, res) => {
       }
 
       // The unique (userId, couponId) constraint rolls back a duplicate debit.
-      const issued = await tx.userCoupon.create({ data: { userId, couponId } });
+      const issued = await tx.userCoupon.create({ data: { plazaId, userId, couponId } });
       await tx.pointsTransaction.create({
-        data: { userId, amount: -cost, type: "REDEEM", storeId: reward.storeId, description: `Canje: ${reward.title}` },
+        data: { plazaId, userId, amount: -cost, type: "REDEEM", storeId: reward.storeId, description: `Canje: ${reward.title}` },
       });
       const user = await tx.user.findUniqueOrThrow({
         where: { id: userId }, select: { points: true, tier: true },
@@ -152,7 +157,7 @@ router.post("/rewards/:couponId/claim", async (req: AuthedRequest, res) => {
 });
 
 router.get("/history", async (req: AuthedRequest, res) => {
-  const transactions = await prisma.pointsTransaction.findMany({
+  const transactions = await scoped(req).pointsTransaction.findMany({
     where: { userId: req.userId },
     include: { store: true },
     orderBy: { createdAt: "desc" },

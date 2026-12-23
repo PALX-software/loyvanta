@@ -8,8 +8,8 @@ export default function robots(): MetadataRoute.Robots {
     rules: {
       userAgent: "*",
       allow: "/",
-      // Los portales de socio, locatario y administración no se indexan.
-      disallow: ["/admin/", "/comercio/", "/miembro/"],
+      // Los portales de socio, locatario, administración y plataforma no se indexan.
+      disallow: ["/admin/", "/comercio/", "/miembro/", "/superadmin/"],
     },
     sitemap: "https://loyvanta.zeqhora.com/sitemap.xml",
   };

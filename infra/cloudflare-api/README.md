@@ -36,7 +36,8 @@ añadiera su IP, habría que subir el valor a 2.
 - No se usa `secrets.required`: haría fallar el primer despliegue, porque los secretos solo
   se pueden cargar en un Worker que ya existe. Se despliega primero (responde 503 mientras
   falten secretos) y luego se cargan `DATABASE_URL` y `JWT_SECRET` en el panel o con
-  `npx wrangler secret put <NOMBRE>`.
+  `npx wrangler secret put <NOMBRE>`. La API con plazas también exige `TOTP_ENCRYPTION_KEY`
+  (32 caracteres o más, distinta de `JWT_SECRET`): sin ella el contenedor no arranca.
 - `DATABASE_URL`: si no trae `connection_limit` se fija en 2 y `pool_timeout` en 10 s. El
   rol `loyvanta_api` admite 5 conexiones: 2 instancias × 2 = 4, una libre. Se rechaza con
   503 si trae espacios, saltos de línea o caracteres de control (por ejemplo, un salto de

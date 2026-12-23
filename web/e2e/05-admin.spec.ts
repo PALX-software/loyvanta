@@ -32,6 +32,36 @@ test.describe("Portal de administración", () => {
     // La pregunta vuelve al campo para reintentar.
     await expect(question).toHaveValue("¿Cómo se distribuyen los socios por nivel?");
   });
+  test("da de alta un locatario con contraseña temporal generada por la API", async ({ page }) => {
+    await page.goto("/admin/dashboard/locatarios/nuevo");
+    await page.getByLabel("Nombre comercial").fill("Florería Prueba");
+    await page.getByLabel("Nombre del representante").fill("Responsable Florería");
+    await page.getByLabel("Correo profesional").fill("floreria.e2e@demo.com");
+    await page.getByRole("button", { name: "REGISTRAR COMERCIO" }).click();
+    const temporary = page.getByTestId("retailer-temporary-password");
+    await expect(temporary).toBeVisible();
+    const password = (await temporary.textContent())?.trim() ?? "";
+    expect(password).toHaveLength(20);
+
+    // The retailer must replace it on the first sign-in.
+    const retailerPage = await page.context().newPage();
+    await retailerPage.goto("/comercio");
+    await retailerPage.getByLabel("Correo").fill("floreria.e2e@demo.com");
+    await retailerPage.getByLabel("Contraseña").fill(password);
+    await retailerPage.getByRole("button", { name: "Ingresar" }).click();
+    await expect(retailerPage).toHaveURL(/\/comercio\/contrasena$/);
+    await retailerPage.getByLabel("Contraseña temporal").fill(password);
+    await retailerPage.getByLabel(/^Contraseña nueva/).fill("corta");
+    await retailerPage.getByLabel("Confirma la contraseña nueva").fill("corta");
+    await retailerPage.getByRole("button", { name: "Guardar contraseña" }).click();
+    await expect(retailerPage.locator("#change-password-error")).toContainText("al menos 8");
+    await expect(retailerPage.getByLabel(/^Contraseña nueva/)).toHaveAttribute("aria-invalid", "true");
+    await expect(retailerPage.getByLabel(/^Contraseña nueva/)).toHaveAttribute("aria-describedby", "change-password-error");
+    await retailerPage.getByLabel(/^Contraseña nueva/).fill("floreria-2026");
+    await retailerPage.getByLabel("Confirma la contraseña nueva").fill("floreria-2026");
+    await retailerPage.getByRole("button", { name: "Guardar contraseña" }).click();
+    await expect(retailerPage).toHaveURL(/\/comercio\/dashboard$/);
+  });
 });
 
 test("el Asistente del miembro también muestra 'no disponible'", async ({ page }) => {

@@ -5,6 +5,7 @@ import { AuthedRequest, requireRole } from "../middleware/auth";
 import { distanceMeters } from "../lib/geo";
 import { awardPointsInTx, BalanceLimitError } from "../lib/points";
 import { prisma } from "../lib/prisma";
+import { plazaOf, scoped } from "../lib/tenant";
 
 const router = Router();
 
@@ -23,7 +24,8 @@ router.post("/checkin", requireRole("user"), async (req: AuthedRequest, res) => 
   if (!parsed.success) return res.status(400).json(validationErrorBody(parsed.error));
   const { latitude, longitude } = parsed.data;
 
-  const stores = await prisma.store.findMany({
+  // Only the stores of the member's plaza count for a check-in.
+  const stores = await scoped(req).store.findMany({
     where: { active: true, latitude: { not: null }, longitude: { not: null } },
   });
 
@@ -49,6 +51,7 @@ router.post("/checkin", requireRole("user"), async (req: AuthedRequest, res) => 
   }
 
   const userId = req.userId as string;
+  const plazaId = plazaOf(req);
   const storeId = nearest.store.id;
   const earned = Math.round(CHECKIN_BASE_POINTS * nearest.store.pointsPerUnit);
   // Serialize check-ins per member and store so the cooldown check and the credit
@@ -59,11 +62,11 @@ router.post("/checkin", requireRole("user"), async (req: AuthedRequest, res) => 
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('checkin'), hashtext(${userId + ":" + storeId}))`;
       const cooldownStart = new Date(Date.now() - CHECKIN_COOLDOWN_MINUTES * 60 * 1000);
       const recentCheckin = await tx.pointsTransaction.findFirst({
-        where: { userId, storeId, description: CHECKIN_DESCRIPTION, createdAt: { gte: cooldownStart } },
+        where: { plazaId, userId, storeId, description: CHECKIN_DESCRIPTION, createdAt: { gte: cooldownStart } },
         select: { id: true },
       });
       if (recentCheckin) return null;
-      return awardPointsInTx(tx, userId, earned, CHECKIN_DESCRIPTION, { storeId });
+      return awardPointsInTx(tx, plazaId, userId, earned, CHECKIN_DESCRIPTION, { storeId });
     });
   } catch (err) {
     if (err instanceof BalanceLimitError) {

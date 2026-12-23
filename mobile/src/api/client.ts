@@ -45,7 +45,8 @@ api.interceptors.request.use(async (config) => {
 
 /* ---------- 401 handling: the session is cleared by AuthContext (logout) ---------- */
 
-type UnauthorizedHandler = () => void;
+/** `reason`: message to show on the login screen when the server closed the session on purpose. */
+type UnauthorizedHandler = (reason: string | null) => void;
 let unauthorizedHandler: UnauthorizedHandler | null = null;
 
 /** AuthContext registers its logout here; returns an unsubscribe function. */
@@ -60,20 +61,37 @@ function isAuthEndpoint(url: string | undefined) {
   return !!url && /^\/?auth\//.test(url);
 }
 
+function isPlazaClosed(err: unknown) {
+  if (!isAxiosError(err) || err.response?.status !== 403) return false;
+  const code = (err.response?.data as { code?: unknown } | undefined)?.code;
+  return code === "PLAZA_SUSPENDED" || code === "PLAZA_INACTIVE";
+}
+
+/** 401, or 403 because the account's plaza was suspended or is not active: the session is over. */
+export function isSessionEnded(err: unknown) {
+  if (!isAxiosError(err)) return false;
+  return err.response?.status === 401 || isPlazaClosed(err);
+}
+
+/** Why the server closed the session (plaza suspended or inactive), to show on the login screen. */
+export function sessionClosedReason(err: unknown) {
+  return isPlazaClosed(err) ? serverMessage(err) : null;
+}
+
 api.interceptors.response.use(undefined, async (error) => {
-  if (isAxiosError(error) && error.response?.status === 401 && !isAuthEndpoint(error.config?.url)) {
+  if (isSessionEnded(error) && !isAuthEndpoint(error.config?.url)) {
     // Only react if the request was sent with the token that is still current, so a late 401
     // from a previous session cannot sign out a user who just logged in again.
     const sent = AxiosHeaders.from(error.config?.headers ?? {}).get("Authorization");
     const current = await getToken();
-    if (current && sent === `Bearer ${current}`) unauthorizedHandler?.();
+    if (current && sent === `Bearer ${current}`) unauthorizedHandler?.(sessionClosedReason(error));
   }
   return Promise.reject(error);
 });
 
-/** True when the request failed with a 401 (session expired); the interceptor already logged out. */
+/** True when the session ended (401, or plaza suspended); the interceptor already logged out. */
 export function isUnauthorized(err: unknown) {
-  return isAxiosError(err) && err.response?.status === 401;
+  return isSessionEnded(err);
 }
 
 /** True when there was no response (offline, timeout): the server may or may not have applied the action. */

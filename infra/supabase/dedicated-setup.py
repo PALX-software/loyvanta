@@ -39,6 +39,90 @@ GRANTS["FraudAlertEvent"] = ("SELECT", "INSERT")
 GRANTS["Lead"] = ("INSERT",)
 # Suscripciones Elite: nunca se borran (se cierran con status CANCELED).
 GRANTS["Subscription"] = ("SELECT", "INSERT", "UPDATE")
+# Superadministradores de plataforma: se crean solo por CLI con la conexión de operador (el
+# runtime no puede insertar) y nunca se borran. El runtime lee la cuenta y actualiza TOTP,
+# contraseña y último paso TOTP (el verificador no admite permisos por columna).
+GRANTS["SuperAdmin"] = ("SELECT", "UPDATE")
+# Bitácora del superadministrador: la API solo inserta (createMany, sin RETURNING) y nunca lee,
+# cambia ni borra; se consulta directamente en la base.
+GRANTS["SuperAdminAuditLog"] = ("INSERT",)
+
+# Guarda de SuperAdmin: el runtime solo tiene UPDATE a nivel de tabla (el verificador no admite
+# permisos por columna), así que un disparador BEFORE UPDATE limita qué puede cambiar cualquier
+# rol que no sea el dueño de la tabla (el operador) ni superusuario: no toca la identidad
+# (id, email, name, createdAt), no cambia el segundo factor una vez activo (totpEnabledAt y
+# totpSecret; uno marcado activo pero sin secreto no sirve y se puede volver a configurar) y no
+# vuelve a exigir cambio de contraseña. Los flujos de la API (configurar TOTP,
+# confirmar, cambiar la contraseña temporal, totpLastStep) no se ven afectados. La función vive
+# en el esquema loyvanta_guard, sin permisos para el runtime (un disparador no requiere EXECUTE
+# al dispararse), y el verificador comprueba su código exacto.
+GUARD_SCHEMA = "loyvanta_guard"
+GUARD_FUNCTION = "superadmin_update_guard"
+GUARD_TRIGGER = "loyvanta_superadmin_guard"
+GUARD_BODY = """
+BEGIN
+  IF current_user = (SELECT pg_get_userbyid(c.relowner) FROM pg_class c WHERE c.oid = TG_RELID)
+     OR coalesce((SELECT r.rolsuper FROM pg_roles r WHERE r.rolname = current_user), false) THEN
+    RETURN NEW;
+  END IF;
+  IF NEW."id" IS DISTINCT FROM OLD."id" OR NEW."email" IS DISTINCT FROM OLD."email"
+     OR NEW."name" IS DISTINCT FROM OLD."name" OR NEW."createdAt" IS DISTINCT FROM OLD."createdAt" THEN
+    RAISE EXCEPTION 'La API no puede cambiar la identidad de un superadministrador'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  IF OLD."totpEnabledAt" IS NOT NULL AND OLD."totpSecret" IS NOT NULL
+     AND (NEW."totpEnabledAt" IS DISTINCT FROM OLD."totpEnabledAt" OR NEW."totpSecret" IS DISTINCT FROM OLD."totpSecret") THEN
+    RAISE EXCEPTION 'La API no puede quitar ni cambiar un segundo factor activo'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  IF NOT OLD."mustChangePassword" AND NEW."mustChangePassword" THEN
+    RAISE EXCEPTION 'La API no puede volver a exigir el cambio de contraseña de un superadministrador'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  RETURN NEW;
+END
+"""
+
+
+def guard_sql():
+    """Crea (o reemplaza) la guarda de SuperAdmin; idempotente."""
+    return f"""-- Guarda de SuperAdmin (ver GUARD_BODY en dedicated-setup.py).
+CREATE SCHEMA IF NOT EXISTS {GUARD_SCHEMA};
+REVOKE ALL ON SCHEMA {GUARD_SCHEMA} FROM PUBLIC;
+CREATE OR REPLACE FUNCTION {GUARD_SCHEMA}.{GUARD_FUNCTION}() RETURNS trigger
+  LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog
+  AS $guardfn${GUARD_BODY}$guardfn$;
+REVOKE ALL ON FUNCTION {GUARD_SCHEMA}.{GUARD_FUNCTION}() FROM PUBLIC;
+DROP TRIGGER IF EXISTS {GUARD_TRIGGER} ON loyvanta."SuperAdmin";
+CREATE TRIGGER {GUARD_TRIGGER} BEFORE UPDATE ON loyvanta."SuperAdmin"
+  FOR EACH ROW EXECUTE FUNCTION {GUARD_SCHEMA}.{GUARD_FUNCTION}();"""
+
+
+def guard_checks(present):
+    """Verificación de la guarda (con su código exacto) cuando existe SuperAdmin."""
+    if not present:
+        return None
+    md5 = hashlib.md5(GUARD_BODY.encode()).hexdigest()
+    return f"""  -- Guarda de SuperAdmin: un solo disparador en loyvanta, con la función esperada.
+  IF to_regnamespace('{GUARD_SCHEMA}') IS NULL THEN
+    RAISE EXCEPTION 'Falta el esquema {GUARD_SCHEMA}'; END IF;
+  IF EXISTS (SELECT 1 FROM pg_namespace n, aclexplode(coalesce(n.nspacl, acldefault('n', n.nspowner))) a
+             WHERE n.nspname = '{GUARD_SCHEMA}' AND a.grantee <> n.nspowner) THEN
+    RAISE EXCEPTION 'El esquema {GUARD_SCHEMA} solo debe ser accesible para su dueño'; END IF;
+  IF EXISTS (SELECT 1 FROM pg_class c WHERE c.relnamespace = '{GUARD_SCHEMA}'::regnamespace)
+     OR (SELECT count(*) FROM pg_proc p WHERE p.pronamespace = '{GUARD_SCHEMA}'::regnamespace) <> 1
+     OR NOT EXISTS (SELECT 1 FROM pg_proc p WHERE p.pronamespace = '{GUARD_SCHEMA}'::regnamespace
+                    AND p.proname = '{GUARD_FUNCTION}' AND NOT p.prosecdef AND md5(p.prosrc) = '{md5}'
+                    AND p.proconfig = ARRAY['search_path=pg_catalog']
+                    AND NOT has_function_privilege(rt, p.oid, 'EXECUTE')) THEN
+    RAISE EXCEPTION 'La función de la guarda de SuperAdmin no es la esperada'; END IF;
+  IF (SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
+      WHERE c.relnamespace = 'loyvanta'::regnamespace AND NOT t.tgisinternal) <> 1
+     OR NOT EXISTS (SELECT 1 FROM pg_trigger t
+                    WHERE t.tgrelid = 'loyvanta."SuperAdmin"'::regclass AND t.tgname = '{GUARD_TRIGGER}'
+                      AND t.tgenabled = 'O' AND t.tgtype = 19
+                      AND t.tgfoid = '{GUARD_SCHEMA}.{GUARD_FUNCTION}()'::regprocedure) THEN
+    RAISE EXCEPTION 'El disparador de la guarda de SuperAdmin no es el esperado'; END IF;"""
 
 
 def migrations(until=None):
@@ -63,6 +147,9 @@ def verify_block(tables=None):
             expected = "true" if priv in privs else "false"
             checks.append(f"""  IF has_table_privilege('loyvanta_runtime', 'loyvanta."{table}"', '{priv}') IS DISTINCT FROM {expected} THEN
     RAISE EXCEPTION 'Permiso % inesperado en {table}', '{priv}'; END IF;""")
+    guard = guard_checks("SuperAdmin" in want)
+    if guard:
+        checks.append(guard)
     tables = ",".join(f"'{t}'" for t in sorted(list(want) + ["_prisma_migrations"]))
     return f"""-- Verificación: aborta y revierte todo si algo no quedó como se espera.
 DO $$
@@ -199,6 +286,8 @@ CREATE TABLE "_prisma_migrations" (
         p.append(f'ALTER TABLE loyvanta."{table}" ENABLE ROW LEVEL SECURITY;')
     for table in tables:
         p.append(f'CREATE POLICY loyvanta_runtime_access ON loyvanta."{table}" FOR ALL TO loyvanta_runtime USING (true) WITH CHECK (true);')
+    if "SuperAdmin" in tables:
+        p.append(guard_sql())
     p.append("""DO $$ BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
     REVOKE ALL ON ALL TABLES IN SCHEMA loyvanta FROM anon, authenticated;
@@ -285,6 +374,8 @@ END $apply$;"""]
     CREATE POLICY loyvanta_runtime_access ON loyvanta."{table}" FOR ALL TO loyvanta_runtime USING (true) WITH CHECK (true);
   END IF;
 END $policy$;""")
+    if "SuperAdmin" in tables:
+        p.append(guard_sql())
     revokes = "\n".join(f'    REVOKE ALL ON loyvanta."{t}" FROM anon, authenticated;' for t in tables)
     p.append(f"""DO $$ BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN

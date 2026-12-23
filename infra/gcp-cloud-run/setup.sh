@@ -7,8 +7,8 @@
 # - REGION por omisión: us-east4 (Virginia, cerca del pooler de Supabase en us-east-1).
 # - Idempotente: se puede correr las veces que haga falta. Los secretos que ya existen no se
 #   regeneran salvo con --rotate.
-# - Nunca imprime ni escribe a disco la contraseña de la base, DATABASE_URL, JWT_SECRET ni
-#   LEAD_IP_HASH_KEY: viajan por stdin a Secret Manager. Lo único que imprime es el
+# - Nunca imprime ni escribe a disco la contraseña de la base, DATABASE_URL, JWT_SECRET,
+#   LEAD_IP_HASH_KEY ni TOTP_ENCRYPTION_KEY: viajan por stdin a Secret Manager. Lo único que imprime es el
 #   verificador SCRAM-SHA-256 de la contraseña nueva, que no sirve para iniciar sesión.
 # - Contraseña de base nueva (primera instalación o --rotate db): su versión del secreto queda
 #   «pendiente» (anotación loyvanta-db-pending) y el script se detiene. Después de que el
@@ -24,6 +24,9 @@ readonly BUILD_SA_NAME="loyvanta-build"
 readonly SECRET_DB="loyvanta-database-url"
 readonly SECRET_JWT="loyvanta-jwt-secret"
 readonly SECRET_LEAD="loyvanta-lead-ip-hash-key"
+# Cifra el segundo factor (TOTP) de la superadministración. No se rota con --rotate: una llave
+# nueva obliga a que cada superadministrador vuelva a configurar su TOTP.
+readonly SECRET_TOTP="loyvanta-totp-key"
 readonly ANNOTATION_PENDING="loyvanta-db-pending"
 readonly ANNOTATION_CONFIRMED="loyvanta-db-confirmed"
 readonly CANDIDATE_TAG="candidata"
@@ -58,7 +61,8 @@ Opciones:
                          desplegar con ella (revisión candidata, /ready y luego tráfico).
   --rotate QUÉ           Genera un valor nuevo aunque el secreto ya exista.
                          QUÉ: db (contraseña de la base), jwt (cierra todas las sesiones),
-                         lead-ip, all.
+                         lead-ip, all (todas menos la llave TOTP, que nunca se
+                         regenera aquí).
   --secrets-only         Solo prepara APIs, secretos y cuentas de servicio; no despliega.
   -h, --help             Muestra esta ayuda.
 
@@ -93,6 +97,14 @@ generate_lead_key() {
   local value
   value="$(openssl rand -base64 32 | tr -d '\n')"
   (( ${#value} >= 40 )) || die "openssl no generó LEAD_IP_HASH_KEY"
+  printf '%s' "$value"
+}
+
+# TOTP_ENCRYPTION_KEY: 64 caracteres base64 (384 bits); la API exige al menos 32.
+generate_totp_key() {
+  local value
+  value="$(openssl rand -base64 48 | tr -d '\n')"
+  (( ${#value} >= 48 )) || die "openssl no generó TOTP_ENCRYPTION_KEY"
   printf '%s' "$value"
 }
 
@@ -261,6 +273,15 @@ prepare_other_secrets() {
   else
     log "$SECRET_LEAD ya tiene valor; no se regenera (usa --rotate lead-ip para cambiarlo)."
   fi
+  # Solo si no tiene ninguna versión: ni --rotate all la regenera (ver SECRET_TOTP).
+  local totp_latest
+  totp_latest="$(latest_enabled_version "$SECRET_TOTP")" || exit 1
+  if [[ -z "$totp_latest" ]]; then
+    generate_totp_key | add_secret_version_from_stdin "$SECRET_TOTP" >/dev/null
+    log "Nueva versión de $SECRET_TOTP guardada en Secret Manager."
+  else
+    log "$SECRET_TOTP ya tiene valor; no se regenera."
+  fi
 }
 
 # Elige la versión de DATABASE_URL para desplegar. Deja DB_VERSION y DB_IS_NEW (true si es
@@ -311,9 +332,9 @@ ensure_service_account() { # nombre, descripción
 
 ensure_runtime_service_account() {
   ensure_service_account "$RUNTIME_SA_NAME" "Loyvanta API (Cloud Run)"
-  # Solo puede leer estos tres secretos; sin roles a nivel de proyecto.
+  # Solo puede leer estos cuatro secretos; sin roles a nivel de proyecto.
   local secret
-  for secret in "$SECRET_DB" "$SECRET_JWT" "$SECRET_LEAD"; do
+  for secret in "$SECRET_DB" "$SECRET_JWT" "$SECRET_LEAD" "$SECRET_TOTP"; do
     retry gcloud secrets add-iam-policy-binding "$secret" --project "$PROJECT_ID" \
       --member="serviceAccount:$RUNTIME_SA" --role=roles/secretmanager.secretAccessor \
       --condition=None || die "no se pudo dar acceso a $secret a la cuenta $RUNTIME_SA"
@@ -387,10 +408,11 @@ wait_ready() {
 
 deploy() {
   select_db_version
-  local v_jwt v_lead exists=false current_client="" client_url="" env_vars
+  local v_jwt v_lead v_totp exists=false current_client="" client_url="" env_vars
   v_jwt="$(latest_enabled_version "$SECRET_JWT")" || exit 1
   v_lead="$(latest_enabled_version "$SECRET_LEAD")" || exit 1
-  [[ -n "$v_jwt" && -n "$v_lead" ]] || die "faltan versiones habilitadas de los secretos"
+  v_totp="$(latest_enabled_version "$SECRET_TOTP")" || exit 1
+  [[ -n "$v_jwt" && -n "$v_lead" && -n "$v_totp" ]] || die "faltan versiones habilitadas de los secretos"
 
   if service_exists; then
     exists=true
@@ -423,7 +445,7 @@ deploy() {
     --min-instances 0 --max-instances "$MAX_INSTANCES"
     --concurrency 40 --cpu 1 --memory 512Mi --timeout 60 --port 8080
     --cpu-throttling --cpu-boost
-    --update-secrets "DATABASE_URL=${SECRET_DB}:${DB_VERSION},JWT_SECRET=${SECRET_JWT}:${v_jwt},LEAD_IP_HASH_KEY=${SECRET_LEAD}:${v_lead}"
+    --update-secrets "DATABASE_URL=${SECRET_DB}:${DB_VERSION},JWT_SECRET=${SECRET_JWT}:${v_jwt},LEAD_IP_HASH_KEY=${SECRET_LEAD}:${v_lead},TOTP_ENCRYPTION_KEY=${SECRET_TOTP}:${v_totp}"
     --update-env-vars "$env_vars"
     --labels app=loyvanta
     --quiet
@@ -543,7 +565,7 @@ main() {
 
   enable_apis
   local secret
-  for secret in "$SECRET_DB" "$SECRET_JWT" "$SECRET_LEAD"; do ensure_secret "$secret"; done
+  for secret in "$SECRET_DB" "$SECRET_JWT" "$SECRET_LEAD" "$SECRET_TOTP"; do ensure_secret "$secret"; done
   prepare_db_secret
   prepare_other_secrets
   ensure_runtime_service_account
