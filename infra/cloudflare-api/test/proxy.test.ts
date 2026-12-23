@@ -147,6 +147,12 @@ describe("buildContainerEnv", () => {
     });
   });
 
+  it("pasa TOTP_ENCRYPTION_KEY al contenedor cuando está definida", () => {
+    const key = "fixture-totp-key-for-tests-only-0123456789";
+    expect(buildContainerEnv({ ...base, TOTP_ENCRYPTION_KEY: key }).TOTP_ENCRYPTION_KEY).toBe(key);
+    expect(buildContainerEnv(base).TOTP_ENCRYPTION_KEY).toBeUndefined();
+  });
+
   it("la lista permitida no repite claves ni incluye las fijas o peligrosas", () => {
     const all = [...REQUIRED_KEYS, ...OPTIONAL_KEYS] as string[];
     expect(new Set(all).size).toBe(all.length);
