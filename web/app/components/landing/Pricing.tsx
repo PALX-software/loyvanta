@@ -1,53 +1,66 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
+import ContactLink from "./ContactLink";
 import { CheckIcon } from "./icons";
+import type { LeadPlan } from "./leadIntent";
 
 type Plan = {
+  id: LeadPlan;
   name: string;
   badge: string;
   description: string;
+  /** Precio mensual con pago mes a mes, en MXN antes de IVA. */
   monthly: number;
-  annual: number;
+  /** Total que se cobra con pago anual, en MXN antes de IVA (múltiplo de 12). */
+  annualTotal: number;
   features: string[];
-  cta: string;
-  href: string;
   highlighted?: boolean;
 };
 
-// Precios en MXN por mes; el anual muestra el equivalente mensual con 20% de descuento.
+// Solo funciones que existen hoy en el producto (server/src es la fuente de verdad).
 const PLANS: Plan[] = [
   {
+    id: "BASICO",
     name: "Plan Básico",
     badge: "Por local",
-    description: "Ideal para locatarios que se suman al club de la plaza por primera vez.",
+    description: "Para locatarios que se suman al club de su plaza.",
     monthly: 290,
-    annual: 230,
-    features: ["Regla base de 5 pts / $20 MXN", "Hasta 2 recompensas activas", "Vista de locatario simple con QR"],
-    cta: "Empezar con Básico",
-    href: "/comercio",
+    annualTotal: 2760,
+    features: [
+      "Registro de compras con el QR del socio",
+      "Puntos por cada peso de compra, configurables por local",
+      "Visitas y clientes únicos de tu local",
+    ],
   },
   {
+    id: "PRO",
     name: "Plan Pro",
-    badge: "Más elegido",
-    description: "Para locales con alta recurrencia que buscan multiplicar ventas con retos y bonos.",
+    badge: "Por local",
+    description: "Para locales que quieren medir y premiar la recompra.",
     monthly: 590,
-    annual: 470,
-    features: ["Recompensas y vales ilimitados", "Multiplicadores y retos por día", "Analítica de ticket medio y canjes"],
-    cta: "Elegir Plan Pro",
-    href: "/comercio",
+    annualTotal: 5640,
+    features: [
+      "Todo lo del Plan Básico",
+      "Tasa de recompra de tus clientes",
+      "Puntos emitidos y visitas por día de la semana",
+    ],
     highlighted: true,
   },
   {
+    id: "PLAZA",
     name: "Plan Plaza",
     badge: "Administración",
-    description: "Control integral para administradores de centros y plazas comerciales.",
+    description: "Para administradores de centros y plazas comerciales.",
     monthly: 1990,
-    annual: 1590,
-    features: ["Mapeo 3D navegable hasta 40 locales", "Reglas globales y niveles de socio", "App móvil personalizada para clientes"],
-    cta: "Solicitar Plan Plaza",
-    href: "/admin",
+    annualTotal: 19080,
+    features: [
+      "Alta de locales participantes y su regla de puntos",
+      "Niveles de socio: Silver, Gold y Platinum",
+      "Métricas de la plaza: socios, visitas por local y puntos emitidos y canjeados",
+      "Horarios con más actividad en la plaza",
+      "Alertas de compras atípicas para revisión",
+    ],
   },
 ];
 
@@ -70,14 +83,14 @@ export default function Pricing() {
   );
 
   return (
-    <section id="precios" className="mx-auto flex max-w-[1280px] flex-col gap-6 px-4 py-8 md:px-8 md:py-16">
+    <section id="precios" aria-labelledby="precios-titulo" className="scroll-mt-16 mx-auto flex max-w-[1280px] flex-col gap-6 px-4 py-8 md:px-8 md:py-16">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h2 className="text-balance font-display text-headline-lg-mobile text-lv-on-surface md:text-headline-lg">
-            Planes transparentes en pesos mexicanos
+          <h2 id="precios-titulo" className="text-balance font-display text-headline-lg-mobile text-lv-on-surface md:text-headline-lg">
+            Planes en pesos mexicanos
           </h2>
           <p className="mt-1 text-body-md text-lv-on-surface-variant">
-            Elige el plan por local o para la administración completa de tu plaza.
+            Un plan por local para locatarios, o el Plan Plaza para la administración.
           </p>
         </div>
         <div
@@ -86,7 +99,7 @@ export default function Pricing() {
           className="inline-flex items-center gap-1 rounded-full border border-lv-outline-variant bg-lv-surface-container p-1"
         >
           {toggle(false, "Mensual")}
-          {toggle(true, "Anual (-20%)")}
+          {toggle(true, "Anual (ahorra más del 20 %)")}
         </div>
       </div>
 
@@ -96,18 +109,19 @@ export default function Pricing() {
       <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-3">
         {PLANS.map((plan) => {
           const dark = plan.highlighted;
+          const perMonth = annual ? plan.annualTotal / 12 : plan.monthly;
+          const savings = plan.monthly * 12 - plan.annualTotal;
+          const muted = dark ? "text-lv-on-primary-container" : "text-lv-on-surface-variant";
           return (
             <article
-              key={plan.name}
+              key={plan.id}
               className={`flex h-full flex-col justify-between gap-6 rounded-lv-lg p-6 ${
                 dark ? "bg-lv-primary text-lv-on-primary" : "border border-lv-outline-variant bg-lv-surface-container-lowest"
               }`}
             >
               <div className="flex flex-col gap-4">
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className={`font-display text-headline-md ${dark ? "text-lv-on-primary" : "text-lv-on-surface"}`}>
-                    {plan.name}
-                  </h3>
+                  <h3 className={`font-display text-headline-md ${dark ? "text-lv-on-primary" : "text-lv-on-surface"}`}>{plan.name}</h3>
                   <span
                     className={`rounded-full px-3 py-1 text-label-sm ${
                       plan.badge === "Administración"
@@ -118,44 +132,48 @@ export default function Pricing() {
                     {plan.badge}
                   </span>
                 </div>
-                <p className={`text-pretty text-body-md ${dark ? "text-lv-on-primary-container" : "text-lv-on-surface-variant"}`}>
-                  {plan.description}
-                </p>
-                <p className="flex items-baseline gap-1 pt-2">
-                  <span
-                    className={`font-display text-display-lg-mobile tabular-nums md:text-display-lg ${dark ? "text-lv-on-primary" : "text-lv-on-surface"}`}
-                  >
-                    {mxn(annual ? plan.annual : plan.monthly)}
-                  </span>
-                  <span className={`text-body-sm ${dark ? "text-lv-on-primary-container" : "text-lv-on-surface-variant"}`}>
-                    MXN / mes{annual ? " · pago anual" : ""}
-                  </span>
-                </p>
-                <ul
-                  className={`flex flex-col gap-2 border-t pt-4 ${dark ? "border-lv-primary-container" : "border-lv-outline-variant"}`}
-                >
+                <p className={`text-pretty text-body-md ${muted}`}>{plan.description}</p>
+                <div className="flex flex-col gap-1 pt-2">
+                  <p className="flex flex-wrap items-baseline gap-x-1">
+                    <span
+                      className={`font-display text-display-lg-mobile tabular-nums md:text-display-lg ${dark ? "text-lv-on-primary" : "text-lv-on-surface"}`}
+                    >
+                      {mxn(perMonth)}
+                    </span>
+                    <span className={`text-body-sm ${muted}`}>MXN + IVA al mes</span>
+                  </p>
+                  <p className={`text-body-sm tabular-nums ${muted}`}>
+                    {annual
+                      ? `Pago anual de ${mxn(plan.annualTotal)} MXN + IVA al año · ahorras ${mxn(savings)}`
+                      : "Pago mes a mes"}
+                  </p>
+                </div>
+                <ul className={`flex flex-col gap-2 border-t pt-4 ${dark ? "border-lv-primary-container" : "border-lv-outline-variant"}`}>
                   {plan.features.map((feature) => (
-                    <li key={feature} className={`flex items-center gap-2 text-body-md ${dark ? "text-lv-on-primary" : "text-lv-on-surface"}`}>
-                      <CheckIcon className={`h-5 w-5 shrink-0 ${dark ? "text-lv-on-primary-container" : "text-lv-primary"}`} />
+                    <li key={feature} className={`flex items-start gap-2 text-body-md ${dark ? "text-lv-on-primary" : "text-lv-on-surface"}`}>
+                      <CheckIcon className={`mt-0.5 h-5 w-5 shrink-0 ${dark ? "text-lv-on-primary-container" : "text-lv-primary"}`} />
                       <span>{feature}</span>
                     </li>
                   ))}
                 </ul>
               </div>
-              <Link
-                href={plan.href}
+              <ContactLink
+                intent={{ plan: plan.id }}
                 className={`inline-flex w-full items-center justify-center rounded-lv-md px-5 py-3 text-label-lg transition-colors duration-150 ease-state-change ${
                   dark
                     ? "bg-lv-surface-container-lowest text-lv-primary hover:bg-lv-surface-container-low"
                     : "border border-lv-outline-variant bg-lv-surface-container-lowest text-lv-on-surface hover:bg-lv-surface-container-low"
                 }`}
               >
-                {plan.cta}
-              </Link>
+                Solicitar información<span className="sr-only"> sobre el {plan.name}</span>
+              </ContactLink>
             </article>
           );
         })}
       </div>
+      <p className="text-body-sm text-lv-on-surface-variant">
+        Precios en pesos mexicanos, más IVA. Precios sujetos a cambio. La contratación se formaliza por cotización.
+      </p>
     </section>
   );
 }
