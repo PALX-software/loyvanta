@@ -18,6 +18,13 @@ const FIELD_LABELS: Record<string, string> = {
   category: "categoría",
   pointsCost: "puntos",
   pointsPerUnit: "puntos por peso",
+  plazaSlug: "plaza",
+  slug: "identificador de la plaza",
+  currentPassword: "contraseña actual",
+  newPassword: "contraseña nueva",
+  code: "código",
+  city: "ciudad",
+  status: "estado",
 };
 
 export type ValidationErrorBody = {

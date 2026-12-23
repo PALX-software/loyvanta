@@ -2,10 +2,21 @@ export type Tier = "SILVER" | "GOLD" | "PLATINUM";
 export type CouponType = "DISCOUNT" | "CASHBACK" | "PERK";
 export type CouponStatus = "ACTIVE" | "REDEEMED" | "EXPIRED";
 
+/** Plaza tal como la publica GET /public/plazas: solo datos públicos. */
+export interface PublicPlaza {
+  id: string;
+  slug: string;
+  name: string;
+  city: string | null;
+  logoUrl: string | null;
+}
+
 export interface AuthUser {
   id: string;
   name: string;
   email: string;
+  /** Plaza de la cuenta: cada plaza tiene sus propias cuentas y saldos. */
+  plaza?: PublicPlaza;
 }
 
 export interface WalletCoupon {

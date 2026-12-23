@@ -19,6 +19,9 @@ services:
         value: supabase
       - key: JWT_SECRET
         generateValue: true
+      # Cifra el TOTP de la superadministración; obligatoria en producción, distinta de JWT_SECRET.
+      - key: TOTP_ENCRYPTION_KEY
+        generateValue: true
       - key: DATABASE_URL
         sync: false
       - key: CLIENT_URL

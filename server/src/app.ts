@@ -14,6 +14,9 @@ import authRouter from "./routes/auth";
 import couponsRouter from "./routes/coupons";
 import pointsRouter from "./routes/points";
 import publicLeadsRouter from "./routes/publicLeads";
+import publicPlazasRouter from "./routes/publicPlazas";
+import superadminAuthRouter from "./routes/superadminAuth";
+import superadminRouter from "./routes/superadmin";
 import retailerRouter from "./routes/retailer";
 import retailerAuthRouter from "./routes/retailerAuth";
 import storesRouter from "./routes/stores";
@@ -25,6 +28,7 @@ import { handleMercadoPagoWebhook } from "./routes/mercadopagoWebhook";
 import { allowedOrigins } from "./lib/productionConfig";
 import { prisma } from "./lib/prisma";
 import { AuthedRequest } from "./middleware/auth";
+import { TenantScopeError } from "./lib/tenant";
 
 const app = express();
 
@@ -91,6 +95,7 @@ app.get("/ready", async (_req, res) => {
 });
 
 app.use("/public", publicLeadsRouter);
+app.use("/public", publicPlazasRouter);
 app.use("/auth", authRouter);
 app.use("/wallet", walletRouter);
 app.use("/coupons", couponsRouter);
@@ -108,6 +113,10 @@ app.use("/admin", adminRouter);
 
 app.use("/retailer/auth", retailerAuthRouter);
 app.use("/retailer", retailerRouter);
+
+// Platform superadmin (own token audience; see docs/adr-multitenant.md).
+app.use("/superadmin/auth", superadminAuthRouter);
+app.use("/superadmin", superadminRouter);
 
 /**
  * Whether the account behind the request's token still exists. Routes load the caller's own
@@ -129,6 +138,11 @@ app.use(async (err: any, req: AuthedRequest, res: Response, _next: NextFunction)
   if (err?.type === "entity.parse.failed") return res.status(400).json({ error: "Solicitud no válida." });
   if (err instanceof ImageError) return res.status(err.status).json({ error: err.message });
   if (err instanceof multer.MulterError) return res.status(err.code === "LIMIT_FILE_SIZE" ? 413 : 400).json({ error: "Carga de imagen no válida" });
+  if (err instanceof TenantScopeError) {
+    // A route tried to read or write outside the caller's plaza: a bug, never the client's data.
+    console.error(err);
+    return res.status(500).json({ error: "Ocurrió un error en el servidor. Intenta de nuevo más tarde." });
+  }
   if (err?.code === "P2025") {
     // Record not found. Only a missing caller account ends the session; anything else
     // (e.g. PATCH /admin/stores/:id with an unknown id) is a 404 and must not log the client out.

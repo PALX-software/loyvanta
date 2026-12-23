@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, expect, it } from "vitest";
 import { prisma } from "../src/lib/prisma";
-import { api, bearer, createRetailer, createStore, registerUser, resetDb } from "./helpers";
+import { api, bearer, createRetailer, createStore, registerUser, resetDb, TEST_PLAZA_ID } from "./helpers";
 
 beforeEach(resetDb);
 afterAll(() => prisma.$disconnect());
@@ -10,7 +10,7 @@ it("unlocks a reward with a retailer purchase and spends the points only when cl
   const retailer = bearer(await createRetailer(store.id));
   const member = bearer((await registerUser()).token);
   const coupon = await prisma.coupon.create({
-    data: {
+    data: { plazaId: TEST_PLAZA_ID,
       title: "10% de descuento",
       description: "Descuento en tienda",
       type: "DISCOUNT",
@@ -102,7 +102,7 @@ it("rejects invalid purchases and rolls back a receipt when the balance cannot b
   await submit(1, "x".repeat(65)).expect(400);
   await submit(10).expect(409, { error: "El saldo excedería el límite permitido", code: "BALANCE_LIMIT" });
   await prisma.store.update({ where: { id: store.id }, data: { active: false } });
-  await submit(1).expect(403, { error: "Comercio inactivo", code: "STORE_INACTIVE" });
+  await submit(1).expect(403, { error: "Tu comercio está desactivado. Comunícate con la administración de tu plaza.", code: "STORE_INACTIVE" });
   expect(await prisma.pointsTransaction.count()).toBe(0);
   await prisma.store.update({ where: { id: store.id }, data: { active: true } });
   await submit(1).expect(200);

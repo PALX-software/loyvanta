@@ -102,11 +102,19 @@ Para comparar un cambio (prompt, modelo o effort), corre otra variante, por ejem
 
 ## Cuentas demo (solo ambiente local)
 
-| Rol | Ruta | Correo | Contraseña |
-|---|---|---|---|
-| Usuario (móvil o `/miembro`) | — | `javier@demo.com` | `demo1234` |
-| Administrador de Plaza | `/admin` | `admin@demo.com` | `demo1234` |
-| Locatario | `/comercio` | `retailer@demo.com` | `demo1234` |
+Cada plaza es un inquilino aislado (ver [docs/adr-multitenant.md](docs/adr-multitenant.md)). El seed crea dos plazas ficticias: **Plaza Alameda** (`plaza-alameda`) y **Plaza Mirador** (`plaza-mirador`). Los socios eligen su plaza al iniciar sesión; el mismo correo puede tener una cuenta distinta en cada plaza.
+
+| Rol | Ruta | Plaza | Correo | Contraseña |
+|---|---|---|---|---|
+| Socio (móvil o `/miembro`) | — | Plaza Alameda | `javier@demo.com` | `demo1234` |
+| Socio (otra cuenta, otro saldo) | — | Plaza Mirador | `javier@demo.com` | `demo1234` |
+| Administración de la plaza | `/admin` | Plaza Alameda | `admin@demo.com` | `demo1234` |
+| Administración de la plaza | `/admin` | Plaza Mirador | `admin.mirador@demo.com` | `demo1234` |
+| Locatario | `/comercio` | Plaza Alameda | `retailer@demo.com` | `demo1234` |
+| Locatario | `/comercio` | Plaza Mirador | `comercio.mirador@demo.com` | `demo1234` |
+| Superadministración de la plataforma | `/superadmin` | — | `superadmin@demo.com` | `demo-superadmin-1234` + código TOTP |
+
+El código TOTP de la cuenta demo de superadministración se genera con el secreto de `server/prisma/demoSecrets.ts` (solo para el ambiente local; en producción cada superadministrador configura el suyo en su primer acceso). Para dar de alta plazas fuera del portal: `npm run plaza:create` y `npm run plaza:suspend` (ver [docs/operacion/plazas.md](docs/operacion/plazas.md)).
 
 ## Loyvanta Elite (suscripción)
 

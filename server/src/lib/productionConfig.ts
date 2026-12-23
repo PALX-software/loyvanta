@@ -18,6 +18,10 @@ export function assertProductionEnvironment(env: NodeJS.ProcessEnv = process.env
   if (!env.JWT_SECRET || env.JWT_SECRET.length < 32 || env.JWT_SECRET === "change-me") {
     throw new Error("Set a strong JWT_SECRET (at least 32 characters).");
   }
+  // Encrypts the superadmins' TOTP secrets (src/lib/totpSecretBox.ts); its own secret.
+  if (!env.TOTP_ENCRYPTION_KEY || env.TOTP_ENCRYPTION_KEY.length < 32 || env.TOTP_ENCRYPTION_KEY === env.JWT_SECRET) {
+    throw new Error("Set TOTP_ENCRYPTION_KEY (at least 32 characters, different from JWT_SECRET).");
+  }
   let db: URL;
   let dbUser = "";
   try {

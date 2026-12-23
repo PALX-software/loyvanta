@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "../src/lib/prisma";
-import { api, bearer, createAdmin, createRetailer, createStore, resetDb } from "./helpers";
+import { api, bearer, createAdmin, createRetailer, createStore, resetDb, TEST_PLAZA_ID } from "./helpers";
 
 beforeEach(resetDb);
 afterAll(() => prisma.$disconnect());
@@ -37,7 +37,7 @@ describe("URLs de imagen en perfiles", () => {
         expect(res.status, `${field}=${value}`).toBe(400);
       }
     }
-    expect(await prisma.plaza.count()).toBe(0);
+    expect(await prisma.plaza.findUniqueOrThrow({ where: { id: TEST_PLAZA_ID } })).toMatchObject({ name: "Plaza de pruebas", logoUrl: null, facadeUrl: null });
   });
 
   it("PATCH /admin/plaza acepta una carga propia, vacío o null", async () => {
