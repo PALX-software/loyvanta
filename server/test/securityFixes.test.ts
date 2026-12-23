@@ -167,17 +167,22 @@ describe("purchase retries without a receipt number (Idempotency-Key)", () => {
     expect((await prisma.user.findUniqueOrThrow({ where: { id: member.userId } })).points).toBe(150);
   });
 
-  it("replays a landed purchase even if the store was deactivated or the balance changed since", async () => {
+  it("replays a landed purchase after the store is reactivated or the balance changed since", async () => {
     const { store, member, award } = await setup();
     const key = "replay-after-change-1";
     expect((await award(key)).status).toBe(200);
 
+    // While the store is deactivated its retailer has no session at all (STORE_INACTIVE); the
+    // retry neither repeats nor loses the purchase, and replays it once reactivated.
     await prisma.store.update({ where: { id: store.id }, data: { active: false } });
     const afterDeactivation = await award(key);
-    expect(afterDeactivation.status).toBe(200);
-    expect(afterDeactivation.body).toMatchObject({ pointsEarned: 150, replayed: true });
+    expect(afterDeactivation.status).toBe(403);
+    expect(afterDeactivation.body.code).toBe("STORE_INACTIVE");
 
     await prisma.store.update({ where: { id: store.id }, data: { active: true } });
+    const afterReactivation = await award(key);
+    expect(afterReactivation.status).toBe(200);
+    expect(afterReactivation.body).toMatchObject({ pointsEarned: 150, replayed: true });
     await prisma.user.update({ where: { id: member.userId }, data: { points: 2_147_483_600 } });
     const nearLimit = await award(key);
     expect(nearLimit.status).toBe(200);
@@ -188,7 +193,7 @@ describe("purchase retries without a receipt number (Idempotency-Key)", () => {
     await prisma.store.update({ where: { id: store.id }, data: { active: false } });
     const inactive = await award("replay-after-change-2");
     expect(inactive.status).toBe(403);
-    expect(inactive.body).toEqual({ error: "Comercio inactivo", code: "STORE_INACTIVE" });
+    expect(inactive.body).toEqual({ error: "Tu comercio está desactivado. Comunícate con la administración de tu plaza.", code: "STORE_INACTIVE" });
     // Reusing the landed key for another existing member or an unknown code on the
     // inactive store gives the same 403 (no member-code oracle).
     const other = await memberWithCode("otro@test.com");

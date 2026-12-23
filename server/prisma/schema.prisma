@@ -15,34 +15,36 @@ datasource db {
 // (see src/types.ts).
 
 model User {
-  id           String   @id @default(cuid())
+  id                String   @id @default(cuid())
   // Tenant: a member account exists in exactly one plaza (the same e-mail may have another
   // account in another plaza). Never changes after creation.
-  plazaId      String
-  plaza        Plaza    @relation(fields: [plazaId], references: [id])
-  email        String
-  passwordHash String
-  name         String
-  memberCode   String   @unique
-  tier         String   @default("SILVER")
-  points       Int      @default(0)
-  memberSince  DateTime @default(now())
-  validUntil   DateTime
-  createdAt    DateTime @default(now())
+  plazaId           String
+  plaza             Plaza    @relation(fields: [plazaId], references: [id])
+  email             String
+  passwordHash      String
+  // Tokens issued before this instant are rejected (password change, new temporary password).
+  passwordChangedAt DateTime @default(now())
+  name              String
+  memberCode        String   @unique
+  tier              String   @default("SILVER")
+  points            Int      @default(0)
+  memberSince       DateTime @default(now())
+  validUntil        DateTime
+  createdAt         DateTime @default(now())
 
   // Loyvanta Elite: paid subscription, independent of the points-based tier above.
-  subscriptionStatus       String    @default("NONE") // NONE | ACTIVE | CANCELED | PAST_DUE
-  stripeCustomerId         String?   @unique
-  stripeSubscriptionId     String?   @unique
-  subscriptionRenewsAt     DateTime?
+  subscriptionStatus            String    @default("NONE") // NONE | ACTIVE | CANCELED | PAST_DUE
+  stripeCustomerId              String?   @unique
+  stripeSubscriptionId          String?   @unique
+  subscriptionRenewsAt          DateTime?
   // Member asked to cancel: Elite stays until subscriptionRenewsAt (end of the paid period).
-  subscriptionCancelAtPeriodEnd Boolean @default(false)
+  subscriptionCancelAtPeriodEnd Boolean   @default(false)
 
-  transactions          PointsTransaction[]
-  userCoupons           UserCoupon[]
-  promotionRedemptions  PromotionRedemption[]
-  fraudAlerts           FraudAlert[]
-  subscriptions         Subscription[]
+  transactions         PointsTransaction[]
+  userCoupons          UserCoupon[]
+  promotionRedemptions PromotionRedemption[]
+  fraudAlerts          FraudAlert[]
+  subscriptions        Subscription[]
 
   @@unique([plazaId, email])
   // Target of the composite foreign keys that keep child rows in the member's plaza.
@@ -75,16 +77,18 @@ model Subscription {
 // Plaza administrator. Several admins may share a plaza; the e-mail stays globally unique
 // because admins sign in without choosing a plaza (it comes from this row).
 model Admin {
-  id           String   @id @default(cuid())
-  plazaId      String
-  plaza        Plaza    @relation(fields: [plazaId], references: [id])
-  name         String
-  email        String   @unique
-  passwordHash String
+  id                 String   @id @default(cuid())
+  plazaId            String
+  plaza              Plaza    @relation(fields: [plazaId], references: [id])
+  name               String
+  email              String   @unique
+  passwordHash       String
   // Set when the account was created with a temporary password: the admin must choose a
   // new one before using the panel.
-  mustChangePassword Boolean @default(false)
-  createdAt    DateTime @default(now())
+  mustChangePassword Boolean  @default(false)
+  // Tokens issued before this instant are rejected (password change, new temporary password).
+  passwordChangedAt  DateTime @default(now())
+  createdAt          DateTime @default(now())
 
   reviewedFraudAlerts FraudAlert[]
   fraudAlertEvents    FraudAlertEvent[]
@@ -98,23 +102,23 @@ model Admin {
 // status: DRAFT | ACTIVE | SUSPENDED (CHECK constraint in SQL). Only ACTIVE plazas accept
 // sign-ins and requests; SUSPENDED blocks every session with 403 PLAZA_SUSPENDED.
 model Plaza {
-  id        String @id @default(cuid())
+  id     String @id @default(cuid())
   // Public identifier used by the member portals (?plaza=slug): [a-z0-9-], unique.
-  slug      String @unique
-  status    String @default("DRAFT")
+  slug   String @unique
+  status String @default("DRAFT")
 
   // 01. Información General
-  name        String
-  legalName   String?
-  taxId       String?
-  address     String?
-  city        String?
+  name      String
+  legalName String?
+  taxId     String?
+  address   String?
+  city      String?
 
   // 02. Capacidades y Especificaciones
-  totalStores      Int?
-  levels           Int?
-  parkingSpots     Int?
-  areaM2           Int?
+  totalStores  Int?
+  levels       Int?
+  parkingSpots Int?
+  areaM2       Int?
 
   // 03. Contacto de Operaciones
   managerName  String?
@@ -126,60 +130,62 @@ model Plaza {
   facadeUrl String?
 
   // Whether the admin finished filling in the profile: DRAFT | COMPLETE.
-  profileStatus String @default("DRAFT")
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  profileStatus String   @default("DRAFT")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
-  admins            Admin[]
-  stores            Store[]
-  users             User[]
-  coupons           Coupon[]
-  promotions        Promotion[]
+  admins               Admin[]
+  stores               Store[]
+  users                User[]
+  coupons              Coupon[]
+  promotions           Promotion[]
   promotionRedemptions PromotionRedemption[]
-  userCoupons       UserCoupon[]
-  transactions      PointsTransaction[]
-  fraudAlerts       FraudAlert[]
-  fraudAlertEvents  FraudAlertEvent[]
-  assistantRuns     AssistantRun[]
-  auditLogs         SuperAdminAuditLog[]
+  userCoupons          UserCoupon[]
+  transactions         PointsTransaction[]
+  fraudAlerts          FraudAlert[]
+  fraudAlertEvents     FraudAlertEvent[]
+  assistantRuns        AssistantRun[]
+  auditLogs            SuperAdminAuditLog[]
 }
 
 model Retailer {
-  id           String   @id @default(cuid())
-  name         String
-  email        String   @unique
-  passwordHash String
-  storeId      String   @unique
-  store        Store    @relation(fields: [storeId], references: [id])
+  id                 String   @id @default(cuid())
+  name               String
+  email              String   @unique
+  passwordHash       String
+  storeId            String   @unique
+  store              Store    @relation(fields: [storeId], references: [id])
   // Account created with a temporary password: it must be changed before using the panel.
-  mustChangePassword Boolean @default(false)
-  createdAt    DateTime @default(now())
+  mustChangePassword Boolean  @default(false)
+  // Tokens issued before this instant are rejected (password change, new temporary password).
+  passwordChangedAt  DateTime @default(now())
+  createdAt          DateTime @default(now())
 
   promotions Promotion[]
 }
 
 model Store {
-  id            String   @id @default(cuid())
-  plazaId       String
-  plaza         Plaza    @relation(fields: [plazaId], references: [id])
-  name          String
-  legalName     String?
-  taxId         String?
-  category      String
-  logoUrl       String?
-  coverUrl      String?
-  location      String?
-  tagline       String?
-  perks         String?
-  rating        Float?
-  reviewCount   Int?
-  latitude      Float?
-  longitude     Float?
-  checkInRadiusM Int     @default(60)
-  independent   Boolean  @default(false)
-  active        Boolean  @default(true)
-  pointsPerUnit Float    @default(1)
-  createdAt     DateTime @default(now())
+  id             String   @id @default(cuid())
+  plazaId        String
+  plaza          Plaza    @relation(fields: [plazaId], references: [id])
+  name           String
+  legalName      String?
+  taxId          String?
+  category       String
+  logoUrl        String?
+  coverUrl       String?
+  location       String?
+  tagline        String?
+  perks          String?
+  rating         Float?
+  reviewCount    Int?
+  latitude       Float?
+  longitude      Float?
+  checkInRadiusM Int      @default(60)
+  independent    Boolean  @default(false)
+  active         Boolean  @default(true)
+  pointsPerUnit  Float    @default(1)
+  createdAt      DateTime @default(now())
 
   coupons      Coupon[]
   transactions PointsTransaction[]
@@ -228,7 +234,6 @@ model UserCoupon {
   assignedAt DateTime  @default(now())
 
   @@unique([userId, couponId])
-
   @@index([couponId])
   @@index([plazaId])
 }
@@ -294,28 +299,28 @@ model PromotionRedemption {
 
 // One row per assistant question: used for cost/latency observability.
 model AssistantRun {
-  id                  String   @id @default(cuid())
-  plazaId             String
-  plaza               Plaza    @relation(fields: [plazaId], references: [id])
-  role                String   // user | admin | retailer
-  actorId             String
-  question            String
-  reply               String?
-  model               String
-  latencyMs           Int
-  modelLatencyMs      Int      // time spent waiting on the model API
-  toolLatencyMs       Int      // time spent running tools (DB queries, retrieval)
-  steps               Int      // model calls in the agent loop
-  inputTokens         Int      @default(0)
-  outputTokens        Int      @default(0)
-  cacheReadTokens     Int      @default(0)
-  cacheWriteTokens    Int      @default(0)
-  costUsd             Float    @default(0)
-  toolCalls           Json     // [{ name, input, latencyMs, error }]
-  sources             Json     // [{ id, title }]
-  stopReason          String?
-  error               String?
-  createdAt           DateTime @default(now())
+  id               String   @id @default(cuid())
+  plazaId          String
+  plaza            Plaza    @relation(fields: [plazaId], references: [id])
+  role             String // user | admin | retailer
+  actorId          String
+  question         String
+  reply            String?
+  model            String
+  latencyMs        Int
+  modelLatencyMs   Int // time spent waiting on the model API
+  toolLatencyMs    Int // time spent running tools (DB queries, retrieval)
+  steps            Int // model calls in the agent loop
+  inputTokens      Int      @default(0)
+  outputTokens     Int      @default(0)
+  cacheReadTokens  Int      @default(0)
+  cacheWriteTokens Int      @default(0)
+  costUsd          Float    @default(0)
+  toolCalls        Json // [{ name, input, latencyMs, error }]
+  sources          Json // [{ id, title }]
+  stopReason       String?
+  error            String?
+  createdAt        DateTime @default(now())
 
   @@index([createdAt])
   @@index([role, createdAt])
@@ -326,19 +331,19 @@ model AssistantRun {
 // Only ids and numbers: no names, e-mails or receipt numbers.
 // kind: STORE_DAILY_MXN | PLAZA_DAILY_MXN | STORE_DAILY_PURCHASES | BURST | LARGE_TICKET
 model FraudAlert {
-  id           String    @id @default(cuid())
+  id           String            @id @default(cuid())
   plazaId      String
-  plaza        Plaza     @relation(fields: [plazaId], references: [id])
+  plaza        Plaza             @relation(fields: [plazaId], references: [id])
   storeId      String
-  store        Store     @relation(fields: [storeId, plazaId], references: [id, plazaId])
+  store        Store             @relation(fields: [storeId, plazaId], references: [id, plazaId])
   userId       String
-  user         User      @relation(fields: [userId, plazaId], references: [id, plazaId])
+  user         User              @relation(fields: [userId, plazaId], references: [id, plazaId])
   kind         String
   detail       Json
-  createdAt    DateTime  @default(now())
+  createdAt    DateTime          @default(now())
   reviewedAt   DateTime?
   reviewedById String?
-  reviewedBy   Admin?    @relation(fields: [reviewedById, plazaId], references: [id, plazaId], onDelete: Restrict)
+  reviewedBy   Admin?            @relation(fields: [reviewedById, plazaId], references: [id, plazaId], onDelete: Restrict)
   events       FraudAlertEvent[]
 
   @@unique([id, plazaId])
@@ -395,7 +400,7 @@ model Lead {
 
 // Platform operator (the owner of Loyvanta). Not tied to a plaza: creates plazas, plaza
 // admins and stores. Created only from the command line (npm run superadmin:create), never
-// over HTTP. totpSecret is the base32 TOTP secret (RFC 6238); totpEnabledAt is set once the
+// over HTTP. totpSecret is the base32 TOTP secret (RFC 6238), encrypted; totpEnabledAt is set once the
 // operator confirmed a first code, and from then on every sign-in needs one.
 model SuperAdmin {
   id                 String    @id @default(cuid())
@@ -403,6 +408,9 @@ model SuperAdmin {
   email              String    @unique
   passwordHash       String
   mustChangePassword Boolean   @default(true)
+  // Tokens issued before this instant are rejected (password change, new temporary password).
+  passwordChangedAt  DateTime  @default(now())
+  // AES-256-GCM with TOTP_ENCRYPTION_KEY ("v1:iv:tag:ciphertext", base64url); never in clear.
   totpSecret         String?
   totpEnabledAt      DateTime?
   // Last TOTP time step accepted, so a code cannot be replayed within its window.

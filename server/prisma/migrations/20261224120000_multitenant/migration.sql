@@ -62,6 +62,10 @@ ALTER TABLE "Plaza" DROP COLUMN "adminId";
 ALTER TABLE "Plaza" ADD COLUMN "slug" TEXT, ADD COLUMN "status" TEXT NOT NULL DEFAULT 'DRAFT';
 ALTER TABLE "Admin" ADD COLUMN "mustChangePassword" BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE "Retailer" ADD COLUMN "mustChangePassword" BOOLEAN NOT NULL DEFAULT false;
+-- Tokens issued before this instant are rejected (they also lack it: everyone signs in again).
+ALTER TABLE "Admin" ADD COLUMN "passwordChangedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "Retailer" ADD COLUMN "passwordChangedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "User" ADD COLUMN "passwordChangedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 
 ALTER TABLE "Admin" ADD COLUMN "plazaId" TEXT;
 ALTER TABLE "AssistantRun" ADD COLUMN "plazaId" TEXT;
@@ -123,6 +127,7 @@ CREATE TABLE "SuperAdmin" (
     "email" TEXT NOT NULL,
     "passwordHash" TEXT NOT NULL,
     "mustChangePassword" BOOLEAN NOT NULL DEFAULT true,
+    "passwordChangedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "totpSecret" TEXT,
     "totpEnabledAt" TIMESTAMP(3),
     "totpLastStep" INTEGER,

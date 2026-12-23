@@ -167,11 +167,13 @@ function emailOf(req: Request) {
 }
 
 // Plaza slug sent by a member login: part of the per-account key, since the same e-mail may
-// have one account per plaza. Only a well-formed slug is used.
+// have one account per plaza. Normalized like slugSchema (trimmed), so " plaza-a " and
+// "plaza-a" share one counter; only a well-formed slug is used.
 const PLAUSIBLE_SLUG = /^[a-z0-9-]{1,48}$/;
 export function plazaSlugOf(req: Request) {
   const slug = req.body?.plazaSlug;
-  return typeof slug === "string" && PLAUSIBLE_SLUG.test(slug) ? slug : "";
+  const normalized = typeof slug === "string" ? slug.trim() : "";
+  return PLAUSIBLE_SLUG.test(normalized) ? normalized : "";
 }
 
 export interface LoginLimitOptions {
@@ -206,7 +208,9 @@ export function loginRateLimit(scope: string, options: LoginLimitOptions = {}) {
     authCounters.hit(ipKey, windowMs, now, failuresPerIp);
     if (emailKey) emailCounters.hit(emailKey, windowMs, now, failuresPerEmail);
     res.on("finish", () => {
-      if (res.statusCode === 401) return;
+      // A 401 counts as a failure unless the route marked it as not one (e.g. "now enter
+      // your TOTP code" after a correct password).
+      if (res.statusCode === 401 && !res.locals.notALoginFailure) return;
       authCounters.undo(ipKey);
       if (emailKey) {
         if (res.statusCode === 200) emailCounters.delete(emailKey);

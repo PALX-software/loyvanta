@@ -5,7 +5,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { validationErrorBody } from "../lib/validationError";
 import { prisma } from "../lib/prisma";
-import { AuthedRequest, requireAuth, signAuthToken } from "../middleware/auth";
+import { AuthedRequest, PLAZA_SUSPENDED_BODY, requireAuth, signAuthToken } from "../middleware/auth";
 import { loginRateLimit, plazaSlugOf, registerRateLimit } from "../lib/authRateLimit";
 import { DUMMY_PASSWORD_HASH, publicPlaza, PUBLIC_PLAZA_SELECT, slugSchema } from "../lib/plazas";
 import { plazaOf } from "../lib/tenant";
@@ -30,7 +30,14 @@ function generateMemberCode() {
 // The same 401 for an unknown plaza, an unknown e-mail and a wrong password.
 const LOGIN_FAILED = { error: "Correo o contraseña incorrectos." };
 
+// Older app versions do not send the plaza: tell them to update instead of a field error.
+const PLAZA_REQUIRED = { error: "Actualiza la app para elegir tu plaza.", code: "PLAZA_REQUIRED" };
+function missingPlaza(body: unknown) {
+  return !body || typeof body !== "object" || (body as { plazaSlug?: unknown }).plazaSlug === undefined;
+}
+
 router.post("/register", registerRateLimit, async (req, res) => {
+  if (missingPlaza(req.body)) return res.status(400).json(PLAZA_REQUIRED);
   const parsed = registerSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json(validationErrorBody(parsed.error));
@@ -66,7 +73,7 @@ router.post("/register", registerRateLimit, async (req, res) => {
     }
   }
 
-  const token = signAuthToken(user.id, "user", plaza.id);
+  const token = signAuthToken(user.id, "user", plaza.id, user.passwordChangedAt);
   res.status(201).json({ token, user: { id: user.id, name: user.name, email: user.email }, plaza: publicPlaza(plaza) });
 });
 
@@ -77,13 +84,18 @@ const loginSchema = z.object({
 });
 
 router.post("/login", loginRateLimit("member", { accountPrefix: plazaSlugOf }), async (req, res) => {
+  if (missingPlaza(req.body)) return res.status(400).json(PLAZA_REQUIRED);
   const parsed = loginSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json(validationErrorBody(parsed.error));
   }
   const { plazaSlug, email, password } = parsed.data;
 
-  const plaza = await prisma.plaza.findFirst({ where: { slug: plazaSlug, status: "ACTIVE" }, select: PUBLIC_PLAZA_SELECT });
+  // A suspended plaza says so to anyone (the plaza list is public; accounts stay hidden: the
+  // answer does not depend on the e-mail or password). A plaza in preparation is "unknown".
+  const found = await prisma.plaza.findUnique({ where: { slug: plazaSlug }, select: { ...PUBLIC_PLAZA_SELECT, status: true } });
+  if (found?.status === "SUSPENDED") return res.status(403).json(PLAZA_SUSPENDED_BODY);
+  const plaza = found?.status === "ACTIVE" ? found : null;
   const user = plaza
     ? await prisma.user.findUnique({ where: { plazaId_email: { plazaId: plaza.id, email } } })
     : null;
@@ -91,7 +103,7 @@ router.post("/login", loginRateLimit("member", { accountPrefix: plazaSlugOf }), 
   const valid = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_PASSWORD_HASH);
   if (!plaza || !user || !valid) return res.status(401).json(LOGIN_FAILED);
 
-  const token = signAuthToken(user.id, "user", plaza.id);
+  const token = signAuthToken(user.id, "user", plaza.id, user.passwordChangedAt);
   res.json({ token, user: { id: user.id, name: user.name, email: user.email }, plaza: publicPlaza(plaza) });
 });
 

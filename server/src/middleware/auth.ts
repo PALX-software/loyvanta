@@ -20,13 +20,24 @@ interface TokenPayload {
   sub: string;
   role: Role;
   plazaId: string;
+  /** passwordChangedAt of the account when the token was issued, in ms. */
+  pwd: number;
 }
 
 export const SESSION_INVALID = "Tu sesión no es válida o ya venció. Inicia sesión de nuevo.";
 const FORBIDDEN_BODY = { error: "No tienes permiso para realizar esta acción.", code: "FORBIDDEN" };
+// Members are told to ask their plaza; plaza staff (admin, retailer) to ask Loyvanta.
 export const PLAZA_SUSPENDED_BODY = {
   error: "Esta plaza está suspendida. Comunícate con la administración de la plaza.",
   code: "PLAZA_SUSPENDED",
+};
+export const STAFF_PLAZA_SUSPENDED_BODY = {
+  error: "Tu plaza está suspendida. Comunícate con el equipo de Loyvanta.",
+  code: "PLAZA_SUSPENDED",
+};
+export const STORE_INACTIVE_BODY = {
+  error: "Tu comercio está desactivado. Comunícate con la administración de tu plaza.",
+  code: "STORE_INACTIVE",
 };
 export const PLAZA_INACTIVE_BODY = { error: "Esta plaza todavía no está activa.", code: "PLAZA_INACTIVE" };
 export const PASSWORD_CHANGE_REQUIRED_BODY = {
@@ -34,8 +45,16 @@ export const PASSWORD_CHANGE_REQUIRED_BODY = {
   code: "PASSWORD_CHANGE_REQUIRED",
 };
 
-export function signAuthToken(id: string, role: Role, plazaId: string) {
-  return jwt.sign({ sub: id, role, plazaId }, JWT_SECRET, { expiresIn: "30d", audience: PLAZA_AUDIENCE });
+/**
+ * Plaza session token. `passwordChangedAt` is the account's value when signing: changing the
+ * password (or issuing a new temporary one) moves it, and every older token stops working.
+ * It is compared exactly (milliseconds), not against `iat`, which only has whole seconds.
+ */
+export function signAuthToken(id: string, role: Role, plazaId: string, passwordChangedAt: Date) {
+  return jwt.sign({ sub: id, role, plazaId, pwd: passwordChangedAt.getTime() }, JWT_SECRET, {
+    expiresIn: "30d",
+    audience: PLAZA_AUDIENCE,
+  });
 }
 
 function decode(req: Request): TokenPayload | null {
@@ -44,7 +63,7 @@ function decode(req: Request): TokenPayload | null {
   const token = header.slice("Bearer ".length);
   try {
     const payload = jwt.verify(token, JWT_SECRET, { audience: PLAZA_AUDIENCE, algorithms: ["HS256"] }) as Partial<TokenPayload>;
-    if (typeof payload.sub !== "string" || typeof payload.plazaId !== "string") return null;
+    if (typeof payload.sub !== "string" || typeof payload.plazaId !== "string" || typeof payload.pwd !== "number") return null;
     if (payload.role !== "user" && payload.role !== "admin" && payload.role !== "retailer") return null;
     return payload as TokenPayload;
   } catch {
@@ -52,7 +71,7 @@ function decode(req: Request): TokenPayload | null {
   }
 }
 
-type Account = { plazaStatus: string; mustChangePassword: boolean } | null;
+type Account = { plazaStatus: string; mustChangePassword: boolean; passwordChangedAt: Date; storeActive: boolean } | null;
 
 /** The caller's account, only if it belongs to the plaza in the token. */
 async function loadAccount(payload: TokenPayload): Promise<Account> {
@@ -60,22 +79,27 @@ async function loadAccount(payload: TokenPayload): Promise<Account> {
   if (payload.role === "user") {
     const user = await prisma.user.findFirst({
       where: { id: payload.sub, plazaId: payload.plazaId },
-      select: { plaza },
+      select: { passwordChangedAt: true, plaza },
     });
-    return user && { plazaStatus: user.plaza.status, mustChangePassword: false };
+    return user && { plazaStatus: user.plaza.status, mustChangePassword: false, passwordChangedAt: user.passwordChangedAt, storeActive: true };
   }
   if (payload.role === "admin") {
     const admin = await prisma.admin.findFirst({
       where: { id: payload.sub, plazaId: payload.plazaId },
-      select: { mustChangePassword: true, plaza },
+      select: { mustChangePassword: true, passwordChangedAt: true, plaza },
     });
-    return admin && { plazaStatus: admin.plaza.status, mustChangePassword: admin.mustChangePassword };
+    return admin && { plazaStatus: admin.plaza.status, mustChangePassword: admin.mustChangePassword, passwordChangedAt: admin.passwordChangedAt, storeActive: true };
   }
   const retailer = await prisma.retailer.findFirst({
     where: { id: payload.sub, store: { plazaId: payload.plazaId } },
-    select: { mustChangePassword: true, store: { select: { plaza } } },
+    select: { mustChangePassword: true, passwordChangedAt: true, store: { select: { active: true, plaza } } },
   });
-  return retailer && { plazaStatus: retailer.store.plaza.status, mustChangePassword: retailer.mustChangePassword };
+  return retailer && {
+    plazaStatus: retailer.store.plaza.status,
+    mustChangePassword: retailer.mustChangePassword,
+    passwordChangedAt: retailer.passwordChangedAt,
+    storeActive: retailer.store.active,
+  };
 }
 
 interface Options {
@@ -94,10 +118,15 @@ async function authenticate(
   if (!payload) return res.status(401).json({ error: SESSION_INVALID });
   if (roles && !roles.includes(payload.role)) return res.status(403).json(FORBIDDEN_BODY);
   const account = await loadAccount(payload);
-  if (!account) return res.status(401).json({ error: SESSION_INVALID });
-  if (account.plazaStatus === "SUSPENDED") return res.status(403).json(PLAZA_SUSPENDED_BODY);
+  // A token from before the last password change (or a new temporary password) is revoked.
+  if (!account || account.passwordChangedAt.getTime() !== payload.pwd) return res.status(401).json({ error: SESSION_INVALID });
+  if (account.plazaStatus === "SUSPENDED") {
+    return res.status(403).json(payload.role === "user" ? PLAZA_SUSPENDED_BODY : STAFF_PLAZA_SUSPENDED_BODY);
+  }
   // A plaza in DRAFT is being prepared: only its admins may sign in.
   if (account.plazaStatus !== "ACTIVE" && payload.role !== "admin") return res.status(403).json(PLAZA_INACTIVE_BODY);
+  // A deactivated store closes its retailer's session (the superadmin's «Desactivar»).
+  if (!account.storeActive) return res.status(403).json(STORE_INACTIVE_BODY);
   if (account.mustChangePassword && !allowPasswordChange) return res.status(403).json(PASSWORD_CHANGE_REQUIRED_BODY);
   req.userId = payload.sub;
   req.role = payload.role;
