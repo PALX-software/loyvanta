@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { login } from "./helpers";
+import { E2E_API_URL } from "./env";
+import { login, PASSWORD } from "./helpers";
 
 // Raíz Bienestar (retailer@demo.com) otorga 2 pts por peso. Se usa a Ana
 // (EV-4471-QW2) para no alterar el saldo de Javier que validan otras pruebas.
@@ -43,4 +44,41 @@ test.describe("Panel de comercio: registrar compra", () => {
     await page.getByRole("button", { name: "Confirmar y acreditar puntos" }).click();
     await expect(page.getByRole("alert").filter({ hasText: "No encontramos al socio" })).toBeVisible();
   });
+});
+
+test("un comercio desactivado cierra la sesión del locatario y muestra el motivo", async ({ page, request }) => {
+  // Its own store and retailer, so the demo store used by other tests is not touched.
+  const admin = await request.post(`${E2E_API_URL}/admin/auth/login`, { data: { email: "admin@demo.com", password: PASSWORD } });
+  const adminAuth = { Authorization: `Bearer ${(await admin.json()).token}` };
+  const created = await request.post(`${E2E_API_URL}/admin/stores`, {
+    headers: adminAuth,
+    data: { name: "Tienda Pausada", category: "Hogar", retailer: { name: "Responsable Pausada", email: "pausada.e2e@demo.com" } },
+  });
+  expect(created.status()).toBe(201);
+  const { id: storeId, temporaryPassword } = await created.json();
+  const first = await request.post(`${E2E_API_URL}/retailer/auth/login`, { data: { email: "pausada.e2e@demo.com", password: temporaryPassword } });
+  const changed = await request.post(`${E2E_API_URL}/retailer/auth/password`, {
+    headers: { Authorization: `Bearer ${(await first.json()).token}` },
+    data: { currentPassword: temporaryPassword, newPassword: "pausada-2026" },
+  });
+  expect(changed.status()).toBe(200);
+
+  await page.goto("/comercio");
+  await page.getByLabel("Correo").fill("pausada.e2e@demo.com");
+  await page.getByLabel("Contraseña").fill("pausada-2026");
+  await page.getByRole("button", { name: "Ingresar" }).click();
+  await expect(page).toHaveURL(/\/comercio\/dashboard$/);
+
+  const off = await request.patch(`${E2E_API_URL}/admin/stores/${storeId}`, { headers: adminAuth, data: { active: false } });
+  expect(off.status()).toBe(200);
+  // The next request of the open panel is refused and the session closes.
+  await page.reload();
+  await expect(page).toHaveURL(/\/comercio$/);
+  await expect(page.getByRole("alert").filter({ hasText: "Tu comercio está desactivado. Comunícate con la administración de tu plaza." })).toBeVisible();
+  // Signing in again is refused with the same reason until the store is reactivated.
+  await page.getByLabel("Correo").fill("pausada.e2e@demo.com");
+  await page.getByLabel("Contraseña").fill("pausada-2026");
+  await page.getByRole("button", { name: "Ingresar" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Tu comercio está desactivado" }).first()).toBeVisible();
+  await expect(page).toHaveURL(/\/comercio$/);
 });
