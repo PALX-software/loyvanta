@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { PRIVACY_ADDRESS, PRIVACY_EMAIL } from "./pending";
+import { PRIVACY_ADDRESS, PRIVACY_EMAIL, PRIVACY_RESPONSIBLE } from "./pending";
 
 export const metadata: Metadata = {
   title: "Aviso de privacidad",
@@ -49,7 +49,8 @@ export default function AvisoDePrivacidad() {
 
         <Section title="Responsable">
           <p>
-            <strong className="text-lv-on-surface">Loyvanta by Zeqhora</strong>, con domicilio en {PRIVACY_ADDRESS},
+            <strong className="text-lv-on-surface">{PRIVACY_RESPONSIBLE}</strong>, persona física que opera la marca Loyvanta by Zeqhora, con
+            domicilio en {PRIVACY_ADDRESS},
             es responsable del tratamiento de los datos personales que nos compartes en el formulario de contacto de este sitio,
             conforme a la Ley Federal de Protección de Datos Personales en Posesión de los Particulares.
           </p>
