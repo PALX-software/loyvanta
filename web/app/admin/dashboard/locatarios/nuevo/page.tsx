@@ -9,7 +9,7 @@ const multipliers = [
   { value: 1, label: "1.0x" },
   { value: 1.5, label: "1.5x" },
   { value: 2, label: "2.0x" },
-  { value: 3, label: "VIP Special" },
+  { value: 3, label: "3.0x" },
 ];
 
 function generatePassword() {
@@ -186,19 +186,6 @@ export default function NuevoLocatarioPage() {
               </button>
             ))}
           </div>
-
-          {multiplier === 3 && (
-            <div className="mt-5 flex gap-3 rounded-lg bg-mp-surface p-4">
-              <span className="text-mp-gold">—</span>
-              <div>
-                <p className="text-xs font-bold tracking-wide text-mp-navy">BENEFICIOS PLATINUM ACTIVADOS</p>
-                <p className="mt-1 text-sm text-mp-navy/60">
-                  Este locatario ofrecerá acceso exclusivo a preventas y &apos;Private Shopping&apos; para miembros
-                  Platinum por default.
-                </p>
-              </div>
-            </div>
-          )}
         </div>
       </section>
 

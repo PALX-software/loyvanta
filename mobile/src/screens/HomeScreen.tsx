@@ -181,7 +181,7 @@ export default function HomeScreen() {
         {perks.length > 0 && (
           <>
             <Text style={styles.sectionTitle}>
-              Beneficios {tierLabels[wallet.tier]?.replace("Nivel ", "")}
+              Tus beneficios
             </Text>
             <View style={styles.perksRow}>
               {perks.slice(0, 2).map((p) => (

@@ -7,7 +7,9 @@ roles: user, admin, retailer
 Loyvanta tiene tres niveles según los puntos acumulados del socio:
 - Silver: desde 0 puntos. Es el nivel inicial de todo socio nuevo.
 - Gold: desde 5,000 puntos.
-- Platinum: desde 15,000 puntos. Incluye acceso libre al VIP Lounge y preventas exclusivas.
+- Platinum: desde 15,000 puntos.
+
+Los niveles reconocen cuántos puntos ha acumulado el socio; no dan beneficios propios ni multiplican los puntos. El único beneficio que duplica puntos es la suscripción Loyvanta Elite.
 
 El nivel se actualiza automáticamente cada vez que el socio gana puntos. Platinum es el nivel más alto; un socio Platinum no tiene un siguiente nivel.
 
