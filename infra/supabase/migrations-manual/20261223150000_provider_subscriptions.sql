@@ -1,0 +1,402 @@
+-- Migración incremental 20261223150000_provider_subscriptions para el proyecto Supabase dedicado de Loyvanta.
+-- Generado con: python3 infra/supabase/dedicated-setup.py --incremental 20261223150000_provider_subscriptions
+-- Lo ejecuta un operador autorizado (rol postgres), nunca la cuenta del runtime.
+-- Idempotente: si la migración ya está registrada (terminada, sin revertir y con el mismo
+-- checksum) y sus tablas existen, no cambia nada.
+-- Si algo no cuadra (estado intermedio o permisos inesperados), revierte la transacción.
+
+BEGIN;
+
+SET LOCAL lock_timeout = '5s';
+
+SET LOCAL search_path TO loyvanta;
+
+DO $guard$ BEGIN
+  IF to_regclass('loyvanta."_prisma_migrations"') IS NULL OR to_regrole('loyvanta_runtime') IS NULL THEN
+    RAISE EXCEPTION 'El proyecto no está inicializado con dedicated-setup.py; abortar';
+  END IF;
+  IF (SELECT count(DISTINCT migration_name) FROM loyvanta."_prisma_migrations"
+      WHERE migration_name IN ('20261110024725_init','20261110025254_assistant_runs','20261222203910_points_multiplier','20261222230000_fraud_alerts','20261223010000_fraud_alert_events','20261223020000_elite_cancel_at_period_end','20261223120000_leads') AND finished_at IS NOT NULL AND rolled_back_at IS NULL) <> 7 THEN
+    RAISE EXCEPTION 'Faltan migraciones anteriores a 20261223150000_provider_subscriptions; abortar';
+  END IF;
+END $guard$;
+
+DO $apply$
+DECLARE
+  -- Registros vigentes (los revertidos con `migrate resolve --rolled-back` no cuentan).
+  active integer := (SELECT count(*) FROM loyvanta."_prisma_migrations"
+                     WHERE migration_name = '20261223150000_provider_subscriptions' AND rolled_back_at IS NULL);
+  -- Aplicada de verdad: terminó, no se revirtió y es este mismo archivo (mismo checksum).
+  applied boolean := EXISTS (SELECT 1 FROM loyvanta."_prisma_migrations"
+                             WHERE migration_name = '20261223150000_provider_subscriptions' AND rolled_back_at IS NULL
+                               AND finished_at IS NOT NULL AND checksum = '2b280d755b3b2833acb2d7f57c3025e9f2c25d5a7f9a16baf2cebb687c366af1');
+BEGIN
+  IF active = 1 AND applied AND to_regclass('loyvanta."Subscription"') IS NOT NULL THEN
+    RAISE NOTICE 'La migración 20261223150000_provider_subscriptions ya estaba aplicada; solo se revisan permisos';
+  ELSIF active = 0 AND to_regclass('loyvanta."Subscription"') IS NULL THEN
+    EXECUTE $migration$
+-- Suscripciones Elite independientes del proveedor de pago (Stripe o Mercado Pago).
+CREATE TABLE "Subscription" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "provider" TEXT NOT NULL,
+    "providerSubscriptionId" TEXT,
+    "providerCheckoutId" TEXT,
+    "checkoutUrl" TEXT,
+    "status" TEXT NOT NULL DEFAULT 'PENDING',
+    "currentPeriodEnd" TIMESTAMP(3),
+    "cancelAtPeriodEnd" BOOLEAN NOT NULL DEFAULT false,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "Subscription_pkey" PRIMARY KEY ("id"),
+    CONSTRAINT "Subscription_provider_check" CHECK ("provider" IN ('STRIPE', 'MERCADOPAGO')),
+    CONSTRAINT "Subscription_status_check" CHECK ("status" IN ('PENDING', 'ACTIVE', 'PAST_DUE', 'CANCELED'))
+);
+
+CREATE UNIQUE INDEX "Subscription_provider_providerSubscriptionId_key" ON "Subscription"("provider", "providerSubscriptionId");
+CREATE INDEX "Subscription_userId_idx" ON "Subscription"("userId");
+
+-- A lo sumo una suscripción abierta (pendiente de pago o activa) por miembro, sin importar
+-- el proveedor. Prisma no modela índices parciales: este índice solo vive en SQL.
+CREATE UNIQUE INDEX "Subscription_one_open_per_user" ON "Subscription"("userId") WHERE "status" IN ('PENDING', 'ACTIVE');
+
+ALTER TABLE "Subscription" ADD CONSTRAINT "Subscription_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- Backfill: cada suscripción de Stripe ya guardada en User pasa a la tabla nueva.
+-- Un miembro tiene a lo sumo un stripeSubscriptionId, así que el índice parcial se cumple.
+INSERT INTO "Subscription" ("id", "userId", "provider", "providerSubscriptionId", "status", "currentPeriodEnd", "cancelAtPeriodEnd")
+SELECT
+    'bf_' || md5("id" || ':' || "stripeSubscriptionId"),
+    "id",
+    'STRIPE',
+    "stripeSubscriptionId",
+    CASE "subscriptionStatus" WHEN 'ACTIVE' THEN 'ACTIVE' WHEN 'PAST_DUE' THEN 'PAST_DUE' ELSE 'CANCELED' END,
+    "subscriptionRenewsAt",
+    "subscriptionStatus" = 'ACTIVE' AND "subscriptionCancelAtPeriodEnd"
+FROM "User"
+WHERE "stripeSubscriptionId" IS NOT NULL;
+
+$migration$;
+    INSERT INTO loyvanta."_prisma_migrations" (id, checksum, finished_at, migration_name, started_at, applied_steps_count)
+    VALUES (gen_random_uuid()::text, '2b280d755b3b2833acb2d7f57c3025e9f2c25d5a7f9a16baf2cebb687c366af1', now(), '20261223150000_provider_subscriptions', now(), 1);
+  ELSE
+    RAISE EXCEPTION 'Estado intermedio de 20261223150000_provider_subscriptions (registro sin terminar, con otro checksum, repetido o tablas a medias); abortar';
+  END IF;
+END $apply$;
+
+GRANT SELECT, INSERT, UPDATE ON loyvanta."Subscription" TO loyvanta_runtime;
+
+ALTER TABLE loyvanta."Subscription" ENABLE ROW LEVEL SECURITY;
+
+DO $policy$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'loyvanta' AND tablename = 'Subscription' AND policyname = 'loyvanta_runtime_access') THEN
+    CREATE POLICY loyvanta_runtime_access ON loyvanta."Subscription" FOR ALL TO loyvanta_runtime USING (true) WITH CHECK (true);
+  END IF;
+END $policy$;
+
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+    REVOKE ALL ON loyvanta."Subscription" FROM anon, authenticated;
+  END IF;
+END $$;
+
+-- Verificación: aborta y revierte todo si algo no quedó como se espera.
+DO $$
+DECLARE
+  rt oid := to_regrole('loyvanta_runtime');
+  api oid := to_regrole('loyvanta_api');
+  pub text;
+BEGIN
+  IF rt IS NULL OR api IS NULL THEN RAISE EXCEPTION 'Faltan los roles loyvanta_runtime o loyvanta_api'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Admin"', 'SELECT') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Admin', 'SELECT'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Admin"', 'INSERT') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Admin', 'INSERT'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Admin"', 'UPDATE') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Admin', 'UPDATE'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Admin"', 'DELETE') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Admin', 'DELETE'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Admin"', 'TRUNCATE') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Admin', 'TRUNCATE'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Admin"', 'REFERENCES') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Admin', 'REFERENCES'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Admin"', 'TRIGGER') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Admin', 'TRIGGER'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."AssistantRun"', 'SELECT') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en AssistantRun', 'SELECT'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."AssistantRun"', 'INSERT') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en AssistantRun', 'INSERT'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."AssistantRun"', 'UPDATE') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en AssistantRun', 'UPDATE'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."AssistantRun"', 'DELETE') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en AssistantRun', 'DELETE'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."AssistantRun"', 'TRUNCATE') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en AssistantRun', 'TRUNCATE'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."AssistantRun"', 'REFERENCES') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en AssistantRun', 'REFERENCES'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."AssistantRun"', 'TRIGGER') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en AssistantRun', 'TRIGGER'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Coupon"', 'SELECT') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Coupon', 'SELECT'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Coupon"', 'INSERT') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Coupon', 'INSERT'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Coupon"', 'UPDATE') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Coupon', 'UPDATE'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Coupon"', 'DELETE') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Coupon', 'DELETE'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Coupon"', 'TRUNCATE') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Coupon', 'TRUNCATE'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Coupon"', 'REFERENCES') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Coupon', 'REFERENCES'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Coupon"', 'TRIGGER') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Coupon', 'TRIGGER'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Plaza"', 'SELECT') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Plaza', 'SELECT'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Plaza"', 'INSERT') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Plaza', 'INSERT'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Plaza"', 'UPDATE') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Plaza', 'UPDATE'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Plaza"', 'DELETE') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Plaza', 'DELETE'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Plaza"', 'TRUNCATE') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Plaza', 'TRUNCATE'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Plaza"', 'REFERENCES') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Plaza', 'REFERENCES'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Plaza"', 'TRIGGER') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Plaza', 'TRIGGER'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."PointsTransaction"', 'SELECT') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en PointsTransaction', 'SELECT'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."PointsTransaction"', 'INSERT') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en PointsTransaction', 'INSERT'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."PointsTransaction"', 'UPDATE') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en PointsTransaction', 'UPDATE'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."PointsTransaction"', 'DELETE') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en PointsTransaction', 'DELETE'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."PointsTransaction"', 'TRUNCATE') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en PointsTransaction', 'TRUNCATE'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."PointsTransaction"', 'REFERENCES') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en PointsTransaction', 'REFERENCES'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."PointsTransaction"', 'TRIGGER') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en PointsTransaction', 'TRIGGER'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Promotion"', 'SELECT') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Promotion', 'SELECT'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Promotion"', 'INSERT') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Promotion', 'INSERT'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Promotion"', 'UPDATE') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Promotion', 'UPDATE'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Promotion"', 'DELETE') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Promotion', 'DELETE'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Promotion"', 'TRUNCATE') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Promotion', 'TRUNCATE'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Promotion"', 'REFERENCES') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Promotion', 'REFERENCES'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Promotion"', 'TRIGGER') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Promotion', 'TRIGGER'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."PromotionRedemption"', 'SELECT') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en PromotionRedemption', 'SELECT'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."PromotionRedemption"', 'INSERT') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en PromotionRedemption', 'INSERT'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."PromotionRedemption"', 'UPDATE') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en PromotionRedemption', 'UPDATE'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."PromotionRedemption"', 'DELETE') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en PromotionRedemption', 'DELETE'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."PromotionRedemption"', 'TRUNCATE') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en PromotionRedemption', 'TRUNCATE'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."PromotionRedemption"', 'REFERENCES') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en PromotionRedemption', 'REFERENCES'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."PromotionRedemption"', 'TRIGGER') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en PromotionRedemption', 'TRIGGER'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Retailer"', 'SELECT') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Retailer', 'SELECT'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Retailer"', 'INSERT') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Retailer', 'INSERT'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Retailer"', 'UPDATE') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Retailer', 'UPDATE'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Retailer"', 'DELETE') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Retailer', 'DELETE'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Retailer"', 'TRUNCATE') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Retailer', 'TRUNCATE'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Retailer"', 'REFERENCES') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Retailer', 'REFERENCES'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Retailer"', 'TRIGGER') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Retailer', 'TRIGGER'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Store"', 'SELECT') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Store', 'SELECT'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Store"', 'INSERT') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Store', 'INSERT'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Store"', 'UPDATE') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Store', 'UPDATE'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Store"', 'DELETE') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Store', 'DELETE'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Store"', 'TRUNCATE') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Store', 'TRUNCATE'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Store"', 'REFERENCES') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Store', 'REFERENCES'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Store"', 'TRIGGER') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Store', 'TRIGGER'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."User"', 'SELECT') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en User', 'SELECT'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."User"', 'INSERT') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en User', 'INSERT'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."User"', 'UPDATE') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en User', 'UPDATE'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."User"', 'DELETE') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en User', 'DELETE'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."User"', 'TRUNCATE') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en User', 'TRUNCATE'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."User"', 'REFERENCES') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en User', 'REFERENCES'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."User"', 'TRIGGER') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en User', 'TRIGGER'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."UserCoupon"', 'SELECT') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en UserCoupon', 'SELECT'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."UserCoupon"', 'INSERT') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en UserCoupon', 'INSERT'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."UserCoupon"', 'UPDATE') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en UserCoupon', 'UPDATE'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."UserCoupon"', 'DELETE') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en UserCoupon', 'DELETE'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."UserCoupon"', 'TRUNCATE') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en UserCoupon', 'TRUNCATE'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."UserCoupon"', 'REFERENCES') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en UserCoupon', 'REFERENCES'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."UserCoupon"', 'TRIGGER') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en UserCoupon', 'TRIGGER'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."FraudAlert"', 'SELECT') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en FraudAlert', 'SELECT'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."FraudAlert"', 'INSERT') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en FraudAlert', 'INSERT'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."FraudAlert"', 'UPDATE') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en FraudAlert', 'UPDATE'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."FraudAlert"', 'DELETE') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en FraudAlert', 'DELETE'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."FraudAlert"', 'TRUNCATE') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en FraudAlert', 'TRUNCATE'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."FraudAlert"', 'REFERENCES') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en FraudAlert', 'REFERENCES'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."FraudAlert"', 'TRIGGER') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en FraudAlert', 'TRIGGER'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."FraudAlertEvent"', 'SELECT') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en FraudAlertEvent', 'SELECT'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."FraudAlertEvent"', 'INSERT') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en FraudAlertEvent', 'INSERT'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."FraudAlertEvent"', 'UPDATE') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en FraudAlertEvent', 'UPDATE'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."FraudAlertEvent"', 'DELETE') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en FraudAlertEvent', 'DELETE'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."FraudAlertEvent"', 'TRUNCATE') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en FraudAlertEvent', 'TRUNCATE'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."FraudAlertEvent"', 'REFERENCES') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en FraudAlertEvent', 'REFERENCES'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."FraudAlertEvent"', 'TRIGGER') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en FraudAlertEvent', 'TRIGGER'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Lead"', 'SELECT') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Lead', 'SELECT'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Lead"', 'INSERT') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Lead', 'INSERT'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Lead"', 'UPDATE') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Lead', 'UPDATE'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Lead"', 'DELETE') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Lead', 'DELETE'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Lead"', 'TRUNCATE') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Lead', 'TRUNCATE'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Lead"', 'REFERENCES') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Lead', 'REFERENCES'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Lead"', 'TRIGGER') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Lead', 'TRIGGER'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Subscription"', 'SELECT') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Subscription', 'SELECT'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Subscription"', 'INSERT') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Subscription', 'INSERT'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Subscription"', 'UPDATE') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Subscription', 'UPDATE'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Subscription"', 'DELETE') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Subscription', 'DELETE'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Subscription"', 'TRUNCATE') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Subscription', 'TRUNCATE'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Subscription"', 'REFERENCES') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Subscription', 'REFERENCES'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."Subscription"', 'TRIGGER') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en Subscription', 'TRIGGER'; END IF;
+  -- Solo las tablas esperadas (más sus índices): sin vistas, secuencias ni funciones.
+  IF (SELECT array_agg(c.relname::text ORDER BY c.relname::text) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'loyvanta' AND c.relkind = 'r') IS DISTINCT FROM ARRAY['Admin','AssistantRun','Coupon','FraudAlert','FraudAlertEvent','Lead','Plaza','PointsTransaction','Promotion','PromotionRedemption','Retailer','Store','Subscription','User','UserCoupon','_prisma_migrations']::text[] THEN
+    RAISE EXCEPTION 'El esquema loyvanta no contiene exactamente las tablas esperadas'; END IF;
+  IF EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+             WHERE n.nspname = 'loyvanta' AND c.relkind NOT IN ('r', 'i')) THEN
+    RAISE EXCEPTION 'Hay objetos inesperados (vistas, secuencias, etc.) en loyvanta'; END IF;
+  IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'loyvanta') THEN
+    RAISE EXCEPTION 'No se esperan funciones en loyvanta'; END IF;
+  IF EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+             WHERE n.nspname = 'loyvanta' AND c.relkind = 'r' AND NOT c.relrowsecurity) THEN
+    RAISE EXCEPTION 'Hay tablas sin RLS'; END IF;
+  -- Las ACL de tablas y columnas solo pueden nombrar al dueño y a loyvanta_runtime.
+  IF EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace,
+                    aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) a
+             WHERE n.nspname = 'loyvanta' AND a.grantee NOT IN (c.relowner, rt)) THEN
+    RAISE EXCEPTION 'Hay permisos de tabla para roles no autorizados en loyvanta'; END IF;
+  IF EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace JOIN pg_attribute att ON att.attrelid = c.oid
+             WHERE n.nspname = 'loyvanta' AND att.attacl IS NOT NULL) THEN
+    RAISE EXCEPTION 'No se esperan permisos por columna en loyvanta'; END IF;
+  IF has_any_column_privilege(rt, 'loyvanta."_prisma_migrations"', 'SELECT,INSERT,UPDATE,REFERENCES') THEN
+    RAISE EXCEPTION 'El runtime no debe acceder a _prisma_migrations'; END IF;
+  -- Políticas: exactamente una por tabla de la app, permisiva, FOR ALL, solo para el runtime, sin condiciones.
+  IF (SELECT count(*) FROM pg_policies WHERE schemaname = 'loyvanta') <> 15
+     OR EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'loyvanta' AND (
+          policyname <> 'loyvanta_runtime_access' OR permissive <> 'PERMISSIVE' OR cmd <> 'ALL'
+          OR roles <> ARRAY['loyvanta_runtime']::name[] OR qual <> 'true' OR with_check <> 'true'
+          OR tablename = '_prisma_migrations')) THEN
+    RAISE EXCEPTION 'Las políticas RLS no son las esperadas'; END IF;
+  -- Esquema: el runtime usa loyvanta sin crear objetos; PUBLIC, anon y authenticated no tienen nada en él.
+  IF has_schema_privilege(rt, 'loyvanta', 'CREATE') OR NOT has_schema_privilege(rt, 'loyvanta', 'USAGE')
+     OR has_schema_privilege(rt, 'public', 'CREATE') THEN
+    RAISE EXCEPTION 'Permisos de esquema inesperados para el runtime'; END IF;
+  FOREACH pub IN ARRAY ARRAY['PUBLIC', 'anon', 'authenticated'] LOOP
+    IF (pub = 'PUBLIC' OR to_regrole(pub) IS NOT NULL) AND EXISTS (
+         SELECT 1 FROM pg_namespace n, aclexplode(coalesce(n.nspacl, acldefault('n', n.nspowner))) a
+         WHERE n.nspname = 'loyvanta' AND a.grantee = CASE WHEN pub = 'PUBLIC' THEN 0::oid ELSE to_regrole(pub)::oid END) THEN
+      RAISE EXCEPTION 'El rol % tiene permisos en el esquema loyvanta', pub; END IF;
+  END LOOP;
+  -- Ninguna tabla fuera de loyvanta (salvo el catálogo del sistema) es accesible para el runtime.
+  IF EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+             WHERE n.nspname NOT IN ('loyvanta', 'pg_catalog', 'information_schema') AND n.nspname NOT LIKE 'pg\_%'
+               AND c.relkind IN ('r', 'v', 'm', 'p', 'f')
+               AND has_schema_privilege(rt, n.oid, 'USAGE')
+               AND (has_any_column_privilege(rt, c.oid, 'SELECT,INSERT,UPDATE,REFERENCES')
+                    OR has_table_privilege(rt, c.oid, 'DELETE') OR has_table_privilege(rt, c.oid, 'TRUNCATE'))) THEN
+    RAISE EXCEPTION 'El runtime tiene acceso a tablas fuera de loyvanta'; END IF;
+  -- Ninguna función SECURITY DEFINER fuera del catálogo es ejecutable por el runtime.
+  IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+             WHERE p.prosecdef AND n.nspname NOT IN ('pg_catalog', 'information_schema')
+               AND has_schema_privilege(rt, n.oid, 'USAGE') AND has_function_privilege(rt, p.oid, 'EXECUTE')) THEN
+    RAISE EXCEPTION 'El runtime puede ejecutar funciones SECURITY DEFINER'; END IF;
+  -- Roles: runtime NOLOGIN sin atributos; api login limitado que solo hereda runtime.
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE oid = rt AND (rolcanlogin OR rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb OR rolreplication)) THEN
+    RAISE EXCEPTION 'loyvanta_runtime debe ser NOLOGIN y sin atributos elevados'; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE oid = api AND rolcanlogin AND NOT rolsuper AND NOT rolbypassrls
+                 AND NOT rolcreaterole AND NOT rolcreatedb AND NOT rolreplication AND rolconnlimit BETWEEN 1 AND 10) THEN
+    RAISE EXCEPTION 'loyvanta_api debe ser un login limitado y sin atributos elevados'; END IF;
+  IF EXISTS (SELECT 1 FROM pg_auth_members m WHERE m.member = rt) THEN
+    RAISE EXCEPTION 'loyvanta_runtime no debe pertenecer a otros roles'; END IF;
+  IF EXISTS (SELECT 1 FROM pg_auth_members m WHERE m.roleid = rt AND NOT (
+               m.member = api OR (m.member = to_regrole('postgres') AND m.admin_option AND NOT m.inherit_option AND NOT m.set_option))) THEN
+    RAISE EXCEPTION 'loyvanta_runtime solo puede concederse a loyvanta_api'; END IF;
+  IF (SELECT array_agg(m.roleid) FROM pg_auth_members m WHERE m.member = api) IS DISTINCT FROM ARRAY[rt]
+     OR NOT pg_has_role(api, rt, 'USAGE') THEN
+    RAISE EXCEPTION 'loyvanta_api debe heredar solo loyvanta_runtime'; END IF;
+  IF EXISTS (SELECT 1 FROM pg_auth_members m WHERE m.roleid = api AND NOT (
+               m.member = to_regrole('postgres') AND m.admin_option AND NOT m.inherit_option AND NOT m.set_option)) THEN
+    RAISE EXCEPTION 'loyvanta_api no debe concederse a otros roles'; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_db_role_setting s WHERE s.setrole = api AND s.setdatabase = 0
+                 AND 'search_path=loyvanta' = ANY (s.setconfig))
+     OR EXISTS (SELECT 1 FROM pg_db_role_setting s WHERE s.setrole = api AND s.setdatabase <> 0) THEN
+    RAISE EXCEPTION 'loyvanta_api debe tener search_path=loyvanta y ningún ajuste por base'; END IF;
+  -- Las funciones que cree postgres no se conceden a PUBLIC por defecto.
+  IF to_regrole('postgres') IS NOT NULL AND NOT EXISTS (
+       SELECT 1 FROM pg_default_acl d WHERE d.defaclrole = to_regrole('postgres') AND d.defaclnamespace = 0 AND d.defaclobjtype = 'f'
+         AND NOT EXISTS (SELECT 1 FROM aclexplode(d.defaclacl) a WHERE a.grantee = 0)) THEN
+    RAISE EXCEPTION 'Falta revocar EXECUTE por defecto a PUBLIC en funciones de postgres'; END IF;
+END $$;
+
+COMMIT;

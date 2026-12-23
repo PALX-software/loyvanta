@@ -20,6 +20,8 @@ import storesRouter from "./routes/stores";
 import subscriptionRouter from "./routes/subscription";
 import { handleStripeWebhook } from "./routes/subscriptionWebhook";
 import walletRouter from "./routes/wallet";
+import memberEliteRouter from "./routes/memberElite";
+import { handleMercadoPagoWebhook } from "./routes/mercadopagoWebhook";
 import { allowedOrigins } from "./lib/productionConfig";
 import { prisma } from "./lib/prisma";
 import { AuthedRequest } from "./middleware/auth";
@@ -42,6 +44,8 @@ app.use(cors({
 app.post("/subscription/webhook", express.raw({ type: "application/json" }), handleStripeWebhook);
 
 app.use(express.json());
+// Mercado Pago signs ids and headers (not the body), so the parsed JSON body is enough.
+app.post("/webhooks/mercadopago", handleMercadoPagoWebhook);
 app.get("/uploads/:filename", serveUpload);
 
 // imageUploads is a non-secret capability flag so clients can hide upload controls.
@@ -66,6 +70,7 @@ app.use("/coupons", couponsRouter);
 app.use("/stores", storesRouter);
 app.use("/points", pointsRouter);
 app.use("/subscription", subscriptionRouter);
+app.use("/member/elite", memberEliteRouter);
 app.use("/assistant", assistantRouter);
 
 app.use("/admin/auth", adminAuthRouter);

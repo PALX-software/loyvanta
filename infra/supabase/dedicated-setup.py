@@ -37,6 +37,8 @@ GRANTS["FraudAlert"] = ("SELECT", "INSERT", "UPDATE")
 GRANTS["FraudAlertEvent"] = ("SELECT", "INSERT")
 # Formulario público de contacto: la API solo inserta (createMany, sin RETURNING) y nunca lee.
 GRANTS["Lead"] = ("INSERT",)
+# Suscripciones Elite: nunca se borran (se cierran con status CANCELED).
+GRANTS["Subscription"] = ("SELECT", "INSERT", "UPDATE")
 
 
 def migrations(until=None):

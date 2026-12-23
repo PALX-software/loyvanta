@@ -7,6 +7,8 @@ process.env.DATABASE_URL =
 assertLocalDatabaseUrl(process.env.DATABASE_URL, "loyvanta_test");
 process.env.JWT_SECRET ??= "test-secret";
 delete process.env.STRIPE_SECRET_KEY;
+delete process.env.MERCADOPAGO_ACCESS_TOKEN;
+delete process.env.MERCADOPAGO_WEBHOOK_SECRET;
 process.env.IMAGE_STORAGE = "local";
 
 execSync("npx prisma migrate deploy", { stdio: "ignore", env: process.env });

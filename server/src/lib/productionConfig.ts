@@ -44,6 +44,12 @@ export function assertProductionEnvironment(env: NodeJS.ProcessEnv = process.env
   if (!env.CLIENT_URL || allowedOrigins(env).length === 0) {
     throw new Error("Set CLIENT_URL to the verified HTTPS front-end origin.");
   }
+  // Mercado Pago is optional; once its access token is set, the webhook secret is required.
+  if (env.MERCADOPAGO_ACCESS_TOKEN || env.MERCADOPAGO_WEBHOOK_SECRET) {
+    if (!env.MERCADOPAGO_ACCESS_TOKEN || !env.MERCADOPAGO_WEBHOOK_SECRET || env.MERCADOPAGO_WEBHOOK_SECRET.length < 16) {
+      throw new Error("Set both MERCADOPAGO_ACCESS_TOKEN and MERCADOPAGO_WEBHOOK_SECRET (at least 16 characters) to enable Mercado Pago.");
+    }
+  }
   const storage = imageStorageSettings(env);
   if (storage.provider === "supabase" && new URL(storage.origin).hostname === sharedProjectRef + ".supabase.co") {
     throw new Error("Use a separate, audited Loyvanta Storage project; the shared Zeqhora Auth policies have not been cleared.");
