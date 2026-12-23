@@ -5,3 +5,4 @@
 - Corrige los problemas confirmados dentro del alcance, agrega pruebas de regresión y pide una segunda revisión de las correcciones. Usa datos de prueba en ambientes aislados. Mantén separados los datos de Loyvanta, Zeqhora y SchoolCoins.
 - Sube los cambios verificados al repositorio en una rama de trabajo, abre o actualiza el PR y revisa los resultados de CI. No publiques credenciales ni datos de clientes en código, registros o informes.
 - Informa en español qué revisó cada agente, qué se corrigió, qué pruebas pasaron y qué falta. Distingue entre cambios en el PR, integración en master y despliegue.
+- No incluyas referencias a Claude, a IA ni a herramientas de generación en commits, PR, comentarios de GitHub, código o documentación: sin líneas `Co-Authored-By`, `Claude-Session` ni «Generated with». Los mensajes de commit van en español, sin firmas de herramientas.
