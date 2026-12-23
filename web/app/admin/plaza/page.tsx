@@ -2,7 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ADMIN_TOKEN_KEY, apiFetch, fileUrl, getToken } from "../../lib/api";
+import { ADMIN_TOKEN_KEY, apiFetch, fileUrl } from "../../lib/api";
+import { LoadingState } from "../../lib/resource";
+import { useRoleSession } from "../../lib/session";
 
 interface PlazaData {
   name: string;
@@ -48,19 +50,24 @@ const sections = [
 ];
 
 export default function PlazaRegistrationPage() {
+  // Desmonta el formulario si la sesión se cierra, vence o cambia en esta u otra pestaña.
+  const active = useRoleSession("admin");
+  if (!active) return null;
+  return <PlazaRegistration />;
+}
+
+function PlazaRegistration() {
   const router = useRouter();
   const [data, setData] = useState<PlazaData>(empty);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [saving, setSaving] = useState<"draft" | "final" | null>(null);
   const [activeSection, setActiveSection] = useState("informacion");
   const logoInputRef = useRef<HTMLInputElement>(null);
   const facadeInputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    if (!getToken(ADMIN_TOKEN_KEY)) {
-      router.replace("/admin");
-      return;
-    }
+  function load() {
     apiFetch<Record<string, unknown> | null>("/admin/plaza", ADMIN_TOKEN_KEY)
       .then((plaza) => {
         if (!plaza) return;
@@ -81,9 +88,19 @@ export default function PlazaRegistrationPage() {
           facadeUrl: (plaza.facadeUrl as string) ?? "",
           status: (plaza.status as string) ?? "DRAFT",
         });
+        setLoadFailed(false);
       })
+      .catch(() => setLoadFailed(true))
       .finally(() => setLoading(false));
-  }, [router]);
+  }
+
+  useEffect(load, []);
+
+  function retry() {
+    setLoading(true);
+    setLoadFailed(false);
+    load();
+  }
 
   function field(key: keyof PlazaData) {
     return {
@@ -95,15 +112,21 @@ export default function PlazaRegistrationPage() {
   async function uploadFile(key: "logoUrl" | "facadeUrl", file: File) {
     const form = new FormData();
     form.append("file", file);
-    const result = await apiFetch<{ url: string }>("/admin/plaza/upload", ADMIN_TOKEN_KEY, {
-      method: "POST",
-      body: form,
-    });
-    setData((d) => ({ ...d, [key]: result.url }));
+    setActionError(null);
+    try {
+      const result = await apiFetch<{ url: string }>("/admin/plaza/upload", ADMIN_TOKEN_KEY, {
+        method: "POST",
+        body: form,
+      });
+      setData((d) => ({ ...d, [key]: result.url }));
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "No se pudo subir la imagen.");
+    }
   }
 
   async function save(status: "DRAFT" | "COMPLETE") {
     setSaving(status === "DRAFT" ? "draft" : "final");
+    setActionError(null);
     try {
       await apiFetch("/admin/plaza", ADMIN_TOKEN_KEY, {
         method: "PATCH",
@@ -126,13 +149,19 @@ export default function PlazaRegistrationPage() {
         }),
       });
       if (status === "COMPLETE") router.push("/admin/dashboard");
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "No se pudo guardar la plaza.");
     } finally {
       setSaving(null);
     }
   }
 
-  if (loading) {
-    return <div className="flex min-h-screen items-center justify-center text-mp-navy/60">Cargando...</div>;
+  if (loading || loadFailed) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <LoadingState resource={{ failed: !loading && loadFailed, reload: retry }} label="los datos de la plaza" />
+      </div>
+    );
   }
 
   return (
@@ -247,6 +276,8 @@ export default function PlazaRegistrationPage() {
             />
           </div>
         </section>
+
+        {actionError && <p role="alert" className="mt-10 text-right text-xs font-semibold text-red-600">{actionError}</p>}
 
         <div id="resumen" className="mt-14 flex items-center justify-end gap-4 border-t border-black/5 pt-8">
           <button

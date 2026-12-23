@@ -1,349 +1,146 @@
-import Header from "./components/Header";
-import Footer from "./components/Footer";
+import Image from "next/image";
+import Link from "next/link";
+import Pricing from "./components/landing/Pricing";
+import { ArrowDownIcon, MapIcon, PhoneIcon, QrScanIcon, StorefrontIcon } from "./components/landing/icons";
 
-const features = [
+// Landing basada en el diseño oficial de Stitch ("Landing page — Loyvanta").
+const PILLARS = [
   {
-    tag: null,
-    icon: "📍",
-    title: "Sin Fricción",
-    description:
-      "Acércate a tus tiendas favoritas o muestra tu QR al pagar. Loyvanta detecta tu visita y acredita puntos automáticamente — sin apps por marca, sin tickets que guardar.",
+    title: "Administrador de plaza",
+    description: "Visualiza en 3D qué locales ya pertenecen al club, detecta oportunidades y mejora planes en un clic.",
+    Icon: MapIcon,
+    tone: "bg-lv-surface-variant text-lv-primary",
   },
   {
-    tag: "ELITE",
-    icon: "★",
-    title: "Privilegios VIP",
-    description:
-      "Acceso a lounges exclusivos, servicio de concierge personalizado y eventos de preventa solo para miembros de nivel Loyvanta Platinum o Loyvanta Elite.",
-    highlighted: true,
+    title: "Locatario simple",
+    description: "Opera en dos botones desde caja: suma puntos por ticket en MXN y valida códigos de canje al instante.",
+    Icon: QrScanIcon,
+    tone: "bg-lv-secondary-container text-lv-on-secondary-container",
   },
   {
-    tag: null,
-    icon: "✦",
-    title: "Beneficios Reales",
-    description:
-      "Parking VIP, Personal Shopper y cupones exclusivos — recompensas de estilo de vida, no solo un descuento genérico.",
+    title: "App del usuario",
+    description: "Tus clientes consultan su saldo, retos semanales y catálogo de canje desde su teléfono.",
+    Icon: PhoneIcon,
+    tone: "bg-lv-surface-variant text-lv-primary",
   },
 ];
 
-const mobileFeatures = [
-  {
-    icon: "▤",
-    title: "Membresía Digital",
-    description: "Accede a tus puntos y estatus de miembro de forma instantánea. Sin tarjetas físicas, solo tu prestigio digital.",
-  },
-  {
-    icon: "🔔",
-    title: "Alertas Proactivas",
-    description: "Recibe notificaciones de beneficios disponibles en tiempo real mientras recorres tus marcas favoritas.",
-  },
-];
-
-const perks = [
-  { title: "Valet Parking Bonificado", description: "Canjea 500 pts para un servicio premium." },
-  { title: "Acceso VIP Lounge", description: "Entrada libre por ser miembro Platinum." },
-  { title: "Personal Shopper", description: "Reserva tu sesión personalizada." },
-];
-
-const retailerStats = [
-  { value: "+40%", label: "Retención de clientes" },
-  { value: "Insights", label: "Datos de audiencia" },
-];
+const navLink =
+  "text-label-lg text-lv-on-surface-variant transition-colors duration-150 ease-state-change hover:text-lv-on-surface";
+const outlineButton =
+  "rounded-lv-md border border-lv-outline-variant bg-lv-surface-container-lowest text-lv-on-surface transition-colors duration-150 ease-state-change hover:bg-lv-surface-container-low";
+const primaryButton =
+  "rounded-lv-md bg-lv-primary text-lv-on-primary transition-colors duration-150 ease-state-change hover:bg-lv-primary-container";
 
 export default function Home() {
   return (
-    <>
-      <Header />
+    <div className="flex min-h-screen flex-col bg-lv-surface font-body text-lv-on-surface">
+      <header className="sticky top-0 z-30 border-b border-lv-outline-variant bg-lv-surface-container-lowest">
+        <div className="mx-auto flex h-16 max-w-[1280px] items-center justify-between gap-6 px-4 md:px-8">
+          <div className="flex items-center gap-8">
+            <Link href="/" className="flex items-center gap-2 text-lv-primary">
+              <span className="inline-flex h-9 w-9 items-center justify-center rounded-lv-md bg-lv-primary text-lv-on-primary">
+                <StorefrontIcon className="h-5 w-5" />
+              </span>
+              <span className="font-display text-title-lg text-lv-on-surface">Loyvanta</span>
+            </Link>
+            <nav aria-label="Secciones de la página" className="hidden items-center gap-5 md:flex">
+              <a href="#como-funciona" className={navLink}>Cómo funciona</a>
+              <a href="#precios" className={navLink}>Precios</a>
+            </nav>
+          </div>
+          <div className="flex items-center gap-2 md:gap-3">
+            <Link href="/miembro" className={`${outlineButton} px-3 py-2 text-label-md`}>Portal de socio</Link>
+            <Link href="/admin" className={`${primaryButton} px-4 py-2 text-label-md`}>Consola de plaza</Link>
+          </div>
+        </div>
+      </header>
 
       <main className="flex-1">
-        {/* Hero */}
-        <section id="experiencia" className="relative overflow-hidden bg-mp-navy-dark text-white">
-          <div
-            aria-hidden
-            className="absolute inset-0"
-            style={{
-              background:
-                "radial-gradient(90% 70% at 70% 20%, rgba(234,179,8,0.16) 0%, rgba(15,23,42,0) 55%), radial-gradient(70% 60% at 20% 90%, rgba(47,93,255,0.22) 0%, rgba(15,23,42,0) 60%), linear-gradient(120deg, #0a0f1c 20%, #16213d 60%, #0a0f1c 100%)",
-            }}
-          />
-          <div
-            aria-hidden
-            className="absolute inset-0 opacity-40"
-            style={{
-              backgroundImage:
-                "repeating-linear-gradient(115deg, rgba(255,255,255,0.06) 0px, rgba(255,255,255,0.06) 1px, transparent 1px, transparent 70px), repeating-linear-gradient(25deg, rgba(255,255,255,0.04) 0px, rgba(255,255,255,0.04) 1px, transparent 1px, transparent 120px)",
-            }}
-          />
-          <div
-            aria-hidden
-            className="absolute inset-0 bg-gradient-to-t from-mp-navy-dark via-mp-navy-dark/40 to-transparent"
-          />
-
-          <div className="relative mx-auto flex min-h-[520px] max-w-6xl flex-col justify-end px-6 py-20">
-            <p className="text-sm font-semibold tracking-wide text-mp-gold">EL PRESTIGIO ES NUESTRA MONEDA</p>
-            <h1 className="mt-3 max-w-xl text-4xl font-bold leading-tight tracking-tight md:text-5xl">
-              Cada visita a tu plaza debería valer algo. Ahora lo hace.
-            </h1>
-            <p className="mt-5 max-w-lg text-lg text-white/70">
-              Loyvanta convierte cada compra, cada café, cada tarde de shopping en puntos y beneficios reales —
-              automático, sin apps por tienda ni tickets que guardar.
-            </p>
-            <div className="mt-8 flex flex-wrap gap-4">
-              <a
-                href="#unete"
-                className="rounded-full bg-mp-gold px-7 py-3.5 text-sm font-bold text-mp-navy transition hover:opacity-90"
-              >
-                Descargar Loyvanta
-              </a>
-              <a
-                href="#beneficios"
-                className="rounded-full border border-white/30 bg-white/5 px-7 py-3.5 text-sm font-semibold text-white transition hover:bg-white/10"
-              >
-                Explorar Beneficios
-              </a>
-            </div>
-          </div>
-        </section>
-
-        {/* Beneficios */}
-        <section id="beneficios" className="mx-auto max-w-6xl px-6 py-24">
-          <div className="mx-auto max-w-2xl text-center">
-            <h2 className="text-3xl font-bold tracking-tight text-mp-navy">La Nueva Era del Reconocimiento</h2>
-            <p className="mt-3 text-mp-navy/60">
-              Tecnología de proximidad diseñada para premiar tu lealtad en el retail de lujo.
-            </p>
-          </div>
-
-          <div className="mt-14 grid gap-6 md:grid-cols-3">
-            {features.map((f) => (
-              <div
-                key={f.title}
-                className={`relative rounded-2xl border p-7 ${
-                  f.highlighted
-                    ? "border-mp-gold bg-mp-navy text-white shadow-xl md:-translate-y-3"
-                    : "border-black/5 bg-white"
-                }`}
-              >
-                {f.tag && (
-                  <span className="absolute right-6 top-6 rounded-full bg-mp-gold px-3 py-1 text-[10px] font-bold tracking-wide text-mp-navy">
-                    {f.tag}
-                  </span>
-                )}
-                <div
-                  className={`flex h-11 w-11 items-center justify-center rounded-xl text-lg ${
-                    f.highlighted ? "bg-mp-gold text-mp-navy" : "bg-mp-navy text-mp-gold"
-                  }`}
-                >
-                  {f.icon}
-                </div>
-                <h3 className={`mt-5 font-semibold ${f.highlighted ? "text-white" : "text-mp-navy"}`}>{f.title}</h3>
-                <p className={`mt-2 text-sm ${f.highlighted ? "text-white/70" : "text-mp-navy/60"}`}>
-                  {f.description}
-                </p>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        {/* Mobile showcase */}
-        <section className="bg-white py-24">
-          <div className="mx-auto grid max-w-6xl items-center gap-16 px-6 md:grid-cols-2">
-            <div>
-              <h2 className="text-3xl font-bold tracking-tight text-mp-navy">
-                Tus recompensas, siempre contigo
-              </h2>
-              <div className="mt-10 space-y-8">
-                {mobileFeatures.map((f) => (
-                  <div key={f.title} className="flex gap-4">
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-mp-surface text-lg text-mp-navy">
-                      {f.icon}
-                    </div>
-                    <div>
-                      <h3 className="font-semibold text-mp-navy">{f.title}</h3>
-                      <p className="mt-1 text-sm text-mp-navy/60">{f.description}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex justify-center gap-6">
-              {/* Phone 1: Home */}
-              <div className="w-44 rounded-[2rem] border-4 border-mp-navy bg-white p-3 shadow-xl">
-                <div className="flex items-center justify-between px-1">
-                  <span className="text-xs font-bold text-mp-navy">Loyvanta</span>
-                  <span className="h-2 w-2 rounded-full bg-mp-gold" />
-                </div>
-                <div className="mt-3 rounded-xl bg-mp-navy p-3">
-                  <p className="text-[9px] font-semibold text-white/50">MEMBRESÍA PLATINUM</p>
-                  <p className="mt-1 text-lg font-bold text-white">12,500 pts</p>
-                </div>
-                <div className="mt-3 grid grid-cols-2 gap-2">
-                  <div className="h-12 rounded-lg bg-mp-surface" />
-                  <div className="h-12 rounded-lg bg-mp-surface" />
-                  <div className="h-12 rounded-lg bg-mp-surface" />
-                  <div className="h-12 rounded-lg bg-mp-surface" />
-                </div>
-              </div>
-
-              {/* Phone 2: Beneficios */}
-              <div className="w-44 translate-y-6 rounded-[2rem] border-4 border-mp-navy bg-white p-3 shadow-xl">
-                <span className="text-xs font-bold text-mp-navy">Beneficios</span>
-                <div className="mt-3 space-y-2">
-                  {perks.map((p) => (
-                    <div key={p.title} className="rounded-lg bg-mp-surface p-2">
-                      <p className="text-[8px] font-bold uppercase tracking-wide text-mp-navy">{p.title}</p>
-                      <p className="mt-0.5 text-[8px] text-mp-navy/60">{p.description}</p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* Loyvanta Elite */}
-        <section id="elite" className="bg-mp-surface py-24">
-          <div className="mx-auto max-w-4xl px-6 text-center">
-            <span className="inline-block rounded-full bg-mp-navy px-4 py-1.5 text-xs font-bold text-mp-gold">
-              ★ LOYVANTA ELITE
+        <section className="mx-auto grid max-w-[1280px] grid-cols-1 items-center gap-6 px-4 py-8 md:px-8 md:py-16 lg:grid-cols-12">
+          <div className="flex flex-col gap-5 lg:col-span-6">
+            <span className="self-start rounded-full bg-lv-secondary-container px-3 py-1 text-label-md text-lv-on-secondary-container">
+              Plataforma para plazas y locatarios
             </span>
-            <h2 className="mt-5 text-3xl font-bold tracking-tight text-mp-navy">
-              ¿Y si no esperaras a subir de nivel?
-            </h2>
-            <p className="mt-4 text-mp-navy/60">
-              Loyvanta Elite te da el doble de puntos y beneficios VIP desde el primer día — sin acumular, sin
-              esperar. No es otro nivel que alcanzar, es saltarte la fila.
+            <h1 className="text-balance font-display text-display-lg-mobile text-lv-on-surface md:text-display-lg">
+              Fideliza toda tu plaza desde un solo club
+            </h1>
+            <p className="max-w-prose text-pretty text-body-lg text-lv-on-surface-variant">
+              Conecta a tus clientes con una app de puntos y recompensas en pesos mexicanos, mientras administras locales
+              afiliados y planes en un mapa 3D navegable.
             </p>
-
-            <div className="mx-auto mt-10 max-w-sm overflow-hidden rounded-3xl bg-mp-navy text-left text-white shadow-xl">
-              <div className="p-8">
-                <p className="text-4xl font-bold">
-                  $199 <span className="text-base font-medium text-white/50">MXN / mes</span>
-                </p>
-                <p className="mt-1 text-sm text-white/60">Cancela cuando quieras, sin contratos.</p>
-
-                <ul className="mt-6 space-y-2.5 text-sm">
-                  {[
-                    "2x puntos en todas tus compras",
-                    "Acceso a lounges y valet parking premium",
-                    "Personal Shopper ilimitado",
-                    "Preventas y eventos exclusivos Elite",
-                  ].map((b) => (
-                    <li key={b} className="flex gap-2 text-white/85">
-                      <span className="text-mp-gold">✓</span>
-                      {b}
-                    </li>
-                  ))}
-                </ul>
-
-                <a
-                  href="#unete"
-                  className="mt-8 block rounded-lg bg-mp-gold py-3 text-center text-sm font-bold text-mp-navy transition hover:opacity-90"
-                >
-                  Descargar y suscribirme
-                </a>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* Retailers */}
-        <section id="retailers" className="bg-mp-navy py-24 text-white">
-          <div className="mx-auto grid max-w-6xl gap-14 px-6 md:grid-cols-2">
-            <div className="grid grid-cols-2 gap-4">
-              {retailerStats.map((s) => (
-                <div key={s.label} className="rounded-2xl bg-white/5 p-6">
-                  <p className="text-2xl font-bold text-mp-gold">{s.value}</p>
-                  <p className="mt-1 text-xs font-medium text-white/60">{s.label}</p>
-                </div>
-              ))}
-              <div className="col-span-2 rounded-2xl bg-white/5 p-6">
-                <p className="text-lg font-bold text-mp-gold">Lealtad por Visita</p>
-                <p className="mt-1 text-xs font-medium text-white/60">
-                  Optimización de tráfico basada en el comportamiento real de sus clientes.
-                </p>
-              </div>
-            </div>
-
-            <div>
-              <span className="inline-block rounded-full bg-mp-gold px-4 py-1.5 text-xs font-bold text-mp-navy">
-                PARA RETAILERS
-              </span>
-              <h2 className="mt-5 text-3xl font-bold tracking-tight">
-                Fomente la lealtad con inteligencia de tráfico
-              </h2>
-              <p className="mt-4 text-white/60">
-                Loyvanta ofrece a los retailers una visión granular del comportamiento del cliente. Premiamos la
-                frecuencia de visita y generamos datos de intención de compra para optimizar su estrategia de
-                marketing contextual.
-              </p>
-              <a
-                href="#unete"
-                className="mt-8 inline-block rounded-full border border-white/20 px-7 py-3.5 text-xs font-bold tracking-wide text-white transition hover:bg-white/10"
-              >
-                CONTACTAR CON ALIANZAS
+            <div className="flex flex-wrap items-center gap-3">
+              <a href="#precios" className={`${primaryButton} inline-flex items-center gap-1 px-6 py-3 text-label-lg`}>
+                Ver planes y precios
+                <ArrowDownIcon className="h-4 w-4" />
               </a>
+              <Link href="/comercio" className={`${outlineButton} inline-flex items-center px-6 py-3 text-label-lg`}>
+                Soy locatario
+              </Link>
+            </div>
+          </div>
+
+          <div className="lg:col-span-6">
+            <figure className="flex flex-col gap-3 rounded-lv-lg border border-lv-outline-variant bg-lv-surface-container-lowest p-3">
+              <Image
+                src="/landing/plaza-3d.webp"
+                alt="Vista 3D de una plaza con locales afiliados en verde y disponibles en ámbar"
+                width={1376}
+                height={768}
+                fetchPriority="high"
+                loading="eager"
+                className="h-72 w-full rounded-lv-md object-cover"
+              />
+              <figcaption className="flex items-center justify-between gap-2 px-1">
+                <span className="text-title-sm text-lv-on-surface">Mapeo 3D de cobertura por local</span>
+                <span className="font-mono text-mono-sm text-lv-primary">Afiliados · Disponibles</span>
+              </figcaption>
+            </figure>
+          </div>
+        </section>
+
+        <section id="como-funciona" className="border-y border-lv-outline-variant bg-lv-surface-container-low">
+          <div className="mx-auto flex max-w-[1280px] flex-col gap-6 px-4 py-8 md:px-8 md:py-16">
+            <div>
+              <h2 className="font-display text-headline-lg-mobile text-lv-on-surface md:text-headline-lg">
+                Un ecosistema para los tres roles de tu plaza
+              </h2>
+              <p className="mt-1 text-body-md text-lv-on-surface-variant">
+                Sin integraciones complejas: cada actor ve exactamente lo que necesita.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 items-stretch gap-6 md:grid-cols-3">
+              {PILLARS.map(({ title, description, Icon, tone }) => (
+                <article
+                  key={title}
+                  className="flex h-full flex-col gap-3 rounded-lv-lg border border-lv-outline-variant bg-lv-surface-container-lowest p-6"
+                >
+                  <span className={`inline-flex h-10 w-10 items-center justify-center rounded-lv-md ${tone}`}>
+                    <Icon className="h-5 w-5" />
+                  </span>
+                  <h3 className="text-title-lg text-lv-on-surface">{title}</h3>
+                  <p className="text-pretty text-body-md text-lv-on-surface-variant">{description}</p>
+                </article>
+              ))}
             </div>
           </div>
         </section>
 
-        {/* Signup */}
-        <section id="unete" className="mx-auto max-w-4xl px-6 py-24">
-          <div className="grid overflow-hidden rounded-3xl border border-black/5 shadow-sm md:grid-cols-2">
-            <div
-              className="p-10"
-              style={{ background: "linear-gradient(135deg, #f5f6fa 0%, #fde9b0 140%)" }}
-            >
-              <h2 className="text-2xl font-bold tracking-tight text-mp-navy">Tu plaza, en una sola app</h2>
-              <p className="mt-3 text-sm text-mp-navy/60">
-                Directorio, promociones y tu membresía digital — todo en un solo lugar. Regístrate ahora y
-                obtén 5,000 puntos de bienvenida por tu primera visita.
-              </p>
-              <div className="mt-6 flex items-center gap-2 text-xs font-semibold text-mp-navy/70">
-                <span>✓</span> Privacidad y Exclusividad Garantizada
-              </div>
-              <p className="mt-6 text-xs text-mp-navy/50">
-                ¿Ya tienes cuenta?{" "}
-                <a href="/miembro" className="font-bold text-mp-navy underline">
-                  Inicia sesión aquí
-                </a>
-              </p>
-            </div>
-
-            <form className="space-y-4 bg-white p-10">
-              <div>
-                <label className="text-xs font-bold tracking-wide text-mp-navy/70">NOMBRE COMPLETO</label>
-                <input
-                  type="text"
-                  placeholder="Ej. Ana García"
-                  className="mt-1.5 w-full rounded-lg border border-black/10 px-3.5 py-2.5 text-sm text-mp-navy outline-none focus:border-mp-navy"
-                />
-              </div>
-              <div>
-                <label className="text-xs font-bold tracking-wide text-mp-navy/70">CORREO ELECTRÓNICO</label>
-                <input
-                  type="email"
-                  placeholder="ana@ejemplo.com"
-                  className="mt-1.5 w-full rounded-lg border border-black/10 px-3.5 py-2.5 text-sm text-mp-navy outline-none focus:border-mp-navy"
-                />
-              </div>
-              <label className="flex items-center gap-2 text-xs text-mp-navy/60">
-                <input type="checkbox" className="h-3.5 w-3.5" />
-                Acepto los términos de exclusividad y política de privacidad.
-              </label>
-              <button
-                type="submit"
-                className="w-full rounded-lg bg-mp-navy py-3 text-xs font-bold tracking-wide text-white transition hover:bg-mp-navy-light"
-              >
-                SOLICITAR MEMBRESÍA
-              </button>
-            </form>
-          </div>
-        </section>
+        <Pricing />
       </main>
 
-      <Footer />
-    </>
+      <footer className="border-t border-lv-outline-variant bg-lv-surface-container-lowest">
+        <div className="mx-auto flex max-w-[1280px] flex-wrap items-center justify-between gap-4 px-4 py-6 md:px-8">
+          <span className="text-body-sm text-lv-on-surface-variant">
+            © {new Date().getFullYear()} Loyvanta · Club de recompensas para plazas comerciales
+          </span>
+          <nav aria-label="Accesos" className="flex items-center gap-5">
+            <Link href="/miembro" className={navLink.replace("text-label-lg", "text-label-md")}>Portal de socio</Link>
+            <Link href="/comercio" className={navLink.replace("text-label-lg", "text-label-md")}>Locatarios</Link>
+            <Link href="/admin" className={navLink.replace("text-label-lg", "text-label-md")}>Administración</Link>
+          </nav>
+        </div>
+      </footer>
+    </div>
   );
 }

@@ -1,9 +1,10 @@
 import { useFocusEffect } from "@react-navigation/native";
-import React, { useCallback, useState } from "react";
-import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { api } from "../api/client";
+import React, { useCallback, useRef, useState } from "react";
+import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { api, isNoResponse, isUnauthorized, serverMessage } from "../api/client";
 import { HistoryItem, SubscriptionData } from "../api/types";
 import { useAuth } from "../context/AuthContext";
+import { confirmAsync, notify } from "../lib/dialogs";
 import { colors, radius, spacing, typography } from "../theme";
 
 export default function ProfileScreen() {
@@ -11,16 +12,35 @@ export default function ProfileScreen() {
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [subscription, setSubscription] = useState<SubscriptionData | null>(null);
   const [subLoading, setSubLoading] = useState(false);
+  const [subError, setSubError] = useState(false);
+  const [historyError, setHistoryError] = useState(false);
+  const cancelInFlight = useRef(false);
 
-  const loadSubscription = useCallback(() => {
-    api.get<SubscriptionData>("/subscription").then((res) => setSubscription(res.data));
+  const loadSubscription = useCallback(async () => {
+    try {
+      const res = await api.get<SubscriptionData>("/subscription");
+      setSubscription(res.data);
+      setSubError(false);
+    } catch {
+      setSubError(true);
+    }
+  }, []);
+
+  const loadHistory = useCallback(async () => {
+    try {
+      const res = await api.get<HistoryItem[]>("/wallet/history");
+      setHistory(res.data);
+      setHistoryError(false);
+    } catch {
+      setHistoryError(true);
+    }
   }, []);
 
   useFocusEffect(
     useCallback(() => {
-      api.get<HistoryItem[]>("/wallet/history").then((res) => setHistory(res.data));
+      loadHistory();
       loadSubscription();
-    }, [loadSubscription])
+    }, [loadHistory, loadSubscription])
   );
 
   async function handleSubscribe() {
@@ -28,20 +48,63 @@ export default function ProfileScreen() {
     try {
       const { data } = await api.post<{ url: string }>("/subscription/checkout");
       await Linking.openURL(data.url);
-    } catch (e: any) {
-      Alert.alert("No se pudo continuar", e?.response?.data?.error ?? "Intenta de nuevo más tarde.");
+    } catch (e) {
+      if (isUnauthorized(e)) return;
+      notify("No se pudo continuar", serverMessage(e) ?? "Intenta de nuevo más tarde.");
     } finally {
       setSubLoading(false);
     }
   }
 
   async function handleCancel() {
-    setSubLoading(true);
+    if (cancelInFlight.current) return;
+    cancelInFlight.current = true;
     try {
-      await api.post("/subscription/cancel");
-      loadSubscription();
+      const confirmed = await confirmAsync({
+        title: "¿Cancelar Loyvanta Elite?",
+        message:
+          "Ya no se te volverá a cobrar. Conservas los beneficios Elite hasta el fin del periodo que ya pagaste, y puedes reanudar antes de esa fecha.",
+        confirmText: "Cancelar suscripción",
+        cancelText: "Mantener Elite",
+        destructive: true,
+      });
+      if (!confirmed) return;
+
+      setSubLoading(true);
+      try {
+        await api.post("/subscription/cancel");
+        notify("Suscripción cancelada", "Ya no se renovará. Conservas Elite hasta el fin del periodo pagado.");
+      } catch (e) {
+        if (isUnauthorized(e)) return;
+        if (isNoResponse(e)) {
+          notify(
+            "No pudimos confirmar la cancelación",
+            "Revisa tu conexión. Actualizamos el estado de tu suscripción; revísalo antes de intentarlo de nuevo."
+          );
+        } else {
+          notify("No se pudo cancelar", serverMessage(e) ?? "Intenta de nuevo más tarde.");
+        }
+      }
+      await loadSubscription();
     } finally {
       setSubLoading(false);
+      cancelInFlight.current = false;
+    }
+  }
+
+  async function handleResume() {
+    if (cancelInFlight.current) return;
+    cancelInFlight.current = true;
+    setSubLoading(true);
+    try {
+      await api.post("/subscription/resume");
+      notify("Elite reanudado", "Tu membresía se renovará normalmente.");
+    } catch (e) {
+      if (!isUnauthorized(e)) notify("No se pudo reanudar", serverMessage(e) ?? "Intenta de nuevo más tarde.");
+    } finally {
+      await loadSubscription();
+      setSubLoading(false);
+      cancelInFlight.current = false;
     }
   }
 
@@ -53,6 +116,15 @@ export default function ProfileScreen() {
       <Text style={styles.name}>{user?.name}</Text>
       <Text style={styles.email}>{user?.email}</Text>
 
+      {subError && !subscription && (
+        <View style={styles.errorCard}>
+          <Text style={styles.errorText}>No pudimos cargar tu suscripción.</Text>
+          <Pressable style={styles.retryButton} onPress={loadSubscription} accessibilityRole="button">
+            <Text style={styles.retryText}>Reintentar</Text>
+          </Pressable>
+        </View>
+      )}
+
       {subscription && (
         <View style={styles.eliteCard}>
           {subscription.isElite ? (
@@ -60,13 +132,19 @@ export default function ProfileScreen() {
               <Text style={styles.eliteBadge}>★ LOYVANTA ELITE ACTIVA</Text>
               {subscription.renewsAt && (
                 <Text style={styles.eliteText}>
-                  Se renueva el{" "}
+                  {subscription.cancelAtPeriodEnd ? "Tu Elite sigue activo hasta el " : "Se renueva el "}
                   {new Date(subscription.renewsAt).toLocaleDateString("es-MX", { day: "2-digit", month: "long" })}
                 </Text>
               )}
-              <Pressable style={styles.eliteButtonOutline} onPress={handleCancel} disabled={subLoading}>
-                <Text style={styles.eliteButtonOutlineText}>{subLoading ? "..." : "Cancelar suscripción"}</Text>
-              </Pressable>
+              {subscription.cancelAtPeriodEnd ? (
+                <Pressable style={styles.eliteButton} onPress={handleResume} disabled={subLoading} accessibilityRole="button">
+                  <Text style={styles.eliteButtonText}>{subLoading ? "..." : "Reanudar Elite"}</Text>
+                </Pressable>
+              ) : (
+                <Pressable style={styles.eliteButtonOutline} onPress={handleCancel} disabled={subLoading} accessibilityRole="button">
+                  <Text style={styles.eliteButtonOutlineText}>{subLoading ? "..." : "Cancelar suscripción"}</Text>
+                </Pressable>
+              )}
             </>
           ) : (
             <>
@@ -85,7 +163,16 @@ export default function ProfileScreen() {
       )}
 
       <Text style={styles.sectionTitle}>Historial</Text>
-      {history.length === 0 && <Text style={styles.emptyText}>Aún no hay movimientos.</Text>}
+      {historyError ? (
+        <View style={styles.errorCard}>
+          <Text style={styles.errorText}>No pudimos cargar tu historial.</Text>
+          <Pressable style={styles.retryButton} onPress={loadHistory} accessibilityRole="button">
+            <Text style={styles.retryText}>Reintentar</Text>
+          </Pressable>
+        </View>
+      ) : (
+        history.length === 0 && <Text style={styles.emptyText}>Aún no hay movimientos.</Text>
+      )}
       {history.map((h) => (
         <View key={h.id} style={styles.historyRow}>
           <View style={styles.historyInfo}>
@@ -179,4 +266,22 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.xl,
   },
   logoutText: { color: colors.danger, fontWeight: "700" },
+  errorCard: {
+    width: "100%",
+    alignItems: "center",
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.md,
+    marginBottom: spacing.lg,
+  },
+  errorText: { color: colors.textSecondary, fontSize: 13, textAlign: "center", marginBottom: spacing.sm },
+  retryButton: {
+    backgroundColor: colors.primary,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+    borderRadius: radius.sm,
+  },
+  retryText: { color: colors.textOnPrimary, fontWeight: "700" },
 });

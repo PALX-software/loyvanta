@@ -45,6 +45,10 @@ npx prisma migrate status
 
 Detenerse si hay diferencias o si se detectan cambios concurrentes. No usar `migrate deploy` hasta completar y verificar la línea base. Guardar la URL de migraciones por separado de `DATABASE_URL` del runtime.
 
+Las migraciones posteriores a la línea base (`20261222203910_points_multiplier`, `20261222230000_fraud_alerts` y `20261223010000_fraud_alert_events`) sí cambian el esquema y se aplican después, con el mismo entorno autorizado. La segunda crea la tabla `FraudAlert` (alertas antifraude, solo identificadores y cifras): habilitar RLS en ella y conceder a `loyvanta_runtime` únicamente `SELECT`, `INSERT` y `UPDATE`, igual que en las demás tablas del runtime. La tercera crea `FraudAlertEvent` (bitácora de quién marcó o reabrió cada alerta; solo se insertan filas): habilitar RLS y conceder a `loyvanta_runtime` únicamente `SELECT` e `INSERT`.
+
+Los límites diarios antifraude de compras se miden en pesos gastados por socio y se configuran con `PURCHASE_MXN_DAILY_LIMIT_PER_STORE` (150000 por defecto), `PURCHASE_MXN_DAILY_LIMIT_PER_MEMBER` (300000) y `PURCHASES_DAILY_LIMIT_PER_STORE` (10); ver `server/.env.example`. El límite por tienda no debe quedar por debajo de 100000, el ticket máximo que acepta la caja. Las variables anteriores `PURCHASE_POINTS_DAILY_LIMIT_*` ya no se leen.
+
 ## Hosting de prueba: Render Free
 
 El archivo [render.yaml](render.yaml) define un único Web Service Docker en el plan Free, sin disco, bases adicionales ni despliegues automáticos. La imagen ya usa Node.js 22. Render genera un JWT secreto y deja el resto de las credenciales para introducir en su propia configuración protegida. No aplicar el Blueprint hasta disponer de un proyecto Supabase dedicado y auditado, una cuenta de conexión restringida y la identidad de Storage. Confirmar que el importe que muestra Render es $0 antes de aceptar; si pide un plan de pago, detenerse. Render Free puede suspenderse por inactividad y no es una garantía de servicio comercial.
@@ -61,6 +65,13 @@ El archivo [render.yaml](render.yaml) define un único Web Service Docker en el 
 - Origen web previsto: `https://loyvanta.com.mx`; `www.loyvanta.com.mx` será redirigido al dominio principal después de que se configure el sitio. API: usar el origen HTTPS real del hosting, y opcionalmente `api.loyvanta.com.mx` solo después de verificar soporte de dominio personalizado, TLS y el servicio.
 - Correo previsto: `hola@loyvanta.com.mx` y alias `soporte@loyvanta.com.mx`. Zoho Mail ofrece una modalidad gratuita para un dominio; completar el alta con el titular, verificar el dominio y copiar exclusivamente los registros de verificación, MX, SPF y DKIM que indique su consola. Agregar DMARC y comprobar envío/recepción antes de usar la dirección para servicios. No mezclar los MX de Zoho con Cloudflare Email Routing ni contratar otro plan sin autorización.
 - Ninguno de los hosts web/API ni los buzones previstos se considera operativo hasta tener comprobaciones reales de HTTPS y correo. La compra del dominio no crea automáticamente el alojamiento ni el buzón.
+
+## Publicación temporal de la landing (23 de diciembre de 2026)
+
+- Por indicación del titular, la landing se publica en `https://loyvanta.zeqhora.com` mientras se prepara `loyvanta.com.mx`. Excepción única en la zona de Zeqhora: un registro CNAME `loyvanta` → `loyvanta.pages.dev` (proxied). No se modificó ningún otro registro ni el proyecto Pages `zeqhora`.
+- Proyecto Cloudflare Pages propio: `loyvanta` (`loyvanta.pages.dev`), conectado a **PALX-software/loyvanta**, directorio `web`, salida `out`, variables `LOYVANTA_STATIC_EXPORT=1`, `NODE_VERSION=22` y `NEXT_PUBLIC_API_URL=https://api.loyvanta.com.mx` (origen previsto; la API aún no está desplegada, así que los portales no pueden iniciar sesión).
+- Rama de producción temporal: `claude/pensive-lamport-b11bz9` (PR #11). Al integrar el PR, cambiarla a `master`.
+- Ningún dato de Loyvanta se comparte con Zeqhora: es solo un nombre de host para archivos estáticos.
 
 ## Cloudflare Pages y API
 
@@ -94,7 +105,7 @@ La API dispone de un contenedor Node.js 22 / Prisma que se puede construir desde
 | Web | `LOYVANTA_STATIC_EXPORT=1` | Activa la exportación estática para Cloudflare Pages. |
 | Móvil | `EXPO_PUBLIC_API_URL` | URL HTTPS pública del API. |
 
-`ALLOW_SELF_SCAN` nunca debe habilitarse en producción. Stripe y el asistente permanecen deshabilitados mientras no existan claves configuradas de forma segura. Los proveedores de imágenes local y Supabase están implementados. Antes de usar el proveedor Supabase, completa la configuración y las pruebas reales de [Storage privado](infra/supabase/storage-setup.md). El frontend mantiene las URLs `/uploads/<nombre>` y nunca recibe credenciales de Storage.
+Stripe y el asistente permanecen deshabilitados mientras no existan claves configuradas de forma segura. Los proveedores de imágenes local y Supabase están implementados. Antes de usar el proveedor Supabase, completa la configuración y las pruebas reales de [Storage privado](infra/supabase/storage-setup.md). El frontend mantiene las URLs `/uploads/<nombre>` y nunca recibe credenciales de Storage.
 
 ## Lista de verificación
 

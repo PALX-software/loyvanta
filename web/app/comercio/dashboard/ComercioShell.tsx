@@ -1,9 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { useEffect } from "react";
-import { clearToken, getToken, RETAILER_TOKEN_KEY } from "../../lib/api";
+import { usePathname } from "next/navigation";
+import { clearSession, useRoleSession } from "../../lib/session";
 
 const navItems = [
   { href: "/comercio/dashboard", icon: "📊", label: "Analytics" },
@@ -19,16 +18,17 @@ function isActive(pathname: string, href: string, root = "/comercio/dashboard") 
 }
 
 export default function ComercioShell({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname();
-  const router = useRouter();
+  // Desmonta la vista si la sesión se cierra, vence o cambia en esta u otra pestaña.
+  const active = useRoleSession("retailer");
+  if (!active) return null;
+  return <ComercioDashboard>{children}</ComercioDashboard>;
+}
 
-  useEffect(() => {
-    if (!getToken(RETAILER_TOKEN_KEY)) router.replace("/comercio");
-  }, [router]);
+function ComercioDashboard({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
 
   function logout() {
-    clearToken(RETAILER_TOKEN_KEY);
-    router.replace("/comercio");
+    clearSession("retailer");
   }
 
   return (
@@ -78,6 +78,7 @@ export default function ComercioShell({ children }: { children: React.ReactNode 
             <button
               onClick={logout}
               title="Cerrar sesión"
+              aria-label="Cerrar sesión (RT)"
               className="flex h-9 w-9 items-center justify-center rounded-full bg-black text-xs font-bold text-white"
             >
               RT

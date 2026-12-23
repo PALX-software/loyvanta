@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import SessionNotice from "../components/SessionNotice";
+import { loginErrorMessage } from "../lib/loginError";
 import { apiFetch, MEMBER_TOKEN_KEY, setToken } from "../lib/api";
 
 export default function MemberLoginPage() {
@@ -23,7 +25,7 @@ export default function MemberLoginPage() {
       setToken(MEMBER_TOKEN_KEY, data.token);
       router.push("/miembro/dashboard");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Error al iniciar sesión");
+      setError(loginErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -36,10 +38,13 @@ export default function MemberLoginPage() {
         <h1 className="mt-1 text-xl font-bold text-mp-navy">Mi Membresía</h1>
         <p className="mt-1 text-sm text-mp-navy/50">Accede a tus puntos, beneficios y recompensas.</p>
 
+        <SessionNotice />
+
         <div className="mt-6 space-y-4">
           <div>
-            <label className="text-xs font-semibold text-mp-navy/70">Correo</label>
+            <label htmlFor="login-email" className="text-xs font-semibold text-mp-navy/70">Correo</label>
             <input
+              id="login-email"
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -47,8 +52,9 @@ export default function MemberLoginPage() {
             />
           </div>
           <div>
-            <label className="text-xs font-semibold text-mp-navy/70">Contraseña</label>
+            <label htmlFor="login-password" className="text-xs font-semibold text-mp-navy/70">Contraseña</label>
             <input
+              id="login-password"
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -56,7 +62,7 @@ export default function MemberLoginPage() {
             />
           </div>
 
-          {error && <p className="text-xs font-semibold text-red-600">{error}</p>}
+          {error && <p role="alert" className="text-xs font-semibold text-red-600">{error}</p>}
 
           <button
             type="submit"

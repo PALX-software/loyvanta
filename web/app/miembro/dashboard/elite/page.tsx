@@ -3,14 +3,19 @@
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { apiFetch, MEMBER_TOKEN_KEY } from "../../../lib/api";
+import { LoadingState } from "../../../lib/resource";
 
 interface SubscriptionData {
   status: "NONE" | "ACTIVE" | "CANCELED" | "PAST_DUE";
   isElite: boolean;
   renewsAt: string | null;
+  cancelAtPeriodEnd?: boolean;
   priceMxn: number;
   configured: boolean;
 }
+
+const formatDate = (iso: string) =>
+  new Date(iso).toLocaleDateString("es-MX", { day: "2-digit", month: "long", year: "numeric" });
 
 const BENEFITS = [
   "2x puntos en todas tus compras, sin importar tu nivel",
@@ -34,9 +39,17 @@ function EliteContent() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [banner, setBanner] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+
+  function retry() {
+    setLoadFailed(false);
+    load();
+  }
 
   function load() {
-    apiFetch<SubscriptionData>("/subscription", MEMBER_TOKEN_KEY).then(setSub);
+    apiFetch<SubscriptionData>("/subscription", MEMBER_TOKEN_KEY)
+      .then(setSub)
+      .catch(() => setLoadFailed(true));
   }
 
   useEffect(() => {
@@ -80,16 +93,38 @@ function EliteContent() {
   }
 
   async function cancel() {
+    const confirmed = window.confirm(
+      "¿Cancelar tu suscripción Loyvanta Elite?\n\nYa no se te volverá a cobrar. Conservas los beneficios Elite (incluido el 2x en puntos) hasta el fin del periodo que ya pagaste."
+    );
+    if (!confirmed) return;
+    setError(null);
     setLoading(true);
     try {
       await apiFetch("/subscription/cancel", MEMBER_TOKEN_KEY, { method: "POST" });
       load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo cancelar la suscripción");
     } finally {
       setLoading(false);
     }
   }
 
-  if (!sub) return <div className="p-10 text-mp-navy/60">Cargando...</div>;
+  async function resume() {
+    setError(null);
+    setLoading(true);
+    try {
+      await apiFetch("/subscription/resume", MEMBER_TOKEN_KEY, { method: "POST" });
+      load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo reanudar la suscripción");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  if (!sub) {
+    return <div className="p-10"><LoadingState resource={{ failed: loadFailed, reload: retry }} label="tu membresía" /></div>;
+  }
 
   return (
     <div className="mx-auto max-w-2xl px-8 py-10">
@@ -111,7 +146,9 @@ function EliteContent() {
               <p className="mt-4 text-2xl font-bold">Eres miembro Elite</p>
               {sub.renewsAt && (
                 <p className="mt-1 text-sm text-white/60">
-                  Se renueva el {new Date(sub.renewsAt).toLocaleDateString("es-MX", { day: "2-digit", month: "long", year: "numeric" })}
+                  {sub.cancelAtPeriodEnd
+                    ? `Tu Elite sigue activo hasta el ${formatDate(sub.renewsAt)}. Después ya no se renovará.`
+                    : `Se renueva el ${formatDate(sub.renewsAt)}`}
                 </p>
               )}
             </>
@@ -141,14 +178,27 @@ function EliteContent() {
 
           {error && <p className="mt-4 text-xs font-semibold text-red-300">{error}</p>}
 
-          {sub.isElite ? (
+          {sub.isElite && sub.cancelAtPeriodEnd ? (
             <button
-              onClick={cancel}
+              onClick={resume}
               disabled={loading}
-              className="mt-8 w-full rounded-lg border border-white/20 py-3 text-sm font-bold hover:bg-white/10 disabled:opacity-60"
+              className="mt-8 w-full rounded-lg bg-mp-gold py-3 text-sm font-bold text-mp-navy hover:opacity-90 disabled:opacity-40"
             >
-              {loading ? "Cancelando..." : "Cancelar suscripción"}
+              {loading ? "Reanudando..." : "Reanudar Loyvanta Elite"}
             </button>
+          ) : sub.isElite ? (
+            <>
+              <button
+                onClick={cancel}
+                disabled={loading}
+                className="mt-8 w-full rounded-lg border border-white/20 py-3 text-sm font-bold hover:bg-white/10 disabled:opacity-60"
+              >
+                {loading ? "Cancelando..." : "Cancelar suscripción"}
+              </button>
+              <p className="mt-2 text-center text-xs text-white/50">
+                Al cancelar conservas Elite hasta el fin del periodo pagado y ya no se renueva.
+              </p>
+            </>
           ) : (
             <button
               onClick={subscribe}

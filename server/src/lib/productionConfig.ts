@@ -44,7 +44,4 @@ export function assertProductionEnvironment(env: NodeJS.ProcessEnv = process.env
   if (storage.provider === "supabase" && new URL(storage.origin).hostname === sharedProjectRef + ".supabase.co") {
     throw new Error("Use a separate, audited Loyvanta Storage project; the shared Zeqhora Auth policies have not been cleared.");
   }
-  if (env.ALLOW_SELF_SCAN === "true") {
-    throw new Error("ALLOW_SELF_SCAN is forbidden in production.");
-  }
 }

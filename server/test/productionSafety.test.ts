@@ -56,8 +56,7 @@ describe("production config", () => {
     expect(() => assertProductionEnvironment({ ...valid, LOCAL_UPLOADS_PERSISTENT: "false" })).toThrow();
     expect(() => assertProductionEnvironment({ ...valid, IMAGE_STORAGE: "supabase" })).toThrow();
   });
-  it("rejects public self-scan, short JWT secrets, and HTTP origins", () => {
-    expect(() => assertProductionEnvironment({ ...valid, ALLOW_SELF_SCAN: "true" })).toThrow();
+  it("rejects short JWT secrets, and HTTP origins", () => {
     expect(() => assertProductionEnvironment({ ...valid, JWT_SECRET: "change-me" })).toThrow();
     expect(() => assertProductionEnvironment({ ...valid, CLIENT_URL: "http://loyvanta.example.com" })).toThrow();
   });

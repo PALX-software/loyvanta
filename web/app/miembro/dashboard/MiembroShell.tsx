@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { usePathname } from "next/navigation";
+import { useRoleSession } from "../../lib/session";
 import { tierLabels } from "../../lib/theme";
-import { clearMemberSession, readMemberSession, subscribeToSession, useMemberResource, WalletContext, type WalletData } from "./memberData";
+import { clearMemberSession, useMemberResource, WalletContext, type WalletData } from "./memberData";
 
 const navItems = [
   { href: "/miembro/dashboard", icon: "🏠", label: "Inicio" },
@@ -20,14 +20,7 @@ function isActive(pathname: string, href: string, root = "/miembro/dashboard") {
 }
 
 export default function MiembroShell({ children }: { children: React.ReactNode }) {
-  const router = useRouter();
-  const [initialSession] = useState(readMemberSession);
-  const session = useSyncExternalStore<string | null | undefined>(subscribeToSession, readMemberSession, () => undefined);
-  const active = !!session && session === initialSession;
-
-  useEffect(() => {
-    if (session !== undefined && !active) router.replace("/miembro");
-  }, [session, active, router]);
+  const active = useRoleSession("member");
 
   // Desmonta también los diálogos y el historial al cambiar la cuenta en otra pestaña.
   if (!active) return null;
