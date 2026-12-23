@@ -6,6 +6,7 @@ import { prisma } from "../lib/prisma";
 import { loginRateLimit } from "../lib/authRateLimit";
 import { DUMMY_PASSWORD_HASH } from "../lib/plazas";
 import { generateTotpSecret, otpauthUri, verifyTotp } from "../lib/totp";
+import { decryptTotpSecret, encryptTotpSecret } from "../lib/totpSecretBox";
 import { writeAudit } from "../lib/audit";
 import { createRateLimiter } from "../assistant/rateLimit";
 import {
@@ -36,7 +37,9 @@ const loginSchema = z.object({
 });
 
 /** Accepts a TOTP code once: the step must be newer than the last one used (no replay). */
-async function consumeTotp(superAdminId: string, secret: string, code: string) {
+async function consumeTotp(superAdminId: string, storedSecret: string, code: string) {
+  const secret = decryptTotpSecret(storedSecret);
+  if (!secret) return false;
   const step = verifyTotp(secret, code);
   if (step === null) return false;
   const { count } = await prisma.superAdmin.updateMany({
@@ -57,17 +60,27 @@ router.post("/login", superAdminLoginLimit, async (req, res) => {
 
   // First sign-in (or after a reset): set up TOTP and replace the temporary password.
   if (!account.totpEnabledAt || !account.totpSecret || account.mustChangePassword) {
-    return res.json({ setupRequired: true, setupToken: signSuperAdminSetupToken(account.id), totpConfigured: !!account.totpEnabledAt });
+    return res.json({
+      setupRequired: true,
+      setupToken: signSuperAdminSetupToken(account.id, account.passwordChangedAt),
+      totpConfigured: !!account.totpEnabledAt,
+      passwordChangeRequired: account.mustChangePassword,
+    });
   }
-  // 401 so that each attempt without a valid code counts towards the limit above.
-  if (!code) return res.status(401).json({ error: "Ingresa el código de tu app de autenticación.", code: "TOTP_REQUIRED" });
+  // Asking for the code is not a failed attempt (the password was right). This confirms a
+  // correct password to whoever has it: accepted and documented in the ADR; the code is
+  // still required and wrong codes count towards the limit.
+  if (!code) {
+    res.locals.notALoginFailure = true;
+    return res.status(401).json({ error: "Ingresa el código de tu app de autenticación.", code: "TOTP_REQUIRED" });
+  }
   if (!(await consumeTotp(account.id, account.totpSecret, code))) {
     return res.status(401).json({ error: "El código no es válido o ya se usó. Espera el siguiente.", code: "TOTP_INVALID" });
   }
 
   await prisma.$transaction((tx) => writeAudit(tx, { superAdminId: account.id, action: "LOGIN", ip: req.ip }));
   res.set("Cache-Control", "no-store");
-  res.json({ token: signSuperAdminToken(account.id), superAdmin: { id: account.id, name: account.name, email: account.email } });
+  res.json({ token: signSuperAdminToken(account.id, account.passwordChangedAt), superAdmin: { id: account.id, name: account.name, email: account.email } });
 });
 
 // Generates the TOTP secret and shows it once (otpauth URI for the QR code). Calling it again
@@ -78,7 +91,7 @@ router.post("/setup/totp", requireSuperAdminSetup, async (req: SuperAdminRequest
     return res.status(409).json({ error: "Tu segundo factor ya está configurado.", code: "TOTP_ALREADY_CONFIGURED" });
   }
   const secret = generateTotpSecret();
-  await prisma.superAdmin.update({ where: { id: account.id }, data: { totpSecret: secret, totpLastStep: null } });
+  await prisma.superAdmin.update({ where: { id: account.id }, data: { totpSecret: encryptTotpSecret(secret), totpLastStep: null } });
   res.set("Cache-Control", "no-store");
   res.json({ secret, otpauthUri: otpauthUri(account.email, secret) });
 });
@@ -110,20 +123,22 @@ router.post("/setup/complete", requireSuperAdminSetup, async (req: SuperAdminReq
     return res.status(400).json({ error: "El código no es válido o ya se usó. Revisa la hora de tu teléfono y vuelve a intentar.", code: "TOTP_INVALID" });
   }
 
-  await prisma.$transaction(async (tx) => {
-    await tx.superAdmin.update({
+  const updated = await prisma.$transaction(async (tx) => {
+    const row = await tx.superAdmin.update({
       where: { id: account.id },
       data: {
         totpEnabledAt: account.totpEnabledAt ?? new Date(),
         ...(account.mustChangePassword && newPassword
-          ? { passwordHash: await bcrypt.hash(newPassword, 12), mustChangePassword: false }
+          ? { passwordHash: await bcrypt.hash(newPassword, 12), mustChangePassword: false, passwordChangedAt: new Date() }
           : {}),
       },
+      select: { passwordChangedAt: true },
     });
     await writeAudit(tx, { superAdminId: account.id, action: "SETUP_COMPLETE", ip: req.ip });
+    return row;
   });
   res.set("Cache-Control", "no-store");
-  res.json({ token: signSuperAdminToken(account.id), superAdmin: { id: account.id, name: account.name, email: account.email } });
+  res.json({ token: signSuperAdminToken(account.id, updated.passwordChangedAt), superAdmin: { id: account.id, name: account.name, email: account.email } });
 });
 
 router.get("/me", requireSuperAdmin, async (req: SuperAdminRequest, res) => {
