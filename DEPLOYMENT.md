@@ -70,7 +70,7 @@ El archivo [render.yaml](render.yaml) define un único Web Service Docker en el 
 
 - Por indicación del titular, la landing se publica en `https://loyvanta.zeqhora.com` mientras se prepara `loyvanta.com.mx`. Excepción única en la zona de Zeqhora: un registro CNAME `loyvanta` → `loyvanta.pages.dev` (proxied). No se modificó ningún otro registro ni el proyecto Pages `zeqhora`.
 - Proyecto Cloudflare Pages propio: `loyvanta` (`loyvanta.pages.dev`), conectado a **PALX-software/loyvanta**, directorio `web`, salida `out`, variables `LOYVANTA_STATIC_EXPORT=1`, `NODE_VERSION=22` y `NEXT_PUBLIC_API_URL=https://api.loyvanta.com.mx` (origen previsto; la API aún no está desplegada, así que los portales no pueden iniciar sesión).
-- Rama de producción temporal: `claude/pensive-lamport-b11bz9` (PR #11). Al integrar el PR, cambiarla a `master`.
+- Rama de producción: `master` (cada integración a `master` se publica sola).
 - Ningún dato de Loyvanta se comparte con Zeqhora: es solo un nombre de host para archivos estáticos.
 
 ## Cloudflare Pages y API
