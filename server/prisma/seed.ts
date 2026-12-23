@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import "dotenv/config";
 import { assertLocalDatabaseUrl } from "../src/lib/databaseSafety";
 import { DEMO_SUPERADMIN_TOTP_SECRET } from "./demoSecrets";
+import { encryptTotpSecret } from "../src/lib/totpSecretBox";
 
 if (process.env.NODE_ENV === "production") throw new Error("La carga de datos de demostración está desactivada en producción.");
 // The web e2e suite (web/e2e) seeds its own isolated database with the same demo data.
@@ -356,7 +357,7 @@ async function main() {
       email: "superadmin@demo.com",
       passwordHash: await bcrypt.hash("demo-superadmin-1234", 10),
       mustChangePassword: false,
-      totpSecret: DEMO_SUPERADMIN_TOTP_SECRET,
+      totpSecret: encryptTotpSecret(DEMO_SUPERADMIN_TOTP_SECRET),
       totpEnabledAt: new Date(),
     },
   });
