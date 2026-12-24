@@ -24,11 +24,27 @@ test("plataforma: registra el folio de un cobro con datos fiscales y el de una f
     }
     return route.fulfill({ headers: cors, json: { page: 1, pages: 1, total: pending.length, payments: pending } });
   });
+  let sentAt: string | null = null;
+  await page.route(/\/superadmin\/billing\/renewals/, (route) => {
+    if (route.request().method() === "POST") {
+      sentAt = "2027-01-18T18:00:00Z";
+      return route.fulfill({ headers: cors, json: { sent: 1, failed: 0, withoutAccount: 0, remaining: 0 } });
+    }
+    const renewal = { id: "r", plaza: "Plaza Alameda", store: "Café Norte", planName: "Plan Pro", total: 684.4, renewsAt: "2027-01-24T18:00:00Z", sentAt, due: !sentAt, late: false };
+    return route.fulfill({ headers: cors, json: { mailReady: true, renewals: [renewal] } });
+  });
   await page.addInitScript(() => sessionStorage.setItem("loyvanta_superadmin_token", "prueba"));
   await page.goto("/superadmin/facturacion");
 
   await page.getByRole("button", { name: "Comprobar cobros en Mercado Pago" }).click();
   await expect(page.getByText("Los cobros están al día con Mercado Pago.")).toBeVisible();
+
+  const renewals = page.getByRole("region", { name: "Próximas renovaciones" });
+  await expect(renewals.getByText("Aviso pendiente")).toBeVisible();
+  await renewals.getByRole("button", { name: "Enviar avisos pendientes" }).click();
+  await expect(page.getByText("Se envió 1 aviso.")).toBeVisible();
+  await expect(renewals.getByText("Avisado el 18 de enero")).toBeVisible();
+  await expect(renewals.getByRole("button")).toHaveCount(0);
 
   const first = page.getByRole("listitem").filter({ hasText: "Raíz Bienestar" });
   await first.getByLabel("Folio fiscal (UUID)").fill(UUID);

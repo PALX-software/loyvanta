@@ -2,6 +2,8 @@ import { NextFunction, Response, Router } from "express";
 import { z } from "zod";
 import { stopRenewals, syncBusinessSubscription } from "../lib/businessBilling";
 import { checkPayments, platformPayments, recordInvoice, RFC } from "../lib/businessInvoicing";
+import { isMailConfigured } from "../lib/mail";
+import { sendRenewalNotices, upcomingRenewals } from "../lib/renewalNotices";
 import { isMercadoPagoConfigured } from "../lib/mercadopago";
 import { validationErrorBody } from "../lib/validationError";
 import { OPEN_ACCOUNT } from "../lib/memberAccount";
@@ -238,6 +240,17 @@ router.get("/billing/payments", async (req, res) => {
 router.post("/billing/check", async (_req, res) => {
   if (!isMercadoPagoConfigured()) return res.status(503).json({ error: "Mercado Pago no está configurado.", code: "MERCADOPAGO_UNAVAILABLE" });
   res.json(await checkPayments(syncBusinessSubscription));
+});
+
+// Avisos de renovación: qué se renueva pronto y si ya se avisó.
+router.get("/billing/renewals", async (_req, res) => {
+  res.json({ mailReady: isMailConfigured(), renewals: await upcomingRenewals() });
+});
+
+// Respaldo manual de la tarea diaria.
+router.post("/billing/renewals/notify", async (_req, res) => {
+  if (!isMailConfigured()) return res.status(503).json({ error: "El correo de Loyvanta no está configurado.", code: "MAIL_UNAVAILABLE" });
+  res.json(await sendRenewalNotices());
 });
 
 const folio = z.string().trim().toUpperCase().regex(/^[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}$/, "escribe los 36 caracteres del folio fiscal");

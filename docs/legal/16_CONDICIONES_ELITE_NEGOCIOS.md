@@ -28,7 +28,7 @@ El pago se hace en Mercado Pago, con tarjeta o saldo. El primer cobro ocurre al 
 
 Antes de pagar se muestra el total, la periodicidad y la renovación, y se pide tu autorización expresa en una casilla que no viene marcada.
 
-Te avisaremos al menos cinco días naturales antes de cada renovación, para que puedas cancelar sin penalización. [DECIDIR 2: medio del aviso. **El sistema todavía no lo envía: no publicar esta cláusula hasta que funcione**]
+Te avisaremos por correo al menos cinco días naturales antes de cada renovación, para que puedas cancelar sin penalización. El aviso llega a la cuenta con la que se administra el local o, si paga la plaza, a su administración. [DECIDIR 2: servicio de correo. **El envío está construido y apagado: no publicar esta cláusula hasta activarlo**]
 
 Si la renovación no puede cobrarse, conservas el plan tres días mientras Mercado Pago reintenta. Después aparece como pago atrasado y se suspenden las funciones exclusivas del Plan Pro. La suscripción no se cancela sola: si ya no la quieres, cancélala.
 
@@ -71,7 +71,7 @@ Se aplican las leyes de México. Estas condiciones no limitan los derechos que l
 | # | Pregunta | Propuesta para empezar |
 |---|---|---|
 | 1 | ¿Un local sin plan puede seguir usando Loyvanta? | Sí, con lo mismo que Plan Básico, durante un periodo de aviso con fecha de fin |
-| 2 | ¿Cómo se avisa cada renovación con cinco días? | Correo automático desde hola@loyvanta.com.mx; falta construirlo |
+| 2 | ¿Cómo se avisa cada renovación con cinco días? | Correo automático desde siete días antes. Falta elegir el servicio que lo envía (cualquiera con SMTP) y la dirección remitente |
 | 3 | Si se desactiva el local o se suspende la plaza, ¿se devuelve lo no usado? | Sí, en proporción, si no fue por incumplimiento del cliente |
 | 4 | Si el cliente cancela un plan anual, ¿se devuelve algo? | Devolución total en los primeros 14 días; después, sin devolución y con servicio hasta el fin |
 | 5 | ¿En cuánto tiempo se factura? | El mismo día del cobro (ver la nota fiscal) |

@@ -95,12 +95,15 @@ model BusinessSubscription {
   // Terms the payer accepted at checkout (both or none).
   termsVersion           String?
   termsAcceptedAt        DateTime?
+  // Next charge as reported by Mercado Pago; currentPeriodEnd is how long the plan is kept.
+  nextChargeAt           DateTime?
   // Last time the platform re-read its charges from Mercado Pago.
   paymentsCheckedAt      DateTime?
   createdAt              DateTime  @default(now())
   updatedAt              DateTime  @default(now()) @updatedAt
 
   payments BusinessPayment[]
+  notices  BusinessRenewalNotice[]
 
   @@unique([id, plazaId])
   @@index([plazaId])
@@ -130,26 +133,45 @@ model BusinessTaxProfile {
 // One approved (or later refunded) Mercado Pago charge and the CFDI issued for it outside
 // Loyvanta. status: APPROVED | REFUNDED | CHARGED_BACK. The three invoice columns go together.
 model BusinessPayment {
-  id                String               @id @default(cuid())
-  plazaId           String
-  plaza             Plaza                @relation(fields: [plazaId], references: [id])
-  subscriptionId    String
-  subscription      BusinessSubscription @relation(fields: [subscriptionId, plazaId], references: [id, plazaId], onDelete: Restrict)
-  providerPaymentId String               @unique
-  amountCents       Int
-  status            String
-  paidAt            DateTime
-  invoiceUuid       String?
-  invoiceTaxId      String?
-  invoicedAt        DateTime?
+  id                   String               @id @default(cuid())
+  plazaId              String
+  plaza                Plaza                @relation(fields: [plazaId], references: [id])
+  subscriptionId       String
+  subscription         BusinessSubscription @relation(fields: [subscriptionId, plazaId], references: [id, plazaId], onDelete: Restrict)
+  providerPaymentId    String               @unique
+  amountCents          Int
+  status               String
+  paidAt               DateTime
+  invoiceUuid          String?
+  invoiceTaxId         String?
+  invoicedAt           DateTime?
   // Folios that a correction replaced, oldest first.
-  replacedInvoiceUuids String[]           @default([])
-  createdAt         DateTime             @default(now())
-  updatedAt         DateTime             @default(now()) @updatedAt
+  replacedInvoiceUuids String[]             @default([])
+  createdAt            DateTime             @default(now())
+  updatedAt            DateTime             @default(now()) @updatedAt
 
   @@index([plazaId])
   @@index([subscriptionId])
   @@index([paidAt])
+}
+
+// E-mail sent before an automatic renewal: proof of what was announced, to whom and when.
+// Without sentAt the delivery is in progress or failed.
+model BusinessRenewalNotice {
+  id             String               @id @default(cuid())
+  plazaId        String
+  plaza          Plaza                @relation(fields: [plazaId], references: [id])
+  subscriptionId String
+  subscription   BusinessSubscription @relation(fields: [subscriptionId, plazaId], references: [id, plazaId], onDelete: Restrict)
+  renewsAt       DateTime
+  amountCents    Int
+  recipients     String[]
+  claimedAt      DateTime
+  sentAt         DateTime?
+  createdAt      DateTime             @default(now())
+
+  @@index([plazaId])
+  @@index([subscriptionId, renewsAt])
 }
 
 // Plaza administrator. Several admins may share a plaza; the e-mail stays globally unique
@@ -212,21 +234,22 @@ model Plaza {
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
-  admins               Admin[]
-  stores               Store[]
-  users                User[]
-  coupons              Coupon[]
-  promotions           Promotion[]
-  promotionRedemptions PromotionRedemption[]
-  userCoupons          UserCoupon[]
-  transactions         PointsTransaction[]
-  fraudAlerts          FraudAlert[]
-  fraudAlertEvents     FraudAlertEvent[]
-  assistantRuns        AssistantRun[]
-  auditLogs            SuperAdminAuditLog[]
-  subscriptions        BusinessSubscription[]
-  payments             BusinessPayment[]
-  taxProfiles          BusinessTaxProfile[]
+  admins                Admin[]
+  stores                Store[]
+  users                 User[]
+  coupons               Coupon[]
+  promotions            Promotion[]
+  promotionRedemptions  PromotionRedemption[]
+  userCoupons           UserCoupon[]
+  transactions          PointsTransaction[]
+  fraudAlerts           FraudAlert[]
+  fraudAlertEvents      FraudAlertEvent[]
+  assistantRuns         AssistantRun[]
+  auditLogs             SuperAdminAuditLog[]
+  subscriptions         BusinessSubscription[]
+  payments              BusinessPayment[]
+  taxProfiles           BusinessTaxProfile[]
+  renewalNotices        BusinessRenewalNotice[]
 }
 
 model Retailer {
