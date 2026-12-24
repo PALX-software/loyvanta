@@ -3,6 +3,7 @@
 import { LogoutIcon } from "../../../components/portal/icons";
 import { amberPill, card, outlineButton, page, pageTitle } from "../../../components/portal/styles";
 import { tierLabels } from "../../../lib/theme";
+import ChangePassword from "./ChangePassword";
 import CloseAccount from "./CloseAccount";
 import { clearMemberSession, initials, LoadingState, memberSinceLabel, useWallet } from "../memberData";
 
@@ -57,6 +58,7 @@ export default function MemberProfilePage() {
         </button>
       </div>
 
+      <ChangePassword />
       <CloseAccount />
     </div>
   );

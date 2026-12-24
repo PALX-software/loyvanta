@@ -67,7 +67,7 @@ export interface Store {
 
 export interface CheckinResult {
   checkedIn: boolean;
-  reason?: "NO_STORES_WITH_LOCATION" | "OUT_OF_RANGE" | "COOLDOWN";
+  reason?: "NO_STORES_WITH_LOCATION" | "OUT_OF_RANGE" | "COOLDOWN" | "DAILY_LIMIT";
   store?: { id: string; name: string };
   nearestStore?: { name: string; distanceMeters: number };
   distanceMeters?: number;

@@ -52,6 +52,8 @@ const KIND_LABELS: Record<string, string> = {
   STORE_DAILY_PURCHASES: "Máximo de compras diarias en un local",
   BURST: "Compras repetidas en poco tiempo",
   LARGE_TICKET: "Ticket de monto alto",
+  MEMBER_DAILY_TOTAL: "Total alto de un socio en un local",
+  STORE_DAILY_TOTAL: "Total alto de un local en el día",
 };
 
 const number = new Intl.NumberFormat("es-MX");
@@ -83,6 +85,10 @@ function describe(alert: FraudAlert) {
       return `${number.format(d.purchases)} compras en ${number.format(d.windowMinutes)} min (aviso a partir de ${number.format(d.threshold + 1)}).`;
     case "LARGE_TICKET":
       return `Ticket de $${pesos.format(d.amountSpent)} MXN, ${number.format(d.pointsCredited)} pts acreditados (umbral $${pesos.format(d.thresholdMxn)}).`;
+    case "MEMBER_DAILY_TOTAL":
+      return `$${pesos.format(d.spentTodayMxn)} MXN en ${number.format(d.purchasesToday)} compras del mismo socio en el día (aviso a partir de $${pesos.format(d.thresholdMxn)}).`;
+    case "STORE_DAILY_TOTAL":
+      return `El local registró $${pesos.format(d.spentTodayMxn)} MXN en ${number.format(d.purchasesToday)} compras en el día, sumando a todos sus socios (aviso a partir de $${pesos.format(d.thresholdMxn)}). El socio indicado es el de la compra que generó el aviso.`;
     default:
       return "";
   }

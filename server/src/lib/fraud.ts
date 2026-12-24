@@ -12,6 +12,8 @@ export const FRAUD_ALERT_KINDS = [
   "STORE_DAILY_PURCHASES", // member reached the purchase-count limit at one store for the day
   "BURST", // one store credited the same member many times in a short window
   "LARGE_TICKET", // single ticket above the review threshold
+  "MEMBER_DAILY_TOTAL", // one store credited one member a high total in the day, below the limits
+  "STORE_DAILY_TOTAL", // one store credited a high total in the day, adding up all its members
 ] as const;
 export type FraudAlertKind = (typeof FRAUD_ALERT_KINDS)[number];
 export type DailyLimitKind = Extract<FraudAlertKind, "STORE_DAILY_MXN" | "PLAZA_DAILY_MXN" | "STORE_DAILY_PURCHASES">;
@@ -36,6 +38,8 @@ export function purchaseLimits() {
     burstCount: envInt("FRAUD_ALERT_BURST_COUNT", 3),
     burstWindowMinutes: envInt("FRAUD_ALERT_BURST_WINDOW_MINUTES", 10),
     largeTicketMxn: envInt("FRAUD_ALERT_LARGE_TICKET_MXN", 20_000),
+    memberTotalMxn: envInt("FRAUD_ALERT_MEMBER_DAILY_MXN", 60_000),
+    storeTotalMxn: envInt("FRAUD_ALERT_STORE_DAILY_MXN", 300_000),
   };
 }
 
@@ -142,6 +146,7 @@ export async function recordPurchaseAlerts(
       data: { plazaId, userId, storeId, kind: "LARGE_TICKET", detail: { amountSpent, pointsCredited: credited, thresholdMxn: limits.largeTicketMxn } },
     });
   }
+  await alertDailyTotals(tx, { plazaId, userId, storeId, now }, limits);
   const windowStart = new Date(now.getTime() - limits.burstWindowMinutes * 60_000);
   const recent = await tx.pointsTransaction.count({ where: { ...purchaseWhere(userId, windowStart), storeId } });
   if (recent > limits.burstCount) {
@@ -156,6 +161,28 @@ export async function recordPurchaseAlerts(
       });
     }
   }
+}
+
+// Many purchases just under the other thresholds (same member, or several accounts) still show
+// up in the day's totals. One alert per day for each total.
+async function alertDailyTotals(
+  tx: Tx,
+  { plazaId, userId, storeId, now }: { plazaId: string; userId: string; storeId: string; now: Date },
+  limits: ReturnType<typeof purchaseLimits>
+) {
+  const since = plazaDayStart(now);
+  const { userId: _member, ...anyMember } = purchaseWhere(userId, since);
+  const total = async (where: Prisma.PointsTransactionWhereInput) => {
+    const { _sum, _count } = await tx.pointsTransaction.aggregate({ where, _sum: { amountSpent: true }, _count: true });
+    return { spentTodayMxn: cents(_sum.amountSpent ?? 0) / 100, purchasesToday: _count };
+  };
+  const raise = async (kind: FraudAlertKind, thresholdMxn: number, totals: { spentTodayMxn: number; purchasesToday: number }, same: Prisma.FraudAlertWhereInput) => {
+    if (totals.spentTodayMxn <= thresholdMxn) return;
+    const exists = await tx.fraudAlert.count({ where: { plazaId, storeId, kind, createdAt: { gte: since }, ...same } });
+    if (!exists) await tx.fraudAlert.create({ data: { plazaId, userId, storeId, kind, detail: { ...totals, thresholdMxn } } });
+  };
+  await raise("MEMBER_DAILY_TOTAL", limits.memberTotalMxn, await total({ ...purchaseWhere(userId, since), storeId }), { userId });
+  await raise("STORE_DAILY_TOTAL", limits.storeTotalMxn, await total({ ...anyMember, plazaId, storeId }), {});
 }
 
 // Records that a store hit a daily limit for a member. Written outside the rolled-back

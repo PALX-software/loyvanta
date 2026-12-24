@@ -69,6 +69,8 @@ export default function HomeScreen() {
         await load();
       } else if (outcome.status === "no_result" && outcome.result.reason === "COOLDOWN") {
         notify("Ya registramos tu visita", `Puedes volver a sumar puntos por visita en ${outcome.result.nearestStore?.name} 30 minutos después de la última.`);
+      } else if (outcome.status === "no_result" && outcome.result.reason === "DAILY_LIMIT") {
+        notify("Llegaste al máximo de hoy", "Ya sumaste todos los puntos por visita de este día. Mañana puedes volver a sumar.");
       } else if (outcome.status === "no_result" && outcome.result.nearestStore) {
         notify(
           "Fuera de rango",

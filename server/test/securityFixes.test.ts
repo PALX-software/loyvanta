@@ -106,6 +106,16 @@ describe("login and registration rate limits", () => {
     expect((await login("/admin/auth/login", "ana@test.com", "mala")).status).toBe(401);
   });
 
+  it("failures from one address do not lock the owner out elsewhere, but a distributed guess does", async () => {
+    await registerUser("ana@test.com");
+    for (let i = 0; i < 4; i++) await login("/auth/login", "ana@test.com", "mala");
+    expect((await login("/auth/login", "ana@test.com", "secret123")).status).toBe(429);
+    expect((await login("/auth/login", "ana@test.com", "secret123", "198.51.100.1")).status).toBe(200);
+    // 15 failures (3 x 5) from any address.
+    for (let i = 0; i < 15; i++) expect((await login("/auth/login", "ana@test.com", "mala", `198.51.100.${10 + i}`)).status).toBe(401);
+    expect((await login("/auth/login", "ana@test.com", "secret123", "198.51.100.99")).status).toBe(429);
+  });
+
   it("locks an IP after repeated failures without affecting other IPs", async () => {
     await registerUser("ana@test.com");
     const results = await Promise.all(

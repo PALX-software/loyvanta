@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import bcrypt from "bcryptjs";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import app from "../src/app";
 import { prisma } from "../src/lib/prisma";
 import { base32Decode, base32Encode, hotp, otpauthUri, totpAt, verifyTotp } from "../src/lib/totp";
 import { temporaryPassword } from "../src/lib/passwords";
@@ -194,6 +195,22 @@ describe("inicio de sesión del superadministrador", () => {
       expect((await api().post("/superadmin/auth/login").send({ email: "op@test.com", password: "mala-mala-mala" })).status).toBe(401);
     }
     expect((await api().post("/superadmin/auth/login").send({ email: "op@test.com", password, code: totpAt(SECRET) })).status).toBe(429);
+  });
+
+  it("los fallos de otra dirección no dejan fuera al dueño, y los códigos sí tienen un tope por cuenta", async () => {
+    app.set("trust proxy", 1);
+    try {
+      const { password } = await readySuperAdmin();
+      const login = (ip: string, body: object) => api().post("/superadmin/auth/login").set("X-Forwarded-For", ip).send({ email: "op@test.com", ...body });
+      for (let i = 0; i < 6; i++) await login("203.0.113.1", { password: "mala-mala-mala" });
+      expect((await login("203.0.113.1", { password, code: totpAt(SECRET) })).status).toBe(429);
+      const code = totpAt(SECRET);
+      const wrong = String((Number(code) + 1) % 1_000_000).padStart(6, "0");
+      for (let i = 0; i < 5; i++) expect((await login(`198.51.100.${i}`, { password, code: wrong })).body.code).toBe("TOTP_INVALID");
+      expect((await login("198.51.100.9", { password, code })).status).toBe(429);
+    } finally {
+      app.set("trust proxy", false);
+    }
   });
 
   it("los tokens de plaza no sirven en /superadmin ni el de superadministrador en rutas de plaza", async () => {

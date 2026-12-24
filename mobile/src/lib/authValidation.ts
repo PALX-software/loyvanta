@@ -18,3 +18,11 @@ export function loginError(email: string, password: string): string | null {
   if (password.length === 0) return "Escribe tu contraseña.";
   return null;
 }
+
+/** Primer problema del cambio de contraseña, en español, o null. */
+export function newPasswordError(current: string, next: string, confirm: string): string | null {
+  if (current.length === 0) return "Escribe tu contraseña actual.";
+  if (next.length < 8) return "La contraseña nueva debe tener al menos 8 caracteres.";
+  if (next !== confirm) return "Las contraseñas nuevas no coinciden.";
+  return null;
+}
