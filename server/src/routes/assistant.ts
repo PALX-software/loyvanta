@@ -39,7 +39,7 @@ router.post("/chat", requireAuth, async (req: AuthedRequest, res) => {
   const settleCost = await reserveAssistantCost(ctx.plazaId);
   if (!settleCost) {
     console.warn("[asistente] Se alcanzó el gasto diario permitido", { plaza: ctx.plazaId });
-    return res.status(503).json({ error: "El Asistente ya no puede responder más preguntas hoy. Vuelve mañana." });
+    return res.status(503).json({ error: "El Asistente llegó a su límite de preguntas por ahora. Intenta más tarde." });
   }
 
   // Keep the most recent turns, starting on a user message as the API requires.

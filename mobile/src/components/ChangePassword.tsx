@@ -51,7 +51,8 @@ export default function ChangePassword() {
         notify("Tu sesión se cerró", "Es posible que tu contraseña ya haya cambiado: intenta entrar con la nueva.");
         return;
       }
-      const reason = isNoResponse(e) ? null : serverMessage(e);
+      const failed = isNoResponse(e) || (isAxiosError(e) && (e.response?.status ?? 0) >= 500);
+      const reason = failed ? null : serverMessage(e);
       if (!reason) unconfirmed.current = true;
       setError(reason ?? UNKNOWN);
     } finally {

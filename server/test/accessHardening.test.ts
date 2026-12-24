@@ -90,7 +90,7 @@ describe("gasto diario del Asistente", () => {
       data: { plazaId: TEST_PLAZA_ID, role: "user", actorId: userId, question: "x", model: "m", latencyMs: 1, modelLatencyMs: 1, toolLatencyMs: 0, steps: 1, costUsd: 5, toolCalls: [], sources: [] },
     });
     resetAssistantBudgetForTests();
-    expect((await ask()).body.error).toMatch(/Vuelve mañana/);
+    expect((await ask()).body.error).toMatch(/límite de preguntas/);
     expect(create).not.toHaveBeenCalled();
 
     vi.stubEnv("ASSISTANT_DAILY_BUDGET_USD_PER_PLAZA", "100");
