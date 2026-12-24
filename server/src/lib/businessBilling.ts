@@ -283,7 +283,7 @@ export async function startBusinessCheckout(
   }
   const amountCents = planTotalCents(choice.plan, choice.period);
   try {
-    row = await prisma.businessSubscription.create({ 
+    row = await prisma.businessSubscription.create({
       // Prueba del consentimiento: qué versión aceptó y cuándo.
       data: { ...owner, plan: choice.plan, period: choice.period, amountCents, termsVersion: choice.acceptedTerms, termsAcceptedAt: new Date() },
     });
