@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { prisma } from "../lib/prisma";
 import { getAuthorizedPayment, isMercadoPagoConfigured, isSafeMercadoPagoId, verifyMercadoPagoSignature } from "../lib/mercadopago";
 import { syncBusinessSubscription, SyncOptions } from "../lib/businessBilling";
+import { recordBusinessPayments } from "../lib/businessInvoicing";
 import { syncMercadoPagoSubscription } from "../lib/subscriptions";
 
 const header = (req: Request, name: string) => {
@@ -23,7 +24,15 @@ const asId = (value: unknown) => {
 // Returns null when it is not ours.
 async function syncPreapproval(preapprovalId: string, opts: SyncOptions = {}): Promise<{ ignored?: string } | null> {
   const business = await prisma.businessSubscription.findUnique({ where: { providerSubscriptionId: preapprovalId }, select: { id: true } });
-  if (business) return syncBusinessSubscription(business.id, opts);
+  if (business) {
+    const result = await syncBusinessSubscription(business.id, opts);
+    // Si el registro del cobro falla, la notificación se repite.
+    if (!result.ignored && result.row.status !== "PENDING") {
+      // Sin periodo pagado el cobro ya se reembolsó: solo cuenta lo que informe Mercado Pago.
+      await recordBusinessPayments(result.row, opts.approvedPayment && result.row.currentPeriodEnd ? opts.paymentId : undefined);
+    }
+    return result;
+  }
   const member = await prisma.subscription.findUnique({
     where: { provider_providerSubscriptionId: { provider: "MERCADOPAGO", providerSubscriptionId: preapprovalId } },
     select: { id: true },
@@ -79,6 +88,14 @@ export async function handleMercadoPagoWebhook(req: Request, res: Response) {
     if (!result) return res.json({ received: true, ignored: true });
     if (result.ignored === "busy") return res.status(500).json({ error: "Intenta de nuevo" });
     return res.json({ received: true, ...(result.ignored ? { ignored: true } : {}) });
+  }
+
+  // Una devolución o un contracargo de un cobro ya registrado.
+  if (type === "payment") {
+    const payment = await prisma.businessPayment.findUnique({ where: { providerPaymentId: id }, include: { subscription: true } });
+    if (!payment) return res.json({ received: true, ignored: true });
+    await recordBusinessPayments(payment.subscription);
+    return res.json({ received: true });
   }
 
   res.json({ received: true, ignored: true });

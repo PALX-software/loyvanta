@@ -24,13 +24,26 @@ Fuente: `server/src/lib/businessPlans.ts`. La página pública y los portales us
 7. **La recompra y las visitas por día de la semana son del Plan Pro**, en el portal y en el Asistente (`hasProFeatures`). El límite solo aplica con los cobros abiertos: mientras estén apagados, todos los locales ven todo. Un local sin plan ve lo mismo que uno con Plan Básico. No se borra ningún dato: al contratar Plan Pro se ve la historia completa. El Plan Plaza no limita nada todavía.
 8. **El correo del pagador se puede cambiar** antes de pagar: Mercado Pago rechaza el pago si no coincide con el de la cuenta que paga.
 
+9. **Sin condiciones publicadas no se contrata.** Quien contrata marca una autorización expresa con el importe y la periodicidad; se guarda la versión de las condiciones y la fecha.
+10. **Loyvanta registra facturas, no las emite.** Emitir CFDI exige un proveedor autorizado y el certificado del emisor. Con pocos clientes basta una lista de cobros por facturar y su folio. Si el volumen crece, un proveedor puede reemplazar el registro manual sin cambiar los datos.
+11. **Los datos fiscales solo se piden cuando se puede contratar o ya hubo una contratación.** Cada local y cada plaza guarda los suyos, y solo los ven quien paga y la plataforma.
+
+## Cobros y facturas
+
+`BusinessPayment` guarda un renglón por cobro, leído de Mercado Pago con cada aviso, al consultar un plan por renovar y al cancelar. El aviso `payment` y «Comprobar cobros en Mercado Pago» encuentran devoluciones, contracargos y cobros que no se avisaron. Al registrar un folio se vuelve a leer el cobro: si ya no está aprobado, no se factura. Si la factura ya se había emitido, su folio se registra en «Devueltos y contracargos» para corregirla. Corregir un folio conserva el anterior, y nadie puede pisar el que otra persona acaba de registrar. Un folio pertenece a un solo cobro, salvo el de una factura global. La acción queda en la bitácora de superadministración.
+
+El sistema muestra subtotal e IVA de 16 %, sin retenciones: contabilidad debe confirmar si proceden cuando el cliente es persona moral.
+
 ## API
 
 `/retailer/elite` (locatario) y `/admin/elite` (administración de plaza):
 
 - `GET /`: planes, precios, si se puede contratar y la suscripción actual.
-- `POST /checkout` `{ plan, period, payerEmail }`: devuelve `{ url }` del pago en Mercado Pago.
+- `POST /checkout` `{ plan, period, payerEmail, acceptedTerms }`: devuelve `{ url }` del pago en Mercado Pago.
 - `POST /cancel`: cancela el pago pendiente o la renovación.
+- `GET /billing` y `PUT /billing/profile`: datos fiscales y cobros con su factura.
+
+Plataforma: `GET /superadmin/billing/payments?filter=pending|invoiced|refunded` y `POST /superadmin/billing/payments/:id/invoice` `{ uuid, taxId, otherTaxId, previousUuid, refunded }` y `POST /superadmin/billing/check`.
 
 El local y la plaza salen siempre de la sesión, nunca del cuerpo de la petición.
 
@@ -44,5 +57,7 @@ El local y la plaza salen siempre de la sesión, nunca del cuerpo de la petició
 ## Pendiente antes de activar
 
 - Probar el alta anual (12 meses) y el resto del ciclo con usuarios de prueba de Mercado Pago.
-- Definir la facturación (CFDI) de estos cobros; el sistema no la emite.
-- Revisar los términos legales de la contratación.
+- Avisar cada renovación con cinco días naturales de anticipación (artículo 76 Bis de la LFPC): el sistema todavía no envía correos.
+- Resolver las decisiones de [las condiciones de contratación](legal/16_CONDICIONES_ELITE_NEGOCIOS.md) y publicarlas.
+- Confirmar con contabilidad las retenciones y los plazos de factura.
+- Incluir los datos fiscales en el Aviso de privacidad.

@@ -48,7 +48,11 @@ async function fakeFetch(input: string | URL | Request, init: RequestInit = {}) 
     if (method === "PUT") Object.assign(found, body);
     return json(200, found);
   }
-  if (id === "search") return json(200, { results: Object.values(mp.payments).filter((p) => p.preapproval_id === url.searchParams.get("preapproval_id")) });
+  if (id === "search") {
+    const all = Object.values(mp.payments).filter((p) => p.preapproval_id === url.searchParams.get("preapproval_id"));
+    const offset = Number(url.searchParams.get("offset") ?? 0);
+    return json(200, { results: all.slice(offset, offset + Number(url.searchParams.get("limit") ?? 12)), paging: { total: all.length } });
+  }
   return mp.payments[id] ? json(200, mp.payments[id]) : json(404, {});
 }
 
@@ -60,7 +64,10 @@ function charge(pid: string, at = new Date()) {
   p.summarized = { charged_quantity: count, last_charged_date: at.toISOString() };
   p.next_payment_date = addMonths(at, p.auto_recurring.frequency).toISOString();
   const id = `${pid}-${count}`;
-  mp.payments[id] = { id, preapproval_id: pid, payment: { id: `pay-${id}`, status: "approved" } };
+  mp.payments[id] = {
+    id, preapproval_id: pid, payment: { id: `pay-${id}`, status: "approved" },
+    transaction_amount: p.auto_recurring.transaction_amount, debit_date: at.toISOString(),
+  };
   return id;
 }
 
@@ -75,7 +82,8 @@ function notify(id: string, type = "subscription_authorized_payment", secret = M
 let retailer: string;
 let admin: string;
 let storeId: string;
-const choice = { plan: "BASICO", period: "MONTHLY", payerEmail: "pagos@test.com" };
+const TERMS = { version: "2027-01", url: "https://loyvanta.test/condiciones" };
+const choice = { plan: "BASICO", period: "MONTHLY", payerEmail: "pagos@test.com", acceptedTerms: TERMS.version };
 const plazaChoice = { ...choice, plan: "PLAZA" };
 const get = (token = retailer, base = "/retailer/elite") => api().get(base).set(bearer(token));
 const checkout = (body: object = choice, token = retailer, base = "/retailer/elite") => api().post(`${base}/checkout`).set(bearer(token)).send(body);
@@ -92,6 +100,8 @@ beforeEach(async () => {
   vi.stubEnv("MERCADOPAGO_ACCESS_TOKEN", MP_TOKEN);
   vi.stubEnv("MERCADOPAGO_WEBHOOK_SECRET", MP_SECRET);
   vi.stubEnv("BUSINESS_BILLING", "on");
+  vi.stubEnv("BUSINESS_TERMS_VERSION", TERMS.version);
+  vi.stubEnv("BUSINESS_TERMS_URL", TERMS.url);
   vi.stubEnv("ELITE_CHECKOUT_MAX_PER_WINDOW", "50");
   vi.spyOn(globalThis, "fetch").mockImplementation(fakeFetch as typeof fetch);
   vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -109,11 +119,13 @@ afterAll(async () => {
 
 describe("interruptor de cobros", () => {
   it("está apagado si no se pide de forma expresa y con credenciales completas", () => {
-    const keys = { MERCADOPAGO_ACCESS_TOKEN: "x", MERCADOPAGO_WEBHOOK_SECRET: "y" };
+    const keys = { MERCADOPAGO_ACCESS_TOKEN: "x", MERCADOPAGO_WEBHOOK_SECRET: "y", BUSINESS_TERMS_VERSION: "1", BUSINESS_TERMS_URL: "https://loyvanta.test/x" };
     expect(isBusinessBillingOpen({})).toBe(false);
     expect(isBusinessBillingOpen(keys)).toBe(false);
     expect(isBusinessBillingOpen({ ...keys, BUSINESS_BILLING: "true" })).toBe(false);
     expect(isBusinessBillingOpen({ BUSINESS_BILLING: "on" })).toBe(false);
+    expect(isBusinessBillingOpen({ ...keys, BUSINESS_BILLING: "on", BUSINESS_TERMS_VERSION: "" })).toBe(false);
+    expect(isBusinessBillingOpen({ ...keys, BUSINESS_BILLING: "on", BUSINESS_TERMS_URL: "http://loyvanta.test/x" })).toBe(false);
     expect(isBusinessBillingOpen({ ...keys, BUSINESS_BILLING: "on" })).toBe(true);
   });
 
@@ -143,6 +155,8 @@ describe("interruptor de cobros", () => {
     } as NodeJS.ProcessEnv;
     expect(() => assertProductionEnvironment({ ...base, BUSINESS_BILLING: "yes" })).toThrow(/on or off/);
     expect(() => assertProductionEnvironment({ ...base, BUSINESS_BILLING: "on" })).toThrow(/needs MERCADOPAGO/);
+    const mp = { MERCADOPAGO_ACCESS_TOKEN: "x", MERCADOPAGO_WEBHOOK_SECRET: "y".repeat(16), BUSINESS_BILLING: "on", IMAGE_STORAGE: "disabled" };
+    expect(() => assertProductionEnvironment({ ...base, ...mp })).toThrow(/published terms/);
   });
 });
 
@@ -162,6 +176,16 @@ describe("contratar", () => {
     expect(await rows()).toMatchObject([{ plazaId: TEST_PLAZA_ID, storeId, status: "PENDING", amountCents: 654_240 }]);
     // Regresar del pago sin que Mercado Pago lo confirme no activa el plan.
     expect((await get()).body.subscription).toMatchObject({ status: "PENDING", checkoutUrl: res.body.url });
+  });
+
+  it("guarda la versión de las condiciones que se aceptó y rechaza otra", async () => {
+    expect((await get()).body.terms).toEqual(TERMS);
+    expect((await checkout({ ...choice, acceptedTerms: undefined })).status).toBe(400);
+    const stale = await checkout({ ...choice, acceptedTerms: "2026-12" });
+    expect([stale.status, stale.body.code]).toEqual([409, "TERMS_CHANGED"]);
+    expect(await rows()).toHaveLength(0);
+    await checkout();
+    expect((await rows())[0]).toMatchObject({ termsVersion: TERMS.version, termsAcceptedAt: expect.any(Date) });
   });
 
   it("cada quien solo puede contratar sus planes y no puede fijar monto, local ni plaza", async () => {
@@ -217,6 +241,27 @@ describe("cobros y avisos", () => {
     expect(subscription).toMatchObject({ plan: "BASICO", planName: "Plan Básico", total: 336.4, status: "ACTIVE", cancelAtPeriodEnd: false, checkoutUrl: null });
     expect(subscription.currentPeriodEnd).toBe(addMonths(paid, 1).toISOString());
     expect(JSON.stringify(subscription)).not.toContain("pre1\"");
+  });
+
+  it("registra cada cobro para facturarlo, y si lo reembolsa queda como devuelto", async () => {
+    await subscribe();
+    await notify(charge("pre1"));
+    expect(await prisma.businessPayment.findMany({ orderBy: { providerPaymentId: "asc" } })).toMatchObject([
+      { providerPaymentId: "pay-pre1-1", amountCents: 33640, status: "APPROVED" },
+      { providerPaymentId: "pay-pre1-2", amountCents: 33640, status: "APPROVED" },
+    ]);
+    await checkout(plazaChoice, admin, "/admin/elite");
+    mp.preapprovals.pre2.auto_recurring.transaction_amount = 1;
+    await notify(charge("pre2"));
+    expect(await prisma.businessPayment.findMany({ where: { providerPaymentId: "pay-pre2-1" } })).toMatchObject([{ status: "REFUNDED", amountCents: 100 }]);
+  });
+
+  it("un aviso de pago devuelto cambia el cobro registrado", async () => {
+    await subscribe();
+    mp.payments["pre1-1"].payment.status = "refunded";
+    expect((await notify("pay-pre1-1", "payment")).status).toBe(200);
+    expect(await prisma.businessPayment.findMany()).toMatchObject([{ status: "REFUNDED" }]);
+    expect((await notify("ajeno", "payment")).body).toEqual({ received: true, ignored: true });
   });
 
   it("rechaza un aviso con firma ajena", async () => {

@@ -148,8 +148,48 @@ export function getAuthorizedPayment(id: string) {
 }
 
 type MpAuthorizedPaymentSearch = {
-  results?: (MpAuthorizedPayment & { date_created?: string | null; debit_date?: string | null })[] | null;
+  results?: (MpAuthorizedPayment & {
+    date_created?: string | null;
+    debit_date?: string | null;
+    transaction_amount?: number | null;
+  })[] | null;
+  paging?: { total?: number | null } | null;
 };
+
+export type MpCharge = { paymentId: string; status: string; amountMxn: number | null; date: Date | null };
+
+// The search returns at most 15 charges per page and documents no order.
+const CHARGES_PAGE = 15;
+const CHARGES_MAX_PAGES = 20;
+
+// Every charge of a preapproval that has a payment, whatever its state.
+export async function listPreapprovalCharges(preapprovalId: string): Promise<MpCharge[]> {
+  const charges = new Map<string, MpCharge>();
+  for (let page = 0; page < CHARGES_MAX_PAGES; page += 1) {
+    const offset = page * CHARGES_PAGE;
+    const found = await mpRequest<MpAuthorizedPaymentSearch>(
+      "GET",
+      `/authorized_payments/search?preapproval_id=${safeId(preapprovalId)}&limit=${CHARGES_PAGE}&offset=${offset}`
+    );
+    const results = found?.results ?? [];
+    for (const r of results) {
+      const id = r?.payment?.id;
+      const paymentId = typeof id === "number" && Number.isSafeInteger(id) ? String(id) : id;
+      if (r?.preapproval_id !== preapprovalId || typeof paymentId !== "string" || !isSafeMercadoPagoId(paymentId)) continue;
+      const time = Date.parse(r.debit_date ?? r.date_created ?? "");
+      const amount = Number(r.transaction_amount);
+      charges.set(paymentId, {
+        paymentId,
+        status: r.payment?.status ?? "",
+        amountMxn: amount > 0 ? amount : null,
+        date: Number.isNaN(time) ? null : new Date(time),
+      });
+    }
+    // A short page is the last one, also when Mercado Pago omits the total.
+    if (results.length < CHARGES_PAGE || offset + results.length >= (found?.paging?.total ?? Infinity)) return [...charges.values()];
+  }
+  throw new MercadoPagoError(0, "Demasiados cobros en una suscripción");
+}
 
 // The preapproval's charges (GET /authorized_payments/search), newest first: ids of the
 // approved payments, and of those already refunded (Mercado Pago reports a refunded

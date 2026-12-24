@@ -27,6 +27,7 @@ Los documentos proponen obligaciones y procesos; no certifican que estén implem
 | [13 Elite](13_CONDICIONES_ELITE.md) | Membresía de pago para socios, retirada | Sin vigencia; antecedente |
 | [14 Inventario](14_INVENTARIO_Y_BRECHAS.md) | Datos, sesiones, proveedores y diferencias con textos | Revisión estática |
 | [15 Cierre](15_PLAN_DE_CIERRE.md) | Prioridades y criterios de aceptación | Pendiente de implementación |
+| [16 Elite para negocios](16_CONDICIONES_ELITE_NEGOCIOS.md) | Condiciones que acepta el locatario o la plaza al contratar en línea | Borrador; faltan decisiones |
 
 ## Orden de cierre
 

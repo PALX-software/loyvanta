@@ -1,6 +1,8 @@
 import { NextFunction, Response, Router } from "express";
 import { z } from "zod";
-import { stopRenewals } from "../lib/businessBilling";
+import { stopRenewals, syncBusinessSubscription } from "../lib/businessBilling";
+import { checkPayments, platformPayments, recordInvoice, RFC } from "../lib/businessInvoicing";
+import { isMercadoPagoConfigured } from "../lib/mercadopago";
 import { validationErrorBody } from "../lib/validationError";
 import { prisma } from "../lib/prisma";
 import { slugSchema, PLAZA_STATUSES } from "../lib/plazas";
@@ -18,7 +20,8 @@ import { requireSuperAdmin, SuperAdminRequest } from "../middleware/superadmin";
 // Platform superadmin: plazas, plaza admins and stores with their retailer account.
 // It never sees members' personal data (only counts), never reads leads, and cannot move
 // points or redeem. Every action names its plaza in the path, checks that it exists and writes
-// SuperAdminAuditLog in the same transaction.
+// SuperAdminAuditLog in the same transaction. For invoicing it also sees the tax data that each
+// store or plaza gave for its own invoices.
 const router = Router();
 router.use(requireSuperAdmin);
 router.use((_req, res, next) => {
@@ -215,6 +218,43 @@ router.patch("/plazas/:plazaId/stores/:storeId", plazaParam, async (req: SuperAd
   if (!store) return res.status(404).json({ error: "Locatario no encontrado" });
   const renewalsNotStopped = parsed.data.active ? 0 : await stopRenewals({ plazaId, storeId });
   res.json({ ...store, renewalsNotStopped });
+});
+
+// ---------- Facturación de Loyvanta Elite ----------
+
+const paymentsQuery = z.object({
+  filter: z.enum(["pending", "invoiced", "refunded"]).default("pending"),
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
+});
+
+router.get("/billing/payments", async (req, res) => {
+  const parsed = paymentsQuery.safeParse(req.query);
+  if (!parsed.success) return res.status(400).json(validationErrorBody(parsed.error));
+  res.json(await platformPayments(parsed.data.filter, parsed.data.page));
+});
+
+// Conviene comprobar antes de emitir facturas: un cobro pudo devolverse sin que llegara el aviso.
+router.post("/billing/check", async (_req, res) => {
+  if (!isMercadoPagoConfigured()) return res.status(503).json({ error: "Mercado Pago no está configurado.", code: "MERCADOPAGO_UNAVAILABLE" });
+  res.json(await checkPayments(syncBusinessSubscription));
+});
+
+const folio = z.string().trim().toUpperCase().regex(/^[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}$/, "escribe los 36 caracteres del folio fiscal");
+const invoiceSchema = z.object({
+  uuid: folio,
+  taxId: z.string().trim().toUpperCase().regex(RFC, "escribe un RFC de 12 o 13 caracteres"),
+  otherTaxId: z.boolean(),
+  previousUuid: folio.nullable(),
+  refunded: z.boolean(),
+}).strict();
+
+router.post("/billing/payments/:paymentId/invoice", async (req: SuperAdminRequest, res) => {
+  const parsed = invoiceSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json(validationErrorBody(parsed.error));
+  const targetId = req.params.paymentId;
+  const result = await recordInvoice(targetId, parsed.data, (tx, plazaId) =>
+    writeAudit(tx, { superAdminId: req.superAdminId as string, action: "INVOICE_RECORD", ip: req.ip, plazaId, targetType: "BusinessPayment", targetId }));
+  res.status(result.status).json(result.body);
 });
 
 export default router;
