@@ -47,6 +47,9 @@ function claimErrorMessage(err: unknown) {
   return "Ocurrió un problema al obtener la recompensa. Revisa tu billetera antes de volver a intentarlo.";
 }
 
+/** Rewards shown before "VER TODAS": the member's history comes after the catalog. */
+const REWARDS_PREVIEW = 5;
+
 export default function WalletScreen() {
   const [wallet, setWallet] = useState<WalletData | null>(null);
   const [history, setHistory] = useState<HistoryItem[]>([]);
@@ -56,6 +59,7 @@ export default function WalletScreen() {
   const [redeemingId, setRedeemingId] = useState<string | null>(null);
   const [rewards, setRewards] = useState<Reward[] | null>(null);
   const [rewardsError, setRewardsError] = useState(false);
+  const [allRewards, setAllRewards] = useState(false);
   const [claimingId, setClaimingId] = useState<string | null>(null);
 
   // Focus and post-action reloads can overlap: only the latest one may write state.
@@ -272,6 +276,15 @@ export default function WalletScreen() {
 
       <View style={styles.sectionHeader}>
         <Text style={styles.sectionTitle}>Recompensas con puntos</Text>
+        {rewards !== null && rewards.length > REWARDS_PREVIEW && (
+          <Pressable
+            onPress={() => setAllRewards((all) => !all)}
+            accessibilityRole="button"
+            accessibilityLabel={allRewards ? "Ver menos recompensas" : `Ver todas las recompensas (${rewards.length})`}
+          >
+            <Text style={styles.sectionLink}>{allRewards ? "VER MENOS" : `VER TODAS (${rewards.length})`}</Text>
+          </Pressable>
+        )}
       </View>
       {rewards === null ? (
         rewardsError ? (
@@ -287,7 +300,7 @@ export default function WalletScreen() {
       ) : rewards.length === 0 ? (
         <Text style={styles.emptyText}>No hay nuevas recompensas por ahora.</Text>
       ) : (
-        rewards.map((r) => {
+        (allRewards ? rewards : rewards.slice(0, REWARDS_PREVIEW)).map((r) => {
           const affordable = wallet.points >= r.pointsCost;
           const missing = r.pointsCost - wallet.points;
           return (

@@ -88,7 +88,7 @@ export interface CatalogCoupon {
   expiresAt: string;
 }
 
-/** Points-for-coupon reward from GET /wallet/rewards (only rewards the member has not claimed). */
+/** Coupon or retailer promotion offered for points by GET /wallet/rewards (only rewards the member has not claimed). */
 export interface Reward {
   id: string;
   title: string;

@@ -14,4 +14,6 @@ Cada cupón tiene fecha de vencimiento. Un cupón se puede canjear una sola vez;
 Algunas recompensas se desbloquean al llegar a cierta cantidad de puntos (pointsCost). La billetera muestra cuántos puntos faltan para cada recompensa.
 
 # Promociones de las tiendas
-Cada locatario (tienda) puede crear promociones desde su Panel de Comercio: título, descripción, costo en puntos y fecha de vencimiento. Puede pausarlas o reactivarlas en cualquier momento. Las promociones activas se muestran a los socios.
+Cada locatario (tienda) puede crear promociones desde su Panel de Comercio: título, descripción, costo en puntos y fecha de vencimiento. Puede pausarlas o reactivarlas en cualquier momento. Las promociones activas y vigentes se muestran a los socios de la plaza junto con las demás recompensas.
+
+El socio obtiene una promoción con sus puntos, una sola vez. Al confirmar se descuentan los puntos y se guarda un cupón en su billetera, que usa en la tienda antes de que venza. Mientras la tienda tenga pausada la promoción, nadie más puede obtenerla, pero los cupones que ya se entregaron siguen vigentes hasta su fecha de vencimiento.

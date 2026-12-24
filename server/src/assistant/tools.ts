@@ -139,7 +139,7 @@ const getMyWalletSummary = defineTool({
         activeCoupons: coupons.map((c) => ({
           title: c.coupon.title,
           store: c.coupon.store?.name ?? null,
-          expiresAt: c.coupon.expiresAt.toISOString().slice(0, 10),
+          expiresAt: plazaDate(c.coupon.expiresAt),
         })),
       },
     };
@@ -424,8 +424,8 @@ const getPromotionPerformance = defineTool({
   },
   async run(ctx, { limit, only_active }) {
     const promotions = await tenantDb(ctx.plazaId).promotion.findMany({
-      where: only_active ? { active: true, expiresAt: { gt: new Date() } } : {},
-      include: { store: { select: { name: true } }, _count: { select: { redemptions: true } } },
+      where: only_active ? { active: true, expiresAt: { gt: new Date() }, store: { active: true } } : {},
+      include: { store: { select: { name: true, active: true } }, _count: { select: { redemptions: true } } },
       orderBy: { redemptions: { _count: "desc" } },
       take: limit,
     });
@@ -434,7 +434,7 @@ const getPromotionPerformance = defineTool({
         title: p.title,
         store: p.store.name,
         pointsCost: p.pointsCost,
-        active: p.active,
+        active: p.active && p.store.active && p.expiresAt > new Date(),
         expiresAt: plazaDate(p.expiresAt),
         redemptions: p._count.redemptions,
       })),
