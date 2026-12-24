@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { card, outlineButton, primaryButton, sectionTitle } from "../../../components/portal/styles";
 import TextField from "../../../components/portal/TextField";
 import { ApiError, apiFetch, MEMBER_TOKEN_KEY } from "../../../lib/api";
-import { replaceToken } from "../../../lib/session";
+import { getToken, replaceToken } from "../../../lib/session";
 
 const MIN_LENGTH = 8;
 const UNKNOWN = "No pudimos confirmar si tu contraseña cambió. Cierra sesión e intenta entrar con la nueva.";
@@ -18,6 +18,9 @@ export default function ChangePassword() {
   const [pending, setPending] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Un intento quedó sin confirmar: si el siguiente encuentra la sesión cerrada, se pide verificar.
+  const unconfirmed = useRef(false);
+  const form = useRef<HTMLFormElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
 
   function toggle(show: boolean) {
@@ -38,17 +41,24 @@ export default function ChangePassword() {
     if (next !== confirm) return setError("Las contraseñas nuevas no coinciden.");
     setError(null);
     setPending(true);
+    const session = getToken(MEMBER_TOKEN_KEY);
     try {
       const { token } = await apiFetch<{ token: string }>("/auth/password", MEMBER_TOKEN_KEY, {
         method: "POST",
         body: JSON.stringify({ currentPassword: current, newPassword: next }),
         signal: AbortSignal.timeout(20000),
+        outcomeUnknown: unconfirmed.current,
       });
-      replaceToken(MEMBER_TOKEN_KEY, token);
+      // Se cerró la sesión mientras tanto: no se abre otra vez.
+      if (!replaceToken(MEMBER_TOKEN_KEY, token, session)) return;
+      unconfirmed.current = false;
       setSaved(true);
       toggle(false);
     } catch (err) {
-      setError(err instanceof ApiError && err.status < 500 ? err.message : UNKNOWN);
+      const rejected = err instanceof ApiError && err.status < 500;
+      if (!rejected) unconfirmed.current = true;
+      setError(rejected ? err.message : UNKNOWN);
+      form.current?.querySelector("input")?.focus();
     } finally {
       setPending(false);
     }
@@ -62,10 +72,10 @@ export default function ChangePassword() {
       </div>
       <p role="status" className={saved && !open ? "text-body-md text-lv-primary" : "sr-only"}>{saved && !open ? "Cambiaste tu contraseña." : ""}</p>
       {open ? (
-        <form noValidate onSubmit={submit} className="flex w-full max-w-md flex-col gap-4">
-          <TextField label="Contraseña actual" type="password" autoComplete="current-password" value={current} onChange={setCurrent} disabled={pending} />
-          <TextField label={`Contraseña nueva (mínimo ${MIN_LENGTH} caracteres)`} type="password" autoComplete="new-password" value={next} onChange={setNext} disabled={pending} />
-          <TextField label="Confirma la contraseña nueva" type="password" autoComplete="new-password" value={confirm} onChange={setConfirm} disabled={pending} />
+        <form ref={form} noValidate onSubmit={submit} className="flex w-full max-w-md flex-col gap-4">
+          <TextField label="Contraseña actual" type="password" autoComplete="current-password" value={current} onChange={setCurrent} readOnly={pending} />
+          <TextField label={`Contraseña nueva (mínimo ${MIN_LENGTH} caracteres)`} type="password" autoComplete="new-password" value={next} onChange={setNext} readOnly={pending} />
+          <TextField label="Confirma la contraseña nueva" type="password" autoComplete="new-password" value={confirm} onChange={setConfirm} readOnly={pending} />
           {error && <p role="alert" className="text-body-md text-lv-error">{error}</p>}
           <div className="flex flex-wrap gap-3">
             <button type="submit" disabled={pending} className={primaryButton}>{pending ? "Guardando…" : "Guardar contraseña"}</button>

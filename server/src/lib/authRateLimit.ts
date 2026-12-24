@@ -66,7 +66,10 @@ export class RateCounters {
 
   undo(key: string) {
     const entry = this.entries.get(key);
-    if (entry && entry.count > 0) entry.count -= 1;
+    if (!entry) return;
+    entry.count -= 1;
+    // An undone hit must not take up space: a flood of them would evict real counters.
+    if (entry.count <= 0) this.entries.delete(key);
   }
 
   delete(key: string) { this.entries.delete(key); }
@@ -76,11 +79,13 @@ export class RateCounters {
 
 // Separate maps so one kind of flood cannot evict another kind of counter:
 // - authCounters: login failures and registrations per IP;
+// - loginPairCounters: login failures per e-mail and address;
 // - emailCounters: login failures and stored leads per e-mail. Only well-formed requests
 //   add to it (a valid e-mail; for leads, a submission that passed validation);
 // - leadIpCounters: contact form submissions per IP (/64 and /48 for IPv6).
 // The global lead counter is a plain variable: it cannot be evicted at all.
 const authCounters = new RateCounters();
+const loginPairCounters = new RateCounters();
 const emailCounters = new RateCounters();
 const leadIpCounters = new RateCounters();
 let leadGlobal = { count: 0, resetAt: 0 };
@@ -206,26 +211,26 @@ export function loginRateLimit(scope: string, options: LoginLimitOptions = {}) {
     const account = `login:${scope}:email:${prefix ? `${prefix}:` : ""}${email}`;
     const accountKeys = email
       ? [
-          { key: `${account}:ip:${ipRateKey(req.ip)}`, limit: failuresPerEmail },
-          { key: account, limit: failuresPerEmail * ACCOUNT_WIDE_FACTOR },
+          { counters: loginPairCounters, key: `${account}:ip:${ipRateKey(req.ip)}`, limit: failuresPerEmail },
+          { counters: emailCounters, key: account, limit: failuresPerEmail * ACCOUNT_WIDE_FACTOR },
         ]
       : [];
-    if (authCounters.current(ipKey, now) >= failuresPerIp || accountKeys.some(({ key, limit }) => emailCounters.current(key, now) >= limit)) {
+    if (authCounters.current(ipKey, now) >= failuresPerIp || accountKeys.some(({ counters, key, limit }) => counters.current(key, now) >= limit)) {
       res.set("Retry-After", String(Math.ceil(windowMs / 1000)));
       return res.status(429).json({ error: TOO_MANY });
     }
     // Count the attempt up front so a burst of parallel requests cannot exceed the
     // limit, then give it back unless the credentials were rejected.
     authCounters.hit(ipKey, windowMs, now, failuresPerIp);
-    for (const { key, limit } of accountKeys) emailCounters.hit(key, windowMs, now, limit);
+    for (const { counters, key, limit } of accountKeys) counters.hit(key, windowMs, now, limit);
     res.on("finish", () => {
       // A 401 counts as a failure unless the route marked it as not one (e.g. "now enter
       // your TOTP code" after a correct password).
       if (res.statusCode === 401 && !res.locals.notALoginFailure) return;
       authCounters.undo(ipKey);
-      for (const { key } of accountKeys) {
-        if (res.statusCode === 200) emailCounters.delete(key);
-        else emailCounters.undo(key);
+      for (const { counters, key } of accountKeys) {
+        if (res.statusCode === 200) counters.delete(key);
+        else counters.undo(key);
       }
     });
     next();
@@ -363,7 +368,7 @@ export function accountCloseRateLimit(req: Request & { userId?: string }, res: R
   next();
 }
 
-const ALL_COUNTERS = [authCounters, emailCounters, leadIpCounters, eliteCounters, closeCounters];
+const ALL_COUNTERS = [loginPairCounters, authCounters, emailCounters, leadIpCounters, eliteCounters, closeCounters];
 
 export function resetAuthRateLimits() {
   leadGlobal = { count: 0, resetAt: 0 };

@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { addAssistantCost, resetAssistantBudgetForTests } from "../src/assistant/budget";
+import { reserveAssistantCost, resetAssistantBudgetForTests } from "../src/assistant/budget";
 import { setAssistantClientForTests } from "../src/assistant/client";
 import { prisma } from "../src/lib/prisma";
 import { api, bearer, createRetailer, createStore, registerUser, resetDb, TEST_PLAZA_ID, TEST_PLAZA_SLUG } from "./helpers";
@@ -96,7 +96,13 @@ describe("gasto diario del Asistente", () => {
     vi.stubEnv("ASSISTANT_DAILY_BUDGET_USD_PER_PLAZA", "100");
     create.mockRejectedValue(new Error("sin red"));
     expect((await ask()).status).toBe(502);
-    await addAssistantCost("otra-plaza", 5);
+    // Una pregunta en curso ocupa su parte, y se ajusta al costo real al terminar.
+    vi.stubEnv("ASSISTANT_DAILY_BUDGET_USD", "5.1");
+    const settle = await reserveAssistantCost("otra-plaza");
+    expect((await ask()).status).toBe(503);
+    settle!(0);
+    expect((await ask()).status).toBe(502);
+    settle!(5);
     expect((await ask()).status).toBe(503);
     setAssistantClientForTests(null);
     resetAssistantBudgetForTests();

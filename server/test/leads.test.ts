@@ -322,18 +322,18 @@ describe("counters survive floods from many addresses", () => {
     expect((await leads()).filter((l) => l.email === "mariana@plaza.example")).toHaveLength(1);
   });
 
-  it("a login e-mail counter survives a flood of registrations from many addresses", async () => {
+  it("a login blocked for one address survives a flood of registrations from many addresses", async () => {
     setRateLimitCapacityForTests(5);
     process.env.LOGIN_MAX_FAILURES_PER_EMAIL = "2";
     for (let i = 0; i < 2; i++) {
       expect((await fromIp("203.0.113.10").post("/auth/login", { email: "victima@test.com", password: "incorrecta" })).status).toBe(401);
     }
-    expect((await fromIp("203.0.113.11").post("/auth/login", { email: "victima@test.com", password: "incorrecta" })).status).toBe(429);
+    expect((await fromIp("203.0.113.10").post("/auth/login", { email: "victima@test.com", password: "incorrecta" })).status).toBe(429);
     for (let i = 0; i < 20; i++) {
       await fromIp(`2001:db8:${(0x200 + i).toString(16)}::1`).post("/auth/register", { name: "Bot", email: `bot${i}@x.example`, password: "secret123" });
       await fromIp(`2001:db8:${(0x300 + i).toString(16)}::1`).post("/auth/login", { email: `bot${i}@x.example`, password: "incorrecta" });
     }
-    expect((await fromIp("203.0.113.12").post("/auth/login", { email: "victima@test.com", password: "incorrecta" })).status).toBe(429);
+    expect((await fromIp("203.0.113.10").post("/auth/login", { email: "victima@test.com", password: "incorrecta" })).status).toBe(429);
   });
 
   it("limits a whole IPv6 /48 besides each /64", async () => {

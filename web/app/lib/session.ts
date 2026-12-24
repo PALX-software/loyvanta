@@ -65,12 +65,14 @@ export function setToken(key: string, value: string) {
 
 /**
  * Token nuevo para la MISMA sesión (p. ej. tras cambiar la contraseña, que revoca el anterior).
- * Las vistas abiertas con el token anterior siguen activas en esta pestaña.
+ * Las vistas abiertas con el token anterior siguen activas en esta pestaña. Si mientras tanto se
+ * cerró la sesión o entró otra cuenta, no la toca: `previous` es el token con el que se pidió.
  */
-export function replaceToken(key: string, value: string) {
-  const previous = getToken(key);
-  if (previous) rotations.set(previous, value);
+export function replaceToken(key: string, value: string, previous: string | null) {
+  if (!previous || getToken(key) !== previous) return false;
+  rotations.set(previous, value);
   setToken(key, value);
+  return true;
 }
 
 const rotations = new Map<string, string>();

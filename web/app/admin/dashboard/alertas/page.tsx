@@ -137,7 +137,7 @@ export default function AlertasPage() {
     <div className={pageLayout}>
       <PageHeader
         title="Alertas de actividad"
-        description="Compras que alcanzaron un límite diario, registros repetidos en poco tiempo o tickets de monto alto. Revisa cada caso con el locatario antes de marcarlo como revisado."
+        description="Compras que alcanzaron un límite diario, registros repetidos en poco tiempo, tickets de monto alto o totales altos en el día. Revisa cada caso con el locatario antes de marcarlo como revisado."
       />
 
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filtrar alertas">

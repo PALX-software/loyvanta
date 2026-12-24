@@ -1,9 +1,10 @@
-import React, { useState } from "react";
+import { isAxiosError } from "axios";
+import React, { useRef, useState } from "react";
 import { StyleSheet, Text } from "react-native";
 import { api, isNoResponse, serverMessage } from "../api/client";
 import { newPasswordError } from "../lib/authValidation";
 import { notify } from "../lib/dialogs";
-import { setToken } from "../lib/tokenStorage";
+import { getToken, setToken } from "../lib/tokenStorage";
 import { colors, spacing, text } from "../theme";
 import { Button, Card, Field, Notice, TextLink } from "./ui";
 
@@ -17,6 +18,9 @@ export default function ChangePassword() {
   const [confirm, setConfirm] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Un intento quedó sin confirmar: si el siguiente encuentra la sesión cerrada, se explica.
+  const unconfirmed = useRef(false);
 
   function dismiss() {
     setOpen(false);
@@ -32,13 +36,24 @@ export default function ChangePassword() {
     setError(invalid);
     if (invalid) return;
     setPending(true);
+    const session = await getToken();
     try {
       const { data } = await api.post<{ token: string }>("/auth/password", { currentPassword: current, newPassword: next });
+      // Se cerró la sesión mientras tanto: no se abre otra vez.
+      if (!session || (await getToken()) !== session) return;
       await setToken(data.token);
+      unconfirmed.current = false;
       dismiss();
       notify("Cambiaste tu contraseña", "Cerramos tu sesión en los demás dispositivos.");
     } catch (e) {
-      setError(isNoResponse(e) ? UNKNOWN : serverMessage(e) ?? UNKNOWN);
+      // La sesión ya no existe y esta pantalla se cierra.
+      if (unconfirmed.current && isAxiosError(e) && e.response?.status === 401) {
+        notify("Tu sesión se cerró", "Es posible que tu contraseña ya haya cambiado: intenta entrar con la nueva.");
+        return;
+      }
+      const reason = isNoResponse(e) ? null : serverMessage(e);
+      if (!reason) unconfirmed.current = true;
+      setError(reason ?? UNKNOWN);
     } finally {
       setPending(false);
     }

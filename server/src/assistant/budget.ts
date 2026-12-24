@@ -3,8 +3,9 @@ import { prisma } from "../lib/prisma";
 
 // Daily spending cap of the assistant, so many accounts asking at once cannot run up the bill.
 // Kept in memory (one API instance, like the other limits) and started from AssistantRun, so a
-// restart does not reset it. It is not read from the table every time because closing a member
-// account deletes its runs.
+// restart keeps it, except for the runs of accounts closed that day (closing deletes them). It is
+// approximate by at most the questions in flight, each counted at RESERVED_USD until it ends.
+const RESERVED_USD = 0.2;
 
 const usdFromEnv = (name: string, fallback: number) => {
   const value = Number(process.env[name]);
@@ -29,17 +30,22 @@ async function today(): Promise<Day> {
   return (loading as { day: Promise<Day> }).day;
 }
 
-/** Whether today's spending still allows another question from this plaza. */
-export async function withinAssistantBudget(plazaId: string) {
-  const day = await today();
-  return day.total < usdFromEnv("ASSISTANT_DAILY_BUDGET_USD", 10)
-    && (day.plazas.get(plazaId) ?? 0) < usdFromEnv("ASSISTANT_DAILY_BUDGET_USD_PER_PLAZA", 5);
-}
-
-export async function addAssistantCost(plazaId: string, costUsd: number) {
-  const day = await today();
+const add = (day: Day, plazaId: string, costUsd: number) => {
   day.total += costUsd;
   day.plazas.set(plazaId, (day.plazas.get(plazaId) ?? 0) + costUsd);
+};
+
+/**
+ * Reserves one question of this plaza, or returns null if today's spending is used up. Call the
+ * returned function once with the real cost when the question ends.
+ */
+export async function reserveAssistantCost(plazaId: string) {
+  const day = await today();
+  const allowed = day.total < usdFromEnv("ASSISTANT_DAILY_BUDGET_USD", 10)
+    && (day.plazas.get(plazaId) ?? 0) < usdFromEnv("ASSISTANT_DAILY_BUDGET_USD_PER_PLAZA", 5);
+  if (!allowed) return null;
+  add(day, plazaId, RESERVED_USD);
+  return (costUsd: number) => add(day, plazaId, costUsd - RESERVED_USD);
 }
 
 export function resetAssistantBudgetForTests() {

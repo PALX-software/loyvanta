@@ -57,8 +57,9 @@ export function setUnauthorizedHandler(handler: UnauthorizedHandler | null) {
   };
 }
 
+/** Entrar o registrarse: ahí un 401 es una credencial incorrecta, no una sesión terminada. */
 function isAuthEndpoint(url: string | undefined) {
-  return !!url && /^\/?auth\//.test(url);
+  return !!url && /^\/?auth\/(login|register)/.test(url);
 }
 
 function isPlazaClosed(err: unknown) {
