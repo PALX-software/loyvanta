@@ -183,7 +183,7 @@ export default function WalletScreen({ navigation, route }: BottomTabScreenProps
     try {
       const cost = pts(reward.pointsCost);
       const confirmed = await confirmAsync({
-        title: `¿Obtener "${reward.title}"?`,
+        title: `¿Obtener "${reward.title}"${reward.value ? ` (${reward.value})` : ""}?`,
         message: `Se descontarán ${cost} de tu saldo y tu nivel puede bajar. El cupón se guardará en tu billetera para usarlo después.`,
         confirmText: `Confirmar por ${cost}`,
       });

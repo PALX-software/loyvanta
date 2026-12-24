@@ -28,6 +28,7 @@ export default function RewardCard({ reward, points, onClaim, claiming, disabled
         </View>
       </View>
       <Text style={styles.title}>{reward.title}</Text>
+      {reward.value ? <Text style={styles.value}>{reward.value}</Text> : null}
       {reward.description ? <Text style={styles.description}>{reward.description}</Text> : null}
       <Text style={styles.meta}>Vence el {longDate(reward.expiresAt)}</Text>
       {affordable ? (
@@ -57,6 +58,7 @@ const styles = StyleSheet.create({
   costText: { ...text.monoMd, color: colors.primary },
   muted: { color: colors.onSurfaceVariant },
   title: { ...text.titleMd, color: colors.onSurface },
+  value: { ...text.labelMd, color: colors.primary },
   description: { ...text.bodyMd, color: colors.onSurfaceVariant },
   meta: { ...text.bodySm, color: colors.onSurfaceVariant },
   action: { marginTop: spacing.sm },
