@@ -117,13 +117,15 @@ describe("inicio de sesión del superadministrador", () => {
     expect(stored).not.toContain(secret);
     expect(decryptTotpSecret(stored)).toBe(secret);
 
-    const done = await api().post("/superadmin/auth/setup/complete").set(bearer(setup)).send({ code: totpAt(secret), newPassword: "una-clave-larga-123" });
+    // One code for both uses: computed twice, a new 30-second step in between would make the second one valid.
+    const code = totpAt(secret);
+    const done = await api().post("/superadmin/auth/setup/complete").set(bearer(setup)).send({ code, newPassword: "una-clave-larga-123" });
     expect(done.status).toBe(200);
     expect((await api().get("/superadmin/auth/me").set(bearer(done.body.token))).body).toMatchObject({ email: "op@test.com" });
 
     // The setup token stops working; the same code cannot be used again.
     expect((await api().post("/superadmin/auth/setup/totp").set(bearer(setup))).status).toBe(401);
-    const replay = await api().post("/superadmin/auth/login").send({ email: "op@test.com", password: "una-clave-larga-123", code: totpAt(secret) });
+    const replay = await api().post("/superadmin/auth/login").send({ email: "op@test.com", password: "una-clave-larga-123", code });
     expect(replay.status).toBe(401);
     expect(replay.body.code).toBe("TOTP_INVALID");
     expect((await api().post("/superadmin/auth/login").send({ email: "op@test.com", password: temp })).status).toBe(401);
