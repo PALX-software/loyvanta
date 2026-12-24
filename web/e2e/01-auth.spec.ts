@@ -22,7 +22,7 @@ test.describe("Inicio y cierre de sesión", () => {
     await expect(page.getByRole("heading", { name: "Resumen de métricas" })).toBeVisible();
     await expect(page.getByTestId("plaza-name")).toHaveText("Plaza Alameda");
 
-    await page.getByTitle("Cerrar sesión").click();
+    await page.getByRole("button", { name: "Cerrar sesión" }).click();
     await expect(page).toHaveURL(/\/comercio$/);
     await expect(page.getByRole("heading", { name: loginHeadings.comercio })).toBeVisible();
 

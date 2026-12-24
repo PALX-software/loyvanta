@@ -42,6 +42,8 @@ function defineTool<S extends z.ZodTypeAny>(def: ToolDef<S>) {
 
 const POINTS_PER_MXN = 10;
 const TIMEZONE = "America/Mexico_City";
+/** Calendar day (YYYY-MM-DD) in the plaza's time zone: a promotion ends at local end of day. */
+const plazaDate = (date: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: TIMEZONE }).format(date);
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const periodSchema = z.number().int().min(1).max(365);
@@ -238,7 +240,7 @@ const getMyPromotions = defineTool({
         title: p.title,
         pointsCost: p.pointsCost,
         status: !p.active ? "pausada" : p.expiresAt < now ? "vencida" : "activa",
-        expiresAt: p.expiresAt.toISOString().slice(0, 10),
+        expiresAt: plazaDate(p.expiresAt),
         redemptions: p._count.redemptions,
       })),
     };
@@ -433,7 +435,7 @@ const getPromotionPerformance = defineTool({
         store: p.store.name,
         pointsCost: p.pointsCost,
         active: p.active,
-        expiresAt: p.expiresAt.toISOString().slice(0, 10),
+        expiresAt: plazaDate(p.expiresAt),
         redemptions: p._count.redemptions,
       })),
     };

@@ -113,7 +113,7 @@ test.describe("Asistente", () => {
     await page.getByLabel("Pregunta para el asistente").fill("¿Cuántas visitas tuve hoy?");
     await page.getByRole("button", { name: "ENVIAR" }).click();
     await askedPromise;
-    await page.getByTitle("Cerrar sesión").click();
+    await page.getByRole("button", { name: "Cerrar sesión" }).click();
     await expect(page).toHaveURL(/\/comercio\/?$/);
     await expect(page.getByRole("heading", { name: "Panel de comercio" })).toBeVisible();
     await expect(page.getByText("revisa si se completó")).toHaveCount(0);

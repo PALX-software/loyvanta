@@ -1,7 +1,9 @@
 "use client";
 
 import AssistantChat from "../../../components/AssistantChat";
+import { page } from "../../../components/portal/styles";
 import { RETAILER_TOKEN_KEY } from "../../../lib/api";
+import PageHeader from "../PageHeader";
 
 const suggestions = [
   "¿Cómo van mis promociones activas?",
@@ -12,14 +14,12 @@ const suggestions = [
 
 export default function ComercioAsistentePage() {
   return (
-    <div className="mx-auto max-w-5xl px-4 py-6 sm:px-8 sm:py-10">
-      <h1 className="text-2xl font-bold">Asistente Loyvanta</h1>
-      <p className="mt-2 text-sm text-black/50">
-        Consulta el desempeño de tu tienda y tus promociones, o resuelve dudas sobre el programa de lealtad.
-      </p>
-      <div className="mt-6">
-        <AssistantChat tokenKey={RETAILER_TOKEN_KEY} suggestions={suggestions} />
-      </div>
+    <div className={page}>
+      <PageHeader
+        title="Asistente Loyvanta"
+        description="Consulta el desempeño de tu tienda y tus promociones, o resuelve dudas sobre el programa de lealtad."
+      />
+      <AssistantChat tokenKey={RETAILER_TOKEN_KEY} suggestions={suggestions} />
     </div>
   );
 }

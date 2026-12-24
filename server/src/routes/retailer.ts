@@ -71,7 +71,7 @@ router.get("/analytics", async (req: AuthedRequest, res) => {
     (profileFields.filter(Boolean).length / profileFields.length) * 100
   );
 
-  const activePromotions = await db.promotion.count({ where: { storeId: store.id, active: true } });
+  const activePromotions = await db.promotion.count({ where: { storeId: store.id, active: true, expiresAt: { gt: new Date() } } });
 
   res.json({
     storeName: store.name,
@@ -116,8 +116,8 @@ const createPromotionSchema = z.object({
   title: z.string().min(2),
   description: z.string().min(2),
   pointsCost: z.number().int().positive().max(1_000_000),
-  // Today or later. The web sends the chosen day as UTC midnight, so allow one day
-  // of time-zone lag before "today" in UTC.
+  // Today or later. The web sends the end of the chosen local day; clients that send UTC
+  // midnight need one day of time-zone lag before "today" in UTC.
   expiresAt: z.string().refine((value) => {
     const time = new Date(value).getTime();
     const startOfUtcDay = new Date(new Date().toISOString().slice(0, 10)).getTime();

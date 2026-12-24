@@ -1,8 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { apiFetch, fileUrl, RETAILER_TOKEN_KEY } from "../../../lib/api";
+import { UploadIcon } from "../../../components/portal/icons";
+import { card, field, fieldLabel, outlineButton, page, primaryButton } from "../../../components/portal/styles";
+import { apiFetch, RETAILER_TOKEN_KEY } from "../../../lib/api";
 import { LoadingState } from "../../../lib/resource";
+import PageHeader from "../PageHeader";
+import StoreCard, { StoreLogo } from "../StoreCard";
 
 interface StoreData {
   name: string;
@@ -86,77 +90,76 @@ export default function BrandProfilePage() {
     }
   }
 
+  const header = <PageHeader title="Perfil de marca" description="Administra los datos de tu marca en Loyvanta." />;
+
   if (!store) {
-    return <div className="p-10"><LoadingState resource={{ failed: loadFailed, reload: retry }} label="tu perfil" className="text-black" /></div>;
+    return <div className={page}>{header}<LoadingState resource={{ failed: loadFailed, reload: retry }} label="tu perfil" /></div>;
   }
 
   return (
-    <div className="mx-auto max-w-3xl px-8 py-10">
-      <h1 className="text-xl font-bold uppercase tracking-wide">Perfil de marca</h1>
-      <p className="mt-1 text-sm text-black/50">
-        Así se verá tu marca para los socios de Loyvanta. {store.name} · {store.category}
-      </p>
+    <div className={page}>
+      {header}
 
-      <div className="mt-8 rounded-2xl bg-white p-6 shadow-sm">
-        <label className="block">
-          <span className="text-xs font-semibold uppercase tracking-wide text-black/50">Logotipo</span>
-          <div className="mt-2 flex items-center gap-4">
-            <button
-              type="button"
-              onClick={() => logoInputRef.current?.click()}
-              className="flex h-20 w-20 items-center justify-center overflow-hidden rounded-xl border-2 border-dashed border-black/15 bg-mp-surface"
-            >
-              {logoUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={fileUrl(logoUrl) ?? undefined} alt="" className="h-full w-full object-cover" />
-              ) : (
-                <span className="text-xl text-black/30">🖼️</span>
-              )}
-            </button>
-            <input
-              ref={logoInputRef}
-              type="file"
-              accept="image/*"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) uploadLogo(file);
-              }}
-            />
-            <p className="text-xs text-black/40">PNG o JPG cuadrado, ideal 500x500px.</p>
+      <div className="grid items-start gap-6 lg:grid-cols-[1.4fr_1fr]">
+        <div className={`flex flex-col gap-6 p-6 ${card}`}>
+          <div role="group" aria-labelledby="logotipo" className="flex flex-col gap-2">
+            <p id="logotipo" className={fieldLabel}>Logotipo</p>
+            <div className="flex flex-wrap items-center gap-4">
+              <StoreLogo name={store.name} logoUrl={logoUrl} />
+              <div className="flex flex-col items-start gap-1">
+                <button type="button" onClick={() => logoInputRef.current?.click()} className={`gap-2 ${outlineButton}`}>
+                  <UploadIcon className="h-5 w-5" />
+                  Subir logotipo
+                </button>
+                <p className="text-body-md text-lv-on-surface-variant">PNG o JPG cuadrado, ideal 500 × 500 px.</p>
+              </div>
+              <input
+                ref={logoInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) uploadLogo(file);
+                }}
+              />
+            </div>
           </div>
-        </label>
 
-        <label className="mt-6 block">
-          <span className="text-xs font-semibold uppercase tracking-wide text-black/50">Lema</span>
-          <input
-            value={tagline}
-            onChange={(e) => setTagline(e.target.value)}
-            placeholder="Ej. Bienestar cotidiano, a tu ritmo y cerca de ti."
-            className="mt-1.5 w-full rounded-lg border border-black/10 px-3.5 py-2.5 text-sm outline-none focus:border-black"
-          />
-        </label>
+          <label className={fieldLabel}>
+            Lema
+            <input
+              value={tagline}
+              onChange={(e) => setTagline(e.target.value)}
+              placeholder="Ej. Bienestar cotidiano, a tu ritmo y cerca de ti."
+              className={field}
+            />
+          </label>
 
-        <label className="mt-6 block">
-          <span className="text-xs font-semibold uppercase tracking-wide text-black/50">Servicios destacados (separados por coma)</span>
-          <input
-            value={perks}
-            onChange={(e) => setPerks(e.target.value)}
-            placeholder="Envío a domicilio, Pago con tarjeta"
-            className="mt-1.5 w-full rounded-lg border border-black/10 px-3.5 py-2.5 text-sm outline-none focus:border-black"
-          />
-        </label>
+          <label className={fieldLabel}>
+            Servicios destacados (separados por coma)
+            <input
+              value={perks}
+              onChange={(e) => setPerks(e.target.value)}
+              placeholder="Envío a domicilio, Pago con tarjeta"
+              className={field}
+            />
+          </label>
 
-        {saved && <p className="mt-4 text-xs font-semibold text-green-600">Perfil actualizado.</p>}
-        {actionError && <p role="alert" className="mt-4 text-xs font-semibold text-red-600">{actionError}</p>}
+          {saved && <p role="status" className="text-body-md text-lv-success">Perfil actualizado.</p>}
+          {actionError && <p role="alert" className="text-body-md text-lv-error">{actionError}</p>}
 
-        <button
-          onClick={save}
-          disabled={saving}
-          className="mt-6 rounded-lg bg-black px-6 py-3 text-xs font-bold tracking-wide text-white hover:bg-black/80 disabled:opacity-60"
-        >
-          {saving ? "GUARDANDO..." : "GUARDAR CAMBIOS"}
-        </button>
+          <button type="button" onClick={save} disabled={saving} className={`self-start ${primaryButton}`}>
+            {saving ? "Guardando…" : "Guardar cambios"}
+          </button>
+        </div>
+
+        <section aria-label="Vista previa" className="flex flex-col gap-2">
+          <p className={fieldLabel}>Vista previa</p>
+          <div className={`p-6 ${card}`}>
+            <StoreCard name={store.name} logoUrl={logoUrl} tagline={tagline} perks={perks.split(",").map((p) => p.trim()).filter(Boolean)} />
+          </div>
+        </section>
       </div>
     </div>
   );

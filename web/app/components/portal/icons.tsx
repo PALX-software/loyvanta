@@ -56,3 +56,48 @@ export const LogoutIcon = ({ className }: IconProps) => (
     <path d="M14 8l4 4-4 4M9 12h9" />
   </svg>
 );
+
+export { CheckIcon, ReceiptIcon } from "../landing/icons";
+
+export const ChartIcon = ({ className }: IconProps) => (
+  <svg {...base} className={className}>
+    <rect x="4" y="4" width="16" height="16" rx="2" />
+    <path d="M8.5 16v-4M12 16V8M15.5 16v-2" />
+  </svg>
+);
+
+export const TagIcon = ({ className }: IconProps) => (
+  <svg {...base} className={className}>
+    <path d="M4 4h8l8 8-8 8-8-8V4Z" />
+    <circle cx="8.5" cy="8.5" r="1.2" />
+  </svg>
+);
+
+export const HelpIcon = ({ className }: IconProps) => (
+  <svg {...base} className={className}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.7.4-1.1.9-1.1 1.8M12 16.8v.1" />
+  </svg>
+);
+
+export const ClockIcon = ({ className }: IconProps) => (
+  <svg {...base} className={className}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 7v5l3 2" />
+  </svg>
+);
+
+export const HeadsetIcon = ({ className }: IconProps) => (
+  <svg {...base} className={className}>
+    <path d="M4 14v-2a8 8 0 0 1 16 0v2" />
+    <rect x="3.5" y="13" width="4" height="6" rx="1.5" />
+    <rect x="16.5" y="13" width="4" height="6" rx="1.5" />
+    <path d="M18.5 19c0 1.5-2 2-4.5 2" />
+  </svg>
+);
+
+export const UploadIcon = ({ className }: IconProps) => (
+  <svg {...base} className={className}>
+    <path d="M12 15V4M8 8l4-4 4 4M5 15v4h14v-4" />
+  </svg>
+);

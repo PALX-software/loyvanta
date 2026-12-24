@@ -1,8 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { apiFetch, RETAILER_TOKEN_KEY } from "../../../lib/api";
 import { LoadingState } from "../../../lib/resource";
+import { card, field, fieldLabel, outlineButton, page, primaryButton, sectionTitle } from "../../../components/portal/styles";
+import PageHeader from "../PageHeader";
+import PromotionStatus from "../PromotionStatus";
 
 interface Promotion {
   id: string;
@@ -29,6 +33,13 @@ export default function PromotionsPage() {
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const newButton = useRef<HTMLButtonElement>(null);
+
+  function closeForm() {
+    // El formulario desaparece: el foco vuelve al botón que lo abre, ya montado.
+    flushSync(() => setShowForm(false));
+    newButton.current?.focus();
+  }
 
   function load() {
     apiFetch<Promotion[]>("/retailer/promotions", RETAILER_TOKEN_KEY)
@@ -58,7 +69,8 @@ export default function PromotionsPage() {
           title: form.title,
           description: form.description,
           pointsCost: Number(form.pointsCost),
-          expiresAt: new Date(form.expiresAt).toISOString(),
+          // Hasta el final del día elegido, en la hora de quien publica la oferta.
+          expiresAt: new Date(`${form.expiresAt}T23:59:59`).toISOString(),
         }),
       });
     } catch (err) {
@@ -66,7 +78,7 @@ export default function PromotionsPage() {
       return;
     }
     setForm(emptyForm);
-    setShowForm(false);
+    closeForm();
     load();
   }
 
@@ -84,77 +96,85 @@ export default function PromotionsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl px-8 py-10">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-bold uppercase tracking-wide">Gestión de campañas</h1>
-          <p className="mt-1 text-sm text-black/50">Crea y administra tus promociones de canje por puntos.</p>
-        </div>
-        <button
-          onClick={() => setShowForm((v) => !v)}
-          className="rounded-lg bg-black px-5 py-2.5 text-xs font-bold tracking-wide text-white hover:bg-black/80"
-        >
-          {showForm ? "CANCELAR" : "+ NUEVA PROMOCIÓN"}
-        </button>
-      </div>
+    <div className={page}>
+      <PageHeader
+        title="Promociones"
+        description="Crea y administra tus promociones de canje por puntos."
+        action={
+          !showForm && (
+            <button ref={newButton} type="button" onClick={() => setShowForm(true)} className={primaryButton}>
+              Nueva promoción
+            </button>
+          )
+        }
+      />
 
       {showForm && (
-        <form onSubmit={createPromotion} className="mt-6 grid gap-4 rounded-2xl bg-white p-6 shadow-sm sm:grid-cols-2">
-          <Input label="Título de la oferta" value={form.title} onChange={(v) => setForm((f) => ({ ...f, title: v }))} required />
-          <Input label="Costo en puntos" type="number" min="1" max="1000000" value={form.pointsCost} onChange={(v) => setForm((f) => ({ ...f, pointsCost: v }))} required />
+        <form onSubmit={createPromotion} aria-labelledby="nueva-promocion" className={`grid gap-5 p-6 sm:grid-cols-2 lg:grid-cols-4 ${card}`}>
+          <h2 id="nueva-promocion" className={`sm:col-span-2 lg:col-span-4 ${sectionTitle}`}>Nueva promoción</h2>
           <div className="sm:col-span-2">
+            <Input label="Título de la oferta" value={form.title} onChange={(v) => setForm((f) => ({ ...f, title: v }))} required autoFocus />
+          </div>
+          <Input label="Costo en puntos" type="number" min="1" max="1000000" value={form.pointsCost} onChange={(v) => setForm((f) => ({ ...f, pointsCost: v }))} required />
+          <Input label="Vigencia hasta" type="date" min={localToday()} value={form.expiresAt} onChange={(v) => setForm((f) => ({ ...f, expiresAt: v }))} required />
+          <div className="sm:col-span-2 lg:col-span-4">
             <Input label="Descripción" value={form.description} onChange={(v) => setForm((f) => ({ ...f, description: v }))} required />
           </div>
-          <Input label="Vigencia hasta" type="date" min={localToday()} value={form.expiresAt} onChange={(v) => setForm((f) => ({ ...f, expiresAt: v }))} required />
-          <div className="self-end">
-            <button type="submit" className="rounded-lg bg-black px-6 py-2.5 text-xs font-bold tracking-wide text-white hover:bg-black/80">
-              Publicar oferta
-            </button>
+          <div className="flex flex-wrap gap-3 sm:col-span-2 lg:col-span-4">
+            <button type="submit" className={primaryButton}>Publicar oferta</button>
+            <button type="button" onClick={closeForm} className={outlineButton}>Cancelar</button>
           </div>
         </form>
       )}
 
-      {actionError && <p role="alert" className="mt-4 text-xs font-semibold text-red-600">{actionError}</p>}
+      {actionError && <p role="alert" className="text-body-md text-lv-error">{actionError}</p>}
 
-      <div className="mt-6 rounded-2xl bg-white p-6 shadow-sm">
+      <div className={`overflow-hidden ${card}`}>
         {loading || loadFailed ? (
-          <LoadingState resource={{ failed: !loading && loadFailed, reload: retry }} label="tus campañas" className="text-black" />
+          <div className="p-6"><LoadingState resource={{ failed: !loading && loadFailed, reload: retry }} label="tus promociones" /></div>
+        ) : promotions.length === 0 ? (
+          <p className="p-6 text-body-md text-lv-on-surface-variant">Aún no has creado promociones.</p>
         ) : (
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr className="text-xs font-semibold uppercase tracking-wide text-black/40">
-                <th className="pb-2">Oferta</th>
-                <th className="pb-2">Puntos</th>
-                <th className="pb-2">Canjes</th>
-                <th className="pb-2">Vigencia</th>
-                <th className="pb-2">Estatus</th>
-                <th className="pb-2" />
+          <table className="w-full text-left">
+            <thead className="border-b border-lv-outline-variant bg-lv-surface-container-low text-label-md text-lv-on-surface-variant">
+              <tr>
+                <th scope="col" className="px-4 py-3 sm:px-6">Oferta</th>
+                <th scope="col" className="hidden px-4 py-3 text-right md:table-cell">Puntos</th>
+                <th scope="col" className="hidden px-4 py-3 text-right md:table-cell">Canjes</th>
+                <th scope="col" className="hidden px-4 py-3 md:table-cell">Vigencia</th>
+                <th scope="col" className="hidden px-4 py-3 md:table-cell">Estatus</th>
+                <th scope="col" className="px-4 py-3 text-right sm:px-6">Acción</th>
               </tr>
             </thead>
-            <tbody>
-              {promotions.map((p) => (
-                <tr key={p.id} className="border-t border-black/5">
-                  <td className="py-3">
-                    <p className="font-semibold">{p.title}</p>
-                    <p className="text-xs text-black/50">{p.description}</p>
-                  </td>
-                  <td className="py-3 text-black/70">{p.pointsCost}</td>
-                  <td className="py-3 text-black/70">{p.redemptions}</td>
-                  <td className="py-3 text-black/70">
-                    {new Date(p.expiresAt).toLocaleDateString("es-MX", { day: "2-digit", month: "short", year: "numeric" })}
-                  </td>
-                  <td className="py-3">
-                    <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${p.active ? "bg-mp-gold/20 text-mp-gold-dark" : "bg-black/5 text-black/50"}`}>
-                      {p.active ? "Activa" : "Pausada"}
-                    </span>
-                  </td>
-                  <td className="py-3 text-right">
-                    <button onClick={() => toggleActive(p)} className="text-xs font-semibold text-mp-blue hover:underline">
-                      {p.active ? "Pausar" : "Reactivar"}
-                    </button>
-                  </td>
-                </tr>
-              ))}
+            <tbody className="divide-y divide-lv-outline-variant">
+              {promotions.map((p) => {
+                const cost = p.pointsCost.toLocaleString("es-MX");
+                const redemptions = p.redemptions.toLocaleString("es-MX");
+                const until = new Date(p.expiresAt).toLocaleDateString("es-MX", { day: "2-digit", month: "short", year: "numeric" });
+                const status = <PromotionStatus promotion={p} />;
+                return (
+                  <tr key={p.id}>
+                    <td className="px-4 py-4 sm:px-6">
+                      <p className="text-title-sm text-lv-on-surface wrap-anywhere">{p.title}</p>
+                      <p className="text-body-md text-lv-on-surface-variant wrap-anywhere">{p.description}</p>
+                      {/* En celular los demás datos van debajo, para que la acción quepa en pantalla. */}
+                      <div className="mt-2 flex flex-col items-start gap-2 text-body-sm text-lv-on-surface-variant md:hidden">
+                        <span>{cost} pts · Canjes: {redemptions} · Hasta el {until}</span>
+                        {status}
+                      </div>
+                    </td>
+                    <td className="hidden px-4 py-4 text-right font-mono text-mono-md md:table-cell">{cost}</td>
+                    <td className="hidden px-4 py-4 text-right font-mono text-mono-md md:table-cell">{redemptions}</td>
+                    <td className="hidden whitespace-nowrap px-4 py-4 text-body-md text-lv-on-surface-variant md:table-cell">{until}</td>
+                    <td className="hidden px-4 py-4 md:table-cell">{status}</td>
+                    <td className="px-4 py-4 text-right sm:px-6">
+                      <button type="button" onClick={() => toggleActive(p)} aria-label={`${p.active ? "Pausar" : "Reactivar"} ${p.title}`} className={outlineButton}>
+                        {p.active ? "Pausar" : "Reactivar"}
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         )}
@@ -163,15 +183,7 @@ export default function PromotionsPage() {
   );
 }
 
-function Input({
-  label,
-  value,
-  onChange,
-  type = "text",
-  required,
-  min,
-  max,
-}: {
+function Input({ label, value, onChange, type = "text", ...rest }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
@@ -179,19 +191,12 @@ function Input({
   required?: boolean;
   min?: string;
   max?: string;
+  autoFocus?: boolean;
 }) {
   return (
-    <label className="block text-sm">
-      <span className="text-xs font-semibold uppercase tracking-wide text-black/50">{label}</span>
-      <input
-        type={type}
-        value={value}
-        required={required}
-        min={min}
-        max={max}
-        onChange={(e) => onChange(e.target.value)}
-        className="mt-1.5 w-full rounded-lg border border-black/10 bg-white px-3 py-2 text-sm outline-none focus:border-black"
-      />
+    <label className={`block ${fieldLabel}`}>
+      {label}
+      <input type={type} value={value} onChange={(e) => onChange(e.target.value)} className={field} {...rest} />
     </label>
   );
 }

@@ -20,3 +20,6 @@ export const fieldLabel = "text-label-lg text-lv-on-surface";
 
 /** Contenedor de cada página del portal. */
 export const page = "mx-auto flex w-full max-w-7xl flex-col gap-8 px-4 py-6 sm:px-8 sm:py-8";
+
+export const greenPill = "inline-flex items-center rounded-lv-full bg-lv-surface-variant px-3 py-1 text-label-md text-lv-primary";
+export const outlinePill = "inline-flex items-center rounded-lv-full border border-lv-outline-variant bg-lv-surface-container-low px-3 py-1 text-label-md text-lv-on-surface-variant";
