@@ -34,10 +34,10 @@ export default function RetailerLoginPage() {
   }
 
   return (
-    <AuthFrame headline="Registra compras y premia a tus clientes">
+    <AuthFrame headline="Registra compras y premia a tus clientes" profile="locatario">
       <form onSubmit={handleSubmit} className={`p-6 sm:p-8 ${card}`}>
-        <h1 className="font-display text-headline-md text-lv-on-surface">Panel de comercio</h1>
-        <p className="mt-1 text-body-md text-lv-on-surface-variant">Acceso para locatarios.</p>
+        <h1 className="font-display text-headline-md text-lv-on-surface">Portal del locatario</h1>
+        <p className="mt-1 text-body-md text-lv-on-surface-variant">Registra compras y consulta el desempeño de tu local.</p>
 
         <SessionNotice />
 

@@ -115,7 +115,7 @@ test.describe("Asistente", () => {
     await askedPromise;
     await page.getByRole("button", { name: "Cerrar sesión" }).click();
     await expect(page).toHaveURL(/\/comercio\/?$/);
-    await expect(page.getByRole("heading", { name: "Panel de comercio" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Portal del locatario" })).toBeVisible();
     await expect(page.getByText("revisa si se completó")).toHaveCount(0);
   });
 

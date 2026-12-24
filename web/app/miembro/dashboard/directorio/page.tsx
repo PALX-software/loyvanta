@@ -31,8 +31,8 @@ export default function MemberDirectoryPage() {
   return (
     <div className={page}>
       <div className="flex flex-col gap-1">
-        <h1 className={pageTitle}>Directorio de comercios</h1>
-        <p className="text-body-lg text-lv-on-surface-variant">Explora los comercios participantes de tu plaza.</p>
+        <h1 className={pageTitle}>Directorio de locales</h1>
+        <p className="text-body-lg text-lv-on-surface-variant">Explora los locales participantes de tu plaza.</p>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[260px_1fr]">
@@ -63,10 +63,10 @@ export default function MemberDirectoryPage() {
         <div className="flex min-w-0 flex-col gap-4">
           {resource.data ? (
             <p role="status" className="text-body-md text-lv-on-surface-variant">
-              Mostrando {filtered.length} de {stores.length} comercios
+              Mostrando {filtered.length} de {stores.length} locales
             </p>
           ) : (
-            <LoadingState resource={resource} label="los comercios" />
+            <LoadingState resource={resource} label="los locales" />
           )}
           <div className="grid gap-4 sm:grid-cols-2 sm:gap-6 xl:grid-cols-3">
             {filtered.map((s) => (

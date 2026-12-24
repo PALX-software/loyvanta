@@ -1,6 +1,6 @@
 # Loyvanta by Zeqhora
 
-App de fidelidad para centro comercial, con tres perfiles: Usuario de Recompensas, Administrador de Plaza y Locatario (Panel de Comercio).
+App de fidelidad para centro comercial, con tres perfiles: socio, locatario y plaza. Qué es cada uno, qué puede hacer y quién paga está en [docs/perfiles.md](docs/perfiles.md).
 
 ## Identidad y compatibilidad
 

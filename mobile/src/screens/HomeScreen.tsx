@@ -74,7 +74,7 @@ export default function HomeScreen() {
       } else if (outcome.status === "error") {
         Alert.alert("No se pudo verificar tu ubicación", outcome.message);
       } else {
-        Alert.alert("Sin locales cercanos", "No hay tiendas con ubicación registrada por ahora.");
+        Alert.alert("Sin locales cercanos", "No hay locales con ubicación registrada por ahora.");
       }
     } finally {
       setCheckingIn(false);

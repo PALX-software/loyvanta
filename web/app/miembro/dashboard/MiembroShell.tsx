@@ -44,7 +44,10 @@ function MemberDashboard({ children }: { children: React.ReactNode }) {
             <span className="inline-flex h-9 w-9 items-center justify-center rounded-lv-md bg-lv-primary text-lv-on-primary">
               <StorefrontIcon className="h-5 w-5" />
             </span>
-            <span className="font-display text-title-lg text-lv-on-surface">Loyvanta</span>
+            <span className="flex flex-col">
+              <span className="font-display text-title-lg text-lv-on-surface">Loyvanta</span>
+              <span className="text-body-sm text-lv-on-surface-variant">Portal del socio</span>
+            </span>
           </Link>
 
           <nav

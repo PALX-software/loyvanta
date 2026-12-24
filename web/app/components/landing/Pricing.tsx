@@ -95,7 +95,7 @@ export default function Pricing() {
             Planes en pesos mexicanos
           </h2>
           <p className="mt-1 text-body-md text-lv-on-surface-variant">
-            Un plan por local para locatarios, o el Plan Plaza para la administración.
+            Un plan por local para locatarios, o el Plan Plaza para la administración. Los socios no pagan nada.
           </p>
         </div>
         <div

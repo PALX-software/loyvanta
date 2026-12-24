@@ -93,7 +93,7 @@ export default function DirectoryScreen() {
         <TextInput
           value={search}
           onChangeText={setSearch}
-          placeholder="Buscar comercios o beneficios"
+          placeholder="Buscar locales o beneficios"
           placeholderTextColor={colors.textMuted}
           style={styles.searchInput}
         />

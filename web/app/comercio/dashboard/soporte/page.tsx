@@ -10,7 +10,7 @@ const items = [
 export default function SupportPage() {
   return (
     <div className={page}>
-      <PageHeader title="Soporte" description="¿Necesitas ayuda con tu cuenta de comercio en Loyvanta?" />
+      <PageHeader title="Soporte" description="¿Necesitas ayuda con tu cuenta de locatario en Loyvanta?" />
       <div className="grid gap-6 lg:grid-cols-2">
         {items.map(({ icon: Icon, title, text }) => (
           <section key={title} className={`flex items-start gap-4 p-6 ${card}`}>

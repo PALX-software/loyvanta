@@ -5,7 +5,8 @@ import ContactForm from "./components/landing/ContactForm";
 import ContactLink from "./components/landing/ContactLink";
 import Pricing from "./components/landing/Pricing";
 import { focusRing } from "./components/landing/styles";
-import { ArrowDownIcon, MapIcon, PhoneIcon, ReceiptIcon, StorefrontIcon } from "./components/landing/icons";
+import { ArrowDownIcon, CheckIcon, MapIcon, PhoneIcon, ReceiptIcon, StorefrontIcon } from "./components/landing/icons";
+import { PROFILES, type ProfileId } from "./lib/profiles";
 
 // Landing basada en el diseño oficial de Stitch ("Landing page — Loyvanta").
 // Solo describe funciones que existen hoy en el producto (server/src es la fuente de verdad).
@@ -28,26 +29,11 @@ const STEPS = [
   },
 ];
 
-const PILLARS = [
-  {
-    title: "Administración de la plaza",
-    description: "Ve qué locales generan más visitas y puntos, a qué horas hay más actividad y qué compras atípicas conviene revisar.",
-    Icon: MapIcon,
-    tone: "bg-lv-surface-variant text-lv-primary",
-  },
-  {
-    title: "Locatarios",
-    description: "Registran compras con el código de socio y consultan sus visitas, clientes únicos y recompras.",
-    Icon: ReceiptIcon,
-    tone: "bg-lv-secondary-container text-lv-on-secondary-container",
-  },
-  {
-    title: "Socios",
-    description: "Tus visitantes consultan su saldo, su nivel (Silver, Gold o Platinum) y el catálogo de recompensas desde su teléfono.",
-    Icon: PhoneIcon,
-    tone: "bg-lv-surface-variant text-lv-primary",
-  },
-];
+const PROFILE_STYLE: Record<ProfileId, { Icon: typeof MapIcon; tone: string }> = {
+  socio: { Icon: PhoneIcon, tone: "bg-lv-surface-variant text-lv-primary" },
+  locatario: { Icon: ReceiptIcon, tone: "bg-lv-secondary-container text-lv-on-secondary-container" },
+  plaza: { Icon: MapIcon, tone: "bg-lv-surface-variant text-lv-primary" },
+};
 
 const navLink = `rounded-sm text-label-lg text-lv-on-surface-variant transition-colors duration-150 ease-state-change hover:text-lv-on-surface ${focusRing}`;
 const outlineButton = `rounded-lv-md border border-lv-outline-variant bg-lv-surface-container-lowest text-lv-on-surface transition-colors duration-150 ease-state-change hover:bg-lv-surface-container-low ${focusRing}`;
@@ -68,13 +54,16 @@ export default function Home() {
             </Link>
             <nav aria-label="Secciones de la página" className="hidden items-center gap-5 md:flex">
               <a href="#como-funciona" className={navLink}>Cómo funciona</a>
-              <a href="#beneficios" className={navLink}>Beneficios</a>
+              <a href="#perfiles" className={navLink}>Perfiles</a>
               <a href="#precios" className={navLink}>Precios</a>
             </nav>
           </div>
-          <ContactLink intent={{}} className={`${primaryButton} px-4 py-2 text-label-md`}>
-            Solicita una demo
-          </ContactLink>
+          <div className="flex items-center gap-4">
+            <a href="#perfiles" className={navLink}>Entrar</a>
+            <ContactLink intent={{}} className={`${primaryButton} px-4 py-2 text-label-md`}>
+              Solicita una demo
+            </ContactLink>
+          </div>
         </div>
       </header>
 
@@ -152,25 +141,45 @@ export default function Home() {
           </div>
         </section>
 
-        <section id="beneficios" aria-labelledby="beneficios-titulo" className="scroll-mt-16">
+        <section id="perfiles" aria-labelledby="perfiles-titulo" className="scroll-mt-16">
           <div className="mx-auto flex max-w-[1280px] flex-col gap-6 px-4 py-8 md:px-8 md:py-16">
             <div>
-              <h2 id="beneficios-titulo" className={sectionTitle}>Un club, tres beneficiados</h2>
-              <p className="mt-1 text-body-md text-lv-on-surface-variant">Cada quien ve exactamente lo que necesita.</p>
+              <h2 id="perfiles-titulo" className={sectionTitle}>Socio, locatario o plaza: ¿cuál eres tú?</h2>
+              <p className="mt-1 text-body-md text-lv-on-surface-variant">
+                Cada perfil tiene su propio acceso. Los socios no pagan; los locatarios y las plazas contratan un plan.
+              </p>
             </div>
-            <div className="grid grid-cols-1 items-stretch gap-6 md:grid-cols-3">
-              {PILLARS.map(({ title, description, Icon, tone }) => (
-                <article
-                  key={title}
-                  className="flex h-full flex-col gap-3 rounded-lv-lg border border-lv-outline-variant bg-lv-surface-container-lowest p-6"
-                >
-                  <span className={`inline-flex h-10 w-10 items-center justify-center rounded-lv-md ${tone}`}>
-                    <Icon className="h-5 w-5" />
-                  </span>
-                  <h3 className="text-title-lg text-lv-on-surface">{title}</h3>
-                  <p className="text-pretty text-body-md text-lv-on-surface-variant">{description}</p>
-                </article>
-              ))}
+            {/* En escritorio cada tarjeta usa subgrid para alinear descripción, funciones, pago y botón. */}
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+              {PROFILES.map(({ id, name, who, does, pays, loginPath }) => {
+                const { Icon, tone } = PROFILE_STYLE[id];
+                return (
+                  <article
+                    key={id}
+                    className="flex flex-col gap-4 rounded-lv-lg border border-lv-outline-variant bg-lv-surface-container-lowest p-6 lg:row-span-5 lg:grid lg:grid-rows-subgrid"
+                  >
+                    <div className="flex items-center gap-3">
+                      <span className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lv-md ${tone}`}>
+                        <Icon className="h-5 w-5" />
+                      </span>
+                      <h3 className="font-display text-headline-md text-lv-on-surface">{name}</h3>
+                    </div>
+                    <p className="text-pretty text-body-md text-lv-on-surface-variant">{who}</p>
+                    <ul className="flex flex-col gap-2 border-t border-lv-outline-variant pt-4">
+                      {does.map((item) => (
+                        <li key={item} className="flex items-start gap-2 text-body-md text-lv-on-surface">
+                          <CheckIcon className="mt-0.5 h-5 w-5 shrink-0 text-lv-primary" />
+                          <span>{item}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    <p className="text-label-lg text-lv-on-surface">{pays}</p>
+                    <Link href={loginPath} className={`${outlineButton} inline-flex w-full items-center justify-center self-end px-5 py-3 text-label-lg`}>
+                      Entrar como {name.toLowerCase()}
+                    </Link>
+                  </article>
+                );
+              })}
             </div>
           </div>
         </section>

@@ -141,7 +141,7 @@ export default function RegistrarCompraPage() {
       if (!sameSession()) return;
       const estimated = Math.round(amountSpent * store.pointsPerUnit);
       if (estimated < 1) {
-        setCheckout({ step: "edit", error: "El monto de esta compra no alcanza para generar puntos en tu tienda." });
+        setCheckout({ step: "edit", error: "El monto de esta compra no alcanza para generar puntos en tu local." });
         return;
       }
       setCheckout({
@@ -157,7 +157,7 @@ export default function RegistrarCompraPage() {
       if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
         endSession(false);
       } else {
-        setCheckout({ step: "edit", error: "No pudimos consultar la tasa de tu tienda. Revisa tu conexión y vuelve a intentarlo." });
+        setCheckout({ step: "edit", error: "No pudimos consultar la tasa de tu local. Revisa tu conexión y vuelve a intentarlo." });
       }
     } finally {
       pending.current = null;
@@ -261,14 +261,14 @@ export default function RegistrarCompraPage() {
                 <input className={`${field} font-mono`} placeholder="Ej. CAJA1-005127" spellCheck={false}
                   value={ticketReference} onChange={(e) => setTicketReference(e.target.value)} />
                 <span className="mt-2 block text-body-md font-normal text-lv-on-surface-variant">
-                  Usa el folio único de tu tienda para evitar acreditar la misma compra dos veces. Máximo 64 caracteres.
+                  Usa el folio único de tu local para evitar acreditar la misma compra dos veces. Máximo 64 caracteres.
                 </span>
               </label>
             </fieldset>
             {checkout.step === "edit" && checkout.error && <p role="alert" className="text-body-md text-lv-error">{checkout.error}</p>}
             {!reviewing && (
               <button type="submit" disabled={busy} className={`self-start ${primaryButton}`}>
-                {busy ? "Consultando tienda…" : "Revisar compra"}
+                {busy ? "Consultando local…" : "Revisar compra"}
               </button>
             )}
           </form>
@@ -283,7 +283,7 @@ export default function RegistrarCompraPage() {
 
         {checkout.step === "login" && (
           <div ref={loginRef} tabIndex={-1} role="alert" className={`flex flex-col items-start gap-2 p-6 text-body-lg outline-none ${card}`}>
-            <p>La sesión cambió o ya no es válida. Vuelve a ingresar con tu cuenta de comercio.</p>
+            <p>La sesión cambió o ya no es válida. Vuelve a ingresar con tu cuenta de locatario.</p>
             {checkout.checkAward && (
               <p>La compra pudo haberse registrado. Verifica los movimientos y evita duplicar el registro.</p>
             )}
@@ -341,7 +341,7 @@ export default function RegistrarCompraPage() {
                 {checkout.reason === "limit"
                   ? checkout.message
                   : checkout.reason === "duplicate"
-                  ? "Ticket ya registrado. Este folio ya se usó en tu tienda. No registres el mismo ticket con otro folio."
+                  ? "Ticket ya registrado. Este folio ya se usó en tu local. No registres el mismo ticket con otro folio."
                   : checkout.reason === "key"
                     ? "Este registro coincide con otra compra ya guardada y no se acreditaron puntos con él. Revisa los movimientos del socio antes de registrar la compra de nuevo."
                     : "El saldo excedería el límite permitido. Consulta a la administración de la plaza."}

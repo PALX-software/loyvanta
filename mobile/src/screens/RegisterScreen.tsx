@@ -56,7 +56,7 @@ export default function RegisterScreen({ navigation }: Props) {
             <Text style={styles.logo}>
               Loy<Text style={{ color: colors.secondary }}>vanta</Text>
             </Text>
-            <Text style={styles.tagline}>Únete y empieza a acumular puntos</Text>
+            <Text style={styles.tagline}>Hazte socio de tu plaza y acumula puntos</Text>
           </View>
 
           <View style={styles.form}>
@@ -101,6 +101,9 @@ export default function RegisterScreen({ navigation }: Props) {
                 ¿Ya tienes cuenta? <Text style={styles.linkStrong}>Inicia sesión</Text>
               </Text>
             </Pressable>
+            <Text style={styles.audience}>
+              Esta app es para socios y no tiene costo. Si tienes un local o administras la plaza, entra desde el sitio web de Loyvanta.
+            </Text>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -125,6 +128,7 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: colors.textPrimary,
   },
+  audience: { color: colors.textSecondary, marginTop: spacing.md, fontSize: 13, lineHeight: 18, textAlign: "center" },
   error: { color: colors.danger, marginTop: spacing.md, fontSize: 13 },
   button: {
     backgroundColor: colors.primary,

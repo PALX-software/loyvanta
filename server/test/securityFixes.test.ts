@@ -193,7 +193,7 @@ describe("purchase retries without a receipt number (Idempotency-Key)", () => {
     await prisma.store.update({ where: { id: store.id }, data: { active: false } });
     const inactive = await award("replay-after-change-2");
     expect(inactive.status).toBe(403);
-    expect(inactive.body).toEqual({ error: "Tu comercio está desactivado. Comunícate con la administración de tu plaza.", code: "STORE_INACTIVE" });
+    expect(inactive.body).toEqual({ error: "Tu local está desactivado. Comunícate con la administración de tu plaza.", code: "STORE_INACTIVE" });
     // Reusing the landed key for another existing member or an unknown code on the
     // inactive store gives the same 403 (no member-code oracle).
     const other = await memberWithCode("otro@test.com");

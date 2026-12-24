@@ -43,7 +43,7 @@ function Brand() {
       </span>
       <span className="flex flex-col">
         <span className="font-display text-title-lg text-lv-on-surface">Loyvanta</span>
-        <span className="text-body-sm text-lv-on-surface-variant">Panel de comercio</span>
+        <span className="text-body-sm text-lv-on-surface-variant">Portal del locatario</span>
       </span>
     </Link>
   );

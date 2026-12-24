@@ -57,7 +57,7 @@ export default function MemberLoginPage() {
   }
 
   return (
-    <AuthFrame headline="Suma puntos en los locales participantes">
+    <AuthFrame headline="Suma puntos en los locales participantes" profile="socio">
       <form onSubmit={handleSubmit} className={`p-6 sm:p-8 ${card}`}>
         <h1 className="font-display text-headline-md text-lv-on-surface">Mi membresía</h1>
         <p className="mt-1 text-body-md text-lv-on-surface-variant">Accede a tus puntos, beneficios y recompensas.</p>
