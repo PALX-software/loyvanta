@@ -1,6 +1,6 @@
 import { ClockIcon, HeadsetIcon } from "../../../components/portal/icons";
+import PageHeader from "../../../components/portal/PageHeader";
 import { card, page } from "../../../components/portal/styles";
-import PageHeader from "../PageHeader";
 
 const items = [
   { icon: HeadsetIcon, title: "Contacto de soporte", text: "Contacta a la administración de tu plaza." },

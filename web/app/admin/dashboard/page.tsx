@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import PageHeader from "../../components/portal/PageHeader";
+import { card, focusRing, insetCard, page, sectionTitle, tableHead, textLink } from "../../components/portal/styles";
 import { LoadingState, useApiResource } from "../../lib/resource";
 import { BUCKET_HOURS, bucketLabel, hourlyBuckets, peakVisits } from "./hourlyBuckets";
 
@@ -11,7 +13,6 @@ interface StoreRank {
   location: string | null;
   visits: number;
   pointsIssued: number;
-  engagement: number;
 }
 
 interface Metrics {
@@ -30,241 +31,148 @@ interface Metrics {
   hourlyTraffic: { hour: number; visits: number }[];
 }
 
+const number = (value: number) => value.toLocaleString("es-MX");
+const percent = (part: number, total: number) => `${total > 0 ? ((part / total) * 100).toFixed(1) : "0.0"}%`;
 
 export default function AdminAnalyticsPage() {
   const resource = useApiResource<Metrics>("admin", "/admin/metrics");
   const metrics = resource.data;
 
   if (!metrics) {
-    return <div className="p-10"><LoadingState resource={resource} label="las métricas" /></div>;
+    return (
+      <div className={page}>
+        <PageHeader title="Vista general" />
+        <LoadingState resource={resource} label="las métricas" />
+      </div>
+    );
   }
 
   // Las 24 horas, en bloques de 2 horas que suman ambas; el pico se calcula sobre todas.
   const chartData = hourlyBuckets(metrics.hourlyTraffic);
   const peakValue = peakVisits(chartData);
   const maxVisits = Math.max(peakValue, 1);
+  const inactive = metrics.pendingStores;
 
   return (
-    <div className="mx-auto max-w-6xl px-8 py-10">
-      <div className="flex items-start justify-between gap-6">
-        <div>
-          <p className="text-xs font-bold tracking-wide text-mp-navy/40">PANEL DE CONTROL</p>
-          <h1 className="mt-1 text-3xl font-bold text-mp-navy">Vista general</h1>
-          <p className="mt-2 max-w-lg text-sm text-mp-navy/60">
-            Te damos la bienvenida. Aquí tienes el resumen de la actividad registrada en tu plaza.
-          </p>
-        </div>
-        <div className="flex shrink-0 gap-3">
-          <Link
-            href="/admin/dashboard/reportes"
-            className="rounded-lg border border-black/10 bg-white px-4 py-2.5 text-xs font-bold tracking-wide text-mp-navy hover:bg-black/5"
-          >
-            GENERAR REPORTE MENSUAL
-          </Link>
-          <Link
-            href="/admin/dashboard/campanas"
-            className="rounded-lg bg-mp-navy px-4 py-2.5 text-xs font-bold tracking-wide text-white hover:bg-mp-navy-light"
-          >
-            + NUEVA CAMPAÑA
-          </Link>
-        </div>
+    <div className={page}>
+      <PageHeader title="Vista general" />
+
+      <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard label="Visitas registradas" value={number(metrics.totalVisits)} hint={`Socios inscritos: ${number(metrics.totalMembers)}`} />
+        <StatCard label="Tasa de canje" value={`${(metrics.conversionRate * 100).toFixed(1)}%`} hint="Puntos canjeados entre emitidos" />
+        <StatCard label="Locatarios activos" value={number(metrics.activeStores)} hint={`${Math.round(metrics.occupancyRate * 100)}% de los locales dados de alta`} />
+        <StatCard label="Puntos emitidos" value={number(metrics.pointsIssued)} hint={`Valor aproximado: $${number(metrics.pointsValueMxn)} MXN`} />
       </div>
 
-      <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard
-          icon="📈"
-          label="Tráfico peatonal"
-          value={metrics.totalVisits.toLocaleString("es-MX")}
-          hint="Visitas registradas en la plaza"
-        />
-        <StatCard
-          icon="🔄"
-          label="Tasa de conversión"
-          value={`${(metrics.conversionRate * 100).toFixed(1)}%`}
-          hint="Puntos canjeados / emitidos"
-        />
-        <StatCard
-          icon="🏬"
-          label="Locatarios activos"
-          value={`${metrics.activeStores}`}
-          hint={`${Math.round(metrics.occupancyRate * 100)}% de ocupación del programa`}
-        />
-        <StatCard
-          icon="💎"
-          label="Puntos emitidos"
-          value={metrics.pointsIssued.toLocaleString("es-MX")}
-          hint={`Valor: $${metrics.pointsValueMxn.toLocaleString("es-MX")} MXN`}
-        />
-      </div>
-
-      <div className="mt-8 grid gap-6 lg:grid-cols-[1.6fr_1fr]">
-        <div className="rounded-2xl bg-white p-6 shadow-sm">
-          <h2 className="text-sm font-bold text-mp-navy">Inteligencia de afluencia</h2>
-          <p className="mt-1 text-xs text-mp-navy/50">Horas pico y densidad de tráfico por zona.</p>
-
-          <div className="mt-8 flex items-end justify-between gap-1.5" style={{ height: 160 }}>
+      <div className="grid gap-6 lg:grid-cols-[1.6fr_1fr]">
+        <section aria-labelledby="visitas" className={`flex min-w-0 flex-col gap-6 p-6 ${card}`}>
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 id="visitas" className={sectionTitle}>Visitas por hora</h2>
+            <p className="text-body-md text-lv-on-surface-variant">Cada barra suma {BUCKET_HOURS} horas</p>
+          </div>
+          <ul className="flex h-56 items-stretch justify-between gap-1 sm:gap-2">
             {chartData.map(({ start, visits }) => {
               const isPeak = visits === peakValue && peakValue > 0;
-              const heightPct = Math.max((visits / maxVisits) * 100, 4);
+              const range = `${bucketLabel(start)}–${String(start + BUCKET_HOURS - 1).padStart(2, "0")}:59`;
               return (
-                <div
-                  key={start}
-                  className="flex flex-1 flex-col items-center justify-end gap-2"
-                  style={{ height: "100%" }}
-                  title={`${bucketLabel(start)}–${String(start + BUCKET_HOURS - 1).padStart(2, "0")}:59 · ${visits.toLocaleString("es-MX")} visitas`}
-                >
-                  {isPeak && <span className="text-[10px] font-bold text-mp-gold-dark">Pico</span>}
-                  <div
-                    className={`w-full rounded-t-md ${isPeak ? "bg-mp-gold-dark" : "bg-mp-surface"}`}
-                    style={{ height: `${heightPct}%` }}
-                  />
-                </div>
+                <li key={start} title={`${range} · ${number(visits)} visitas`} className="flex min-w-0 flex-1 flex-col items-center gap-2 text-body-sm text-lv-on-surface-variant">
+                  <span className="sr-only">{range}: {number(visits)} visitas{isPeak ? ", hora pico" : ""}</span>
+                  <span aria-hidden className="flex min-h-0 w-full flex-1 flex-col items-center justify-end gap-1">
+                    {isPeak && <span className="whitespace-nowrap text-label-sm text-lv-on-secondary-container">Pico</span>}
+                    {/* El 85 % deja lugar para la etiqueta sobre la barra más alta. */}
+                    <span className="w-full max-w-10 rounded-t-lv-sm bg-lv-primary" style={{ height: `${Math.max((visits / maxVisits) * 85, 1)}%` }} />
+                  </span>
+                  <span aria-hidden className="tabular-nums">{String(start).padStart(2, "0")}</span>
+                </li>
               );
             })}
-          </div>
-          <div className="mt-2 flex justify-between gap-1.5 text-[10px] text-mp-navy/60">
-            {chartData.map(({ start }) => (
-              <span key={start} className="flex-1 text-center">{bucketLabel(start)}</span>
-            ))}
-          </div>
-          <p className="mt-1 text-[11px] text-mp-navy/60">Cada barra suma 2 horas.</p>
+          </ul>
+        </section>
 
-          <div className="mt-6 flex gap-5 text-xs text-mp-navy/60">
-            <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-mp-gold-dark" /> Horas de saturación crítica</span>
-            <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-mp-surface" /> Tráfico nominal</span>
-          </div>
-        </div>
-
-        <div className="rounded-2xl bg-white p-6 shadow-sm">
-          <h2 className="text-sm font-bold text-mp-navy">🔔 Alertas para revisar</h2>
-          <div className="mt-4 space-y-3">
+        <section aria-labelledby="revisar" className={`flex flex-col gap-4 p-6 ${card}`}>
+          <h2 id="revisar" className={sectionTitle}>Para revisar</h2>
+          <ul className="flex flex-col gap-3">
             {metrics.lowestStore && (
-              <Alert
-                color="border-red-500"
-                label="RENDIMIENTO BAJO"
-                title={`"${metrics.lowestStore.name}"`}
-                description={`${metrics.lowestStore.visits} visitas registradas · ${metrics.lowestStore.pointsIssued} pts emitidos`}
+              <ReviewItem
+                title={`Menos puntos otorgados: ${metrics.lowestStore.name}`}
+                description={`${number(metrics.lowestStore.pointsIssued)} pts y ${number(metrics.lowestStore.visits)} visitas, entre los locales con actividad.`}
+                href="/admin/dashboard/locatarios"
               />
             )}
-            {metrics.pendingStores.length > 0 && (
-              <Alert
-                color="border-mp-gold"
-                label="NUEVA SOLICITUD"
-                title={metrics.pendingStores[0].name}
-                description="Solicitó unirse al programa de la plaza."
+            {inactive.length > 0 && (
+              <ReviewItem
+                title={inactive.length === 1 ? `Local inactivo: ${inactive[0].name}` : `Locales inactivos: ${number(inactive.length)}`}
+                description="Puedes activarlos desde Locatarios."
+                href="/admin/dashboard/locatarios"
               />
             )}
-            <Alert
-              color="border-mp-navy"
-              label="ACCESO RÁPIDO"
-              title="Reportes financieros"
-              description="Consulta el resumen financiero del programa."
+            <ReviewItem
+              title="Reportes"
+              description="Puntos emitidos, canjeados y en circulación."
               href="/admin/dashboard/reportes"
             />
-          </div>
-          <Link href="/admin/dashboard/alertas" className="mt-4 block text-xs font-semibold text-mp-blue hover:underline">
-            Ver todas las alertas
-          </Link>
+          </ul>
+          <Link href="/admin/dashboard/alertas" className={`mt-auto self-start ${textLink}`}>Ver alertas de actividad</Link>
+        </section>
+      </div>
+
+      <section aria-labelledby="ranking" className="flex flex-col gap-4">
+        <h2 id="ranking" className={sectionTitle}>Ranking de locatarios</h2>
+        <div className={`overflow-hidden ${card}`}>
+          {metrics.topStores.length === 0 ? (
+            <p className="p-6 text-body-md text-lv-on-surface-variant">Todavía no hay compras registradas en la plaza.</p>
+          ) : (
+            <table className="w-full text-left">
+              <thead className={tableHead}>
+                <tr>
+                  <th scope="col" className="px-3 py-3 sm:px-6">Puesto</th>
+                  <th scope="col" className="px-2 py-3 sm:px-4">Locatario</th>
+                  <th scope="col" className="hidden px-4 py-3 md:table-cell">Categoría</th>
+                  <th scope="col" className="hidden px-4 py-3 text-right md:table-cell">Participación</th>
+                  <th scope="col" className="px-3 py-3 text-right sm:px-6">Puntos otorgados</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-lv-outline-variant text-body-md">
+                {metrics.topStores.map((s, i) => (
+                  <tr key={s.storeId}>
+                    <td className="px-3 py-4 tabular-nums text-lv-on-surface-variant sm:px-6">{i + 1}</td>
+                    <td className="px-2 py-4 sm:px-4">
+                      <p className="text-title-sm text-lv-on-surface wrap-break-word">{s.name}</p>
+                      {s.location && <p className="text-body-sm text-lv-on-surface-variant">{s.location}</p>}
+                      <p className="text-body-sm text-lv-on-surface-variant md:hidden">{s.category} · {percent(s.pointsIssued, metrics.pointsIssued)} de los puntos</p>
+                    </td>
+                    <td className="hidden px-4 py-4 text-lv-on-surface-variant md:table-cell">{s.category}</td>
+                    <td className="hidden px-4 py-4 text-right tabular-nums md:table-cell">{percent(s.pointsIssued, metrics.pointsIssued)}</td>
+                    <td className="whitespace-nowrap px-3 py-4 text-right font-mono text-mono-md text-lv-primary sm:px-6">{number(s.pointsIssued)} pts</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
         </div>
-      </div>
-
-      <div className="mt-8 rounded-2xl bg-white p-6 shadow-sm">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-sm font-bold text-mp-navy">Ranking de locatarios</h2>
-            <p className="mt-1 text-xs text-mp-navy/50">Líderes en participación y generación de valor Loyvanta.</p>
-          </div>
-        </div>
-
-        <table className="mt-5 w-full text-left text-sm">
-          <thead>
-            <tr className="text-xs font-semibold text-mp-navy/40">
-              <th className="pb-2">Puesto</th>
-              <th className="pb-2">Locatario</th>
-              <th className="pb-2">Categoría</th>
-              <th className="pb-2">Participación</th>
-              <th className="pb-2">Puntos gen.</th>
-              <th className="pb-2">Estado</th>
-            </tr>
-          </thead>
-          <tbody>
-            {metrics.topStores.map((s, i) => (
-              <tr key={s.storeId} className="border-t border-black/5">
-                <td className="py-3 font-mono text-mp-navy/30">{(i + 1).toString().padStart(2, "0")}</td>
-                <td className="py-3">
-                  <div className="flex items-center gap-3">
-                    <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-mp-navy text-[11px] font-bold text-mp-gold">
-                      {s.name.slice(0, 2).toUpperCase()}
-                    </span>
-                    <div>
-                      <p className="font-semibold text-mp-navy">{s.name}</p>
-                      <p className="text-xs text-mp-navy/40">{s.location ?? "—"}</p>
-                    </div>
-                  </div>
-                </td>
-                <td className="py-3 text-mp-navy/70">{s.category}</td>
-                <td className="py-3 font-semibold text-mp-navy">{s.engagement}%</td>
-                <td className="py-3 text-mp-navy/70">{s.pointsIssued.toLocaleString("es-MX")}</td>
-                <td className="py-3">
-                  <span
-                    className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
-                      s.engagement >= 90 ? "bg-mp-gold/20 text-mp-gold-dark" : "bg-black/5 text-mp-navy/60"
-                    }`}
-                  >
-                    {s.engagement >= 90 ? "ALTA PARTICIPACIÓN" : "ACTIVO"}
-                  </span>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      <div className="mt-8 grid gap-5 sm:grid-cols-2">
-        <Link
-          href="/admin/dashboard/locatarios/nuevo"
-          className="rounded-2xl bg-mp-navy p-6 text-white shadow-sm transition hover:bg-mp-navy-light"
-        >
-          <span className="text-2xl">🏬</span>
-          <p className="mt-3 font-bold">Añadir locatario</p>
-          <p className="mt-1 text-xs text-white/70">Da de alta un nuevo comercio en tu plaza.</p>
-        </Link>
-
-        <Link href="/admin/dashboard/reportes" className="rounded-2xl bg-white p-6 shadow-sm transition hover:bg-black/5">
-          <p className="font-bold text-mp-navy">Reportes financieros</p>
-          <p className="mt-1 text-xs text-mp-navy/60">Puntos emitidos, canjeados y en circulación del programa.</p>
-          <p className="mt-3 text-xs font-semibold text-mp-blue">Ver reportes →</p>
-        </Link>
-      </div>
+        <p className="hidden text-body-md text-lv-on-surface-variant md:block">La participación es la parte de los puntos emitidos en la plaza que otorgó cada local.</p>
+      </section>
     </div>
   );
 }
 
-function StatCard({ icon, label, value, hint }: { icon: string; label: string; value: string; hint: string }) {
+function StatCard({ label, value, hint }: { label: string; value: string; hint: string }) {
   return (
-    <div className="rounded-2xl bg-white p-5 shadow-sm">
-      <div className="flex items-center justify-between">
-        <p className="text-xs font-semibold text-mp-navy/50">{label}</p>
-        <span>{icon}</span>
-      </div>
-      <p className="mt-2 text-2xl font-bold text-mp-navy">{value}</p>
-      <p className="mt-1 text-[11px] text-mp-navy/40">{hint}</p>
+    <div className={`flex flex-col gap-1 p-6 ${card}`}>
+      <p className="text-body-md text-lv-on-surface-variant">{label}</p>
+      <p className="font-display text-headline-lg tabular-nums text-lv-on-surface">{value}</p>
+      <p className="text-body-md text-lv-on-surface-variant">{hint}</p>
     </div>
   );
 }
 
-function Alert({ color, label, title, description, href }: { color: string; label: string; title: string; description: string; href?: string }) {
-  const className = `block border-l-4 ${color} rounded-r-lg bg-mp-surface py-2.5 pl-3 pr-2`;
-  const content = (
-    <>
-      <p className="text-[10px] font-bold tracking-wide text-mp-navy/50">{label}</p>
-      <p className="mt-0.5 text-sm font-semibold text-mp-navy">{title}</p>
-      <p className="mt-0.5 text-xs text-mp-navy/50">{description}</p>
-    </>
-  );
-  return href ? (
-    <Link href={href} className={`${className} transition hover:bg-black/5`}>{content}</Link>
-  ) : (
-    <div className={className}>{content}</div>
+function ReviewItem({ title, description, href }: { title: string; description: string; href: string }) {
+  return (
+    <li>
+      <Link href={href} className={`block p-4 transition-colors duration-150 ease-state-change hover:bg-lv-surface-container ${insetCard} ${focusRing}`}>
+        <span className="block text-title-sm text-lv-on-surface wrap-anywhere">{title}</span>
+        <span className="block text-body-md text-lv-on-surface-variant">{description}</span>
+      </Link>
+    </li>
   );
 }

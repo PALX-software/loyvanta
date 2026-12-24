@@ -41,7 +41,7 @@ test.describe("Inicio y cierre de sesión", () => {
     await expect(page.getByText("plaza-alameda")).toBeVisible();
     await page.goto("/admin/dashboard");
     await expect(page.getByRole("heading", { name: "Vista general" })).toBeVisible();
-    await page.getByTitle("Cerrar sesión").click();
+    await page.getByRole("button", { name: "Cerrar sesión" }).click();
     await expect(page).toHaveURL(/\/admin$/);
     await expect(page.getByRole("heading", { name: loginHeadings.admin })).toBeVisible();
 

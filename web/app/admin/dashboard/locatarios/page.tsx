@@ -2,6 +2,9 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { PinIcon } from "../../../components/portal/icons";
+import PageHeader from "../../../components/portal/PageHeader";
+import { amberPill, card, errorPill, field, fieldLabel, focusRing, outlineButton, page, primaryButton } from "../../../components/portal/styles";
 import { ADMIN_TOKEN_KEY, apiFetch } from "../../../lib/api";
 import { multiplierBadge } from "../../../lib/multiplier";
 import { LoadingState } from "../../../lib/resource";
@@ -17,20 +20,19 @@ interface StoreRow {
   retailer: { id: string; name: string; email: string } | null;
 }
 
-const GRADIENTS = [
-  "linear-gradient(135deg,#0f172a,#1e293b)",
-  "linear-gradient(135deg,#7c3aed,#312e81)",
-  "linear-gradient(135deg,#b45309,#78350f)",
-  "linear-gradient(135deg,#0369a1,#0c4a6e)",
-  "linear-gradient(135deg,#334155,#0f172a)",
-  "linear-gradient(135deg,#a16207,#422006)",
-];
-
 const SORTS = [
   { key: "name", label: "Nombre (A-Z)" },
   { key: "multiplier", label: "Multiplicador" },
   { key: "status", label: "Estatus" },
 ] as const;
+
+/** «Nivel 1 - L204» → «Nivel 1»: el alta guarda juntos el nivel y el local. Un local sin nivel («L204») no cuenta como nivel. */
+function floorOf(location: string | null) {
+  if (!location) return null;
+  const [first, unit] = location.split(" - ");
+  const isUnit = unit === undefined && /^(l|local)[\s.-]*\d/i.test(first);
+  return isUnit ? null : first.trim() || null;
+}
 
 export default function LocatariosPage() {
   const [stores, setStores] = useState<StoreRow[]>([]);
@@ -38,7 +40,7 @@ export default function LocatariosPage() {
   const [loadFailed, setLoadFailed] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [category, setCategory] = useState("Todos");
-  const [locations, setLocations] = useState<string[]>([]);
+  const [floors, setFloors] = useState<string[]>([]);
   const [sort, setSort] = useState<(typeof SORTS)[number]["key"]>("name");
 
   function load() {
@@ -59,9 +61,7 @@ export default function LocatariosPage() {
 
   useEffect(load, []);
 
-  async function toggleActive(store: StoreRow, e: React.MouseEvent) {
-    e.preventDefault();
-    e.stopPropagation();
+  async function toggleActive(store: StoreRow) {
     setActionError(null);
     try {
       await apiFetch(`/admin/stores/${store.id}`, ADMIN_TOKEN_KEY, {
@@ -69,7 +69,7 @@ export default function LocatariosPage() {
         body: JSON.stringify({ active: !store.active }),
       });
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : "No se pudo actualizar el comercio.");
+      setActionError(err instanceof Error ? err.message : "No se pudo actualizar el locatario.");
     }
     load();
   }
@@ -80,18 +80,18 @@ export default function LocatariosPage() {
     return [{ name: "Todos", count: stores.length }, ...[...counts.entries()].map(([name, count]) => ({ name, count }))];
   }, [stores]);
 
-  const allLocations = useMemo(
-    () => [...new Set(stores.map((s) => s.location).filter((l): l is string => !!l))],
+  const allFloors = useMemo(
+    () => [...new Set(stores.map((s) => floorOf(s.location)).filter((f): f is string => !!f))].sort((a, b) => a.localeCompare(b, "es", { numeric: true })),
     [stores]
   );
 
-  function toggleLocation(loc: string) {
-    setLocations((prev) => (prev.includes(loc) ? prev.filter((l) => l !== loc) : [...prev, loc]));
+  function toggleFloor(floor: string) {
+    setFloors((prev) => (prev.includes(floor) ? prev.filter((f) => f !== floor) : [...prev, floor]));
   }
 
   const filtered = stores
     .filter((s) => category === "Todos" || s.category === category)
-    .filter((s) => locations.length === 0 || (s.location && locations.includes(s.location)))
+    .filter((s) => floors.length === 0 || floors.includes(floorOf(s.location) ?? ""))
     .sort((a, b) => {
       if (sort === "name") return a.name.localeCompare(b.name);
       if (sort === "multiplier") return b.pointsPerUnit - a.pointsPerUnit;
@@ -99,111 +99,110 @@ export default function LocatariosPage() {
     });
 
   return (
-    <div className="mx-auto max-w-6xl px-8 py-10">
-      <div className="flex items-start justify-between gap-6">
-        <div>
-          <h1 className="text-3xl font-bold text-mp-navy">Directorio de comercios</h1>
-          <p className="mt-2 max-w-xl text-sm text-mp-navy/60">
-            Administra la red de locatarios integrados al programa de la plaza.
-          </p>
-        </div>
-        <Link
-          href="/admin/dashboard/locatarios/nuevo"
-          className="shrink-0 rounded-full bg-mp-navy px-5 py-2.5 text-xs font-bold tracking-wide text-white hover:bg-mp-navy-light"
-        >
-          + REGISTRAR LOCATARIO
-        </Link>
-      </div>
+    <div className={page}>
+      <PageHeader
+        title="Locatarios"
+        description="Administra los locatarios integrados al programa de la plaza."
+        action={<Link href="/admin/dashboard/locatarios/nuevo" className={primaryButton}>Registrar locatario</Link>}
+      />
 
-      <div className="mt-8 grid gap-8 lg:grid-cols-[220px_1fr]">
-        <div>
-          <p className="text-xs font-bold uppercase tracking-wide text-mp-navy/40">Categorías</p>
-          <div className="mt-3 space-y-1">
-            {categories.map((c) => (
-              <button
-                key={c.name}
-                onClick={() => setCategory(c.name)}
-                className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-sm font-semibold ${
-                  category === c.name ? "bg-mp-navy text-white" : "text-mp-navy/70 hover:bg-black/5"
-                }`}
-              >
-                {c.name}
-                <span className={category === c.name ? "text-white/60" : "text-mp-navy/30"}>{c.count}</span>
-              </button>
-            ))}
-          </div>
+      <div className="grid items-start gap-6 lg:grid-cols-[260px_1fr]">
+        <div className="flex min-w-0 flex-col gap-6">
+          <section aria-labelledby="categorias" className={`flex flex-col gap-2 p-4 ${card}`}>
+            <h2 id="categorias" className={`px-3 ${fieldLabel}`}>Categorías</h2>
+            <div className="flex gap-1 overflow-x-auto lg:flex-col">
+              {categories.map((c) => (
+                <button
+                  key={c.name}
+                  type="button"
+                  onClick={() => setCategory(c.name)}
+                  aria-pressed={category === c.name}
+                  className={`flex min-h-11 shrink-0 items-center justify-between gap-3 rounded-lv-sm px-3 text-left text-label-lg transition-colors duration-150 ease-state-change ${focusRing} ${
+                    category === c.name ? "bg-lv-surface-variant text-lv-primary" : "text-lv-on-surface-variant hover:bg-lv-surface-container-low"
+                  }`}
+                >
+                  {c.name}
+                  <span className="tabular-nums">{c.count}</span>
+                </button>
+              ))}
+            </div>
+          </section>
 
-          {allLocations.length > 0 && (
-            <>
-              <p className="mt-8 text-xs font-bold uppercase tracking-wide text-mp-navy/40">Ubicación</p>
-              <div className="mt-3 space-y-2">
-                {allLocations.map((loc) => (
-                  <label key={loc} className="flex items-center gap-2 text-sm text-mp-navy/70">
-                    <input type="checkbox" checked={locations.includes(loc)} onChange={() => toggleLocation(loc)} />
-                    {loc}
+          {allFloors.length > 0 && (
+            <fieldset className={`p-4 ${card}`}>
+              <legend className="sr-only">Ubicación</legend>
+              <p aria-hidden className={`px-3 ${fieldLabel}`}>Ubicación</p>
+              <div className="mt-2 flex flex-wrap gap-x-4 lg:flex-col">
+                {allFloors.map((floor) => (
+                  <label key={floor} className="flex min-h-11 cursor-pointer items-center gap-3 px-3 text-body-md text-lv-on-surface">
+                    <input
+                      type="checkbox"
+                      checked={floors.includes(floor)}
+                      onChange={() => toggleFloor(floor)}
+                      className={`h-5 w-5 accent-lv-primary ${focusRing}`}
+                    />
+                    {floor}
                   </label>
                 ))}
               </div>
-            </>
+            </fieldset>
           )}
 
-          <div className="mt-8 rounded-2xl bg-white p-5 shadow-sm">
-            <p className="text-xs font-bold tracking-wide text-mp-gold-dark">PUNTOS POR COMPRA</p>
-            <p className="mt-2 text-sm text-mp-navy/60">El multiplicador de cada comercio aplica a todos los socios.</p>
-          </div>
+          <p className="px-1 text-body-md text-lv-on-surface-variant">El multiplicador de puntos de cada locatario aplica a todos los socios.</p>
         </div>
 
-        <div>
-          <div className="flex items-center justify-between">
-            <p className="text-sm text-mp-navy/50">
-              Mostrando <span className="font-bold text-mp-navy">{filtered.length}</span> de {stores.length} comercios
+        <div className="flex min-w-0 flex-col gap-4">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <p role="status" className="text-body-md text-lv-on-surface-variant">
+              {!loading && !loadFailed && `Mostrando ${filtered.length} de ${stores.length} locatarios`}
             </p>
-            <select
-              value={sort}
-              onChange={(e) => setSort(e.target.value as typeof sort)}
-              className="rounded-lg border border-black/10 bg-white px-3 py-1.5 text-xs font-semibold text-mp-navy"
-            >
-              {SORTS.map((s) => (
-                <option key={s.key} value={s.key}>{s.label}</option>
-              ))}
-            </select>
+            <label className={`w-full sm:w-56 ${fieldLabel}`}>
+              Ordenar por
+              <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} className={field}>
+                {SORTS.map((s) => (
+                  <option key={s.key} value={s.key}>{s.label}</option>
+                ))}
+              </select>
+            </label>
           </div>
 
-          {actionError && <p role="alert" className="mt-4 text-xs font-semibold text-red-600">{actionError}</p>}
+          {actionError && <p role="alert" className="text-body-md text-lv-error">{actionError}</p>}
           {loading || loadFailed ? (
-            <div className="mt-6"><LoadingState resource={{ failed: !loading && loadFailed, reload: retry }} label="los comercios" /></div>
+            <LoadingState resource={{ failed: !loading && loadFailed, reload: retry }} label="los locatarios" />
           ) : (
-            <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-              {filtered.map((s, i) => (
-                <div key={s.id} className="overflow-hidden rounded-2xl bg-white shadow-sm">
-                  <div className="relative flex h-28 items-center justify-center" style={{ background: GRADIENTS[i % GRADIENTS.length] }}>
-                    {multiplierBadge(s.pointsPerUnit) && (
-                      <span className="absolute right-3 top-3 rounded-full bg-white px-2.5 py-1 text-[10px] font-bold text-mp-navy">
-                        {multiplierBadge(s.pointsPerUnit)}
-                      </span>
-                    )}
-                    {!s.active && (
-                      <span className="absolute left-3 top-3 rounded-full bg-red-500 px-2.5 py-1 text-[10px] font-bold text-white">
-                        INACTIVO
-                      </span>
-                    )}
-                    <span className="text-2xl font-bold text-white/70">{s.name.charAt(0)}</span>
+            <div className="grid gap-4 xl:grid-cols-2">
+              {filtered.map((s) => (
+                <article key={s.id} className={`flex flex-col gap-4 p-5 ${card}`}>
+                  <div className="flex items-start gap-4">
+                    <span aria-hidden className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lv-md bg-lv-surface-variant font-display text-headline-sm text-lv-primary">
+                      {s.name.charAt(0)}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <h2 className="font-display text-headline-sm text-lv-on-surface wrap-anywhere">{s.name}</h2>
+                      <p className="text-body-md text-lv-on-surface-variant">{s.category}</p>
+                    </div>
+                    <div className="flex shrink-0 flex-col items-end gap-2">
+                      {!s.active && <span className={errorPill}>Inactivo</span>}
+                      {multiplierBadge(s.pointsPerUnit) && (
+                        <span className={amberPill}>{multiplierBadge(s.pointsPerUnit)}</span>
+                      )}
+                    </div>
                   </div>
-                  <div className="p-4">
-                    <p className="font-bold text-mp-navy">{s.name}</p>
-                    <p className="mt-0.5 text-xs text-mp-navy/50">
-                      {s.category}
-                      {s.location ? ` · ${s.location}` : ""}
-                    </p>
-                    <p className="mt-1 text-xs text-mp-navy/40">{s.retailer ? `Locatario: ${s.retailer.name}` : "Sin locatario asignado"}</p>
-                    <button
-                      onClick={(e) => toggleActive(s, e)}
-                      className="mt-3 w-full rounded-lg border border-black/10 py-1.5 text-[11px] font-bold tracking-wide text-mp-navy hover:bg-black/5"
-                    >
-                      {s.active ? "DESACTIVAR" : "ACTIVAR"}
-                    </button>
+                  <div className="flex flex-col gap-1 text-body-md text-lv-on-surface-variant">
+                    {s.location && (
+                      <p className="flex items-center gap-2"><PinIcon className="h-4 w-4 shrink-0" />{s.location}</p>
+                    )}
+                    <p className="wrap-anywhere">{s.retailer ? `Locatario: ${s.retailer.name}` : "Sin locatario asignado"}</p>
                   </div>
-                </div>
+                  <button
+                    type="button"
+                    onClick={() => toggleActive(s)}
+                    aria-label={`${s.active ? "Desactivar" : "Activar"} ${s.name}`}
+                    className={`mt-auto self-end ${s.active ? outlineButton : primaryButton}`}
+                  >
+                    {s.active ? "Desactivar" : "Activar"}
+                  </button>
+                </article>
               ))}
             </div>
           )}

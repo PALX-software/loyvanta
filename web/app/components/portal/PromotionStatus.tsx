@@ -1,4 +1,4 @@
-import { amberPill, greenPill, outlinePill } from "../../components/portal/styles";
+import { amberPill, greenPill, outlinePill } from "./styles";
 
 /** Estado de una promoción. Vencida solo si seguía activa: una pausada se muestra como pausada. */
 export default function PromotionStatus({ promotion }: { promotion: { active: boolean; expiresAt: string } }) {
