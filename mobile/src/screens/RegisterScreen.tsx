@@ -1,23 +1,13 @@
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { LinearGradient } from "expo-linear-gradient";
 import React, { useState } from "react";
-import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { StyleSheet, View } from "react-native";
 import { serverMessage } from "../api/client";
+import AuthLayout from "../components/AuthLayout";
 import PlazaPicker from "../components/PlazaPicker";
+import { Button, Field, Notice, TextLink } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { registerError } from "../lib/authValidation";
 import { AuthStackParamList } from "../navigation/types";
-import { colors, radius, spacing, typography } from "../theme";
 
 type Props = NativeStackScreenProps<AuthStackParamList, "Register">;
 
@@ -31,6 +21,7 @@ export default function RegisterScreen({ navigation }: Props) {
   const [loading, setLoading] = useState(false);
 
   async function handleRegister() {
+    if (loading) return;
     const invalid = plazaSlug ? registerError(name, email, password) : "Elige tu plaza.";
     if (invalid) {
       setError(invalid);
@@ -49,92 +40,41 @@ export default function RegisterScreen({ navigation }: Props) {
   }
 
   return (
-    <LinearGradient colors={[colors.primaryDark, colors.primary]} style={styles.screen}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-          <View style={styles.brand}>
-            <Text style={styles.logo}>
-              Loy<Text style={{ color: colors.secondary }}>vanta</Text>
-            </Text>
-            <Text style={styles.tagline}>Únete y empieza a acumular puntos</Text>
-          </View>
+    <AuthLayout headline="Hazte socio de tu plaza y acumula puntos">
+      <PlazaPicker value={plazaSlug} onChange={setPlazaSlug} />
+      <Field label="Nombre completo" value={name} onChangeText={setName} autoCapitalize="words" autoComplete="name" textContentType="name" />
+      <Field
+        label="Correo electrónico"
+        value={email}
+        onChangeText={setEmail}
+        autoCapitalize="none"
+        autoCorrect={false}
+        autoComplete="email"
+        textContentType="username"
+        keyboardType="email-address"
+        placeholder="tucorreo@ejemplo.com"
+      />
+      <Field
+        label="Contraseña"
+        hint="Mínimo 6 caracteres"
+        password
+        value={password}
+        onChangeText={setPassword}
+        autoCapitalize="none"
+        autoComplete="new-password"
+        textContentType="newPassword"
+        onSubmitEditing={handleRegister}
+        returnKeyType="go"
+      />
 
-          <View style={styles.form}>
-            <PlazaPicker value={plazaSlug} onChange={setPlazaSlug} />
+      {error ? <Notice message={error} /> : null}
 
-            <Text style={styles.label}>NOMBRE COMPLETO</Text>
-            <TextInput style={styles.input} value={name} onChangeText={setName} placeholder="Tu nombre" placeholderTextColor={colors.textMuted} />
-
-            <Text style={styles.label}>CORREO ELECTRÓNICO</Text>
-            <TextInput
-              style={styles.input}
-              value={email}
-              onChangeText={setEmail}
-              autoCapitalize="none"
-              keyboardType="email-address"
-              placeholder="tucorreo@ejemplo.com"
-              placeholderTextColor={colors.textMuted}
-            />
-
-            <Text style={styles.label}>CONTRASEÑA</Text>
-            <TextInput
-              style={styles.input}
-              value={password}
-              onChangeText={setPassword}
-              secureTextEntry
-              placeholder="Mínimo 6 caracteres"
-              placeholderTextColor={colors.textMuted}
-            />
-
-            {error && <Text style={styles.error}>{error}</Text>}
-
-            <Pressable style={styles.button} onPress={handleRegister} disabled={loading}>
-              {loading ? (
-                <ActivityIndicator color={colors.textOnPrimary} />
-              ) : (
-                <Text style={styles.buttonText}>Crear cuenta</Text>
-              )}
-            </Pressable>
-
-            <Pressable onPress={() => navigation.navigate("Login")} style={styles.linkWrap}>
-              <Text style={styles.link}>
-                ¿Ya tienes cuenta? <Text style={styles.linkStrong}>Inicia sesión</Text>
-              </Text>
-            </Pressable>
-          </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </LinearGradient>
+      <Button label="Crear cuenta" onPress={handleRegister} loading={loading} />
+      <View style={styles.centered}>
+        <TextLink label="¿Ya tienes cuenta? Inicia sesión" onPress={() => navigation.navigate("Login")} />
+      </View>
+    </AuthLayout>
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1 },
-  scroll: { flexGrow: 1, justifyContent: "center", padding: spacing.lg },
-  brand: { alignItems: "center", marginBottom: spacing.xl },
-  logo: { fontSize: 30, fontWeight: "800", color: colors.textOnPrimary, letterSpacing: 0.5 },
-  tagline: { ...typography.body, color: colors.textMuted, marginTop: spacing.xs, textAlign: "center" },
-  form: { backgroundColor: colors.surface, borderRadius: radius.lg, padding: spacing.lg },
-  label: { ...typography.label, color: colors.textSecondary, marginBottom: spacing.xs, marginTop: spacing.md, letterSpacing: 0.5 },
-  input: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 12,
-    fontSize: 15,
-    color: colors.textPrimary,
-  },
-  error: { color: colors.danger, marginTop: spacing.md, fontSize: 13 },
-  button: {
-    backgroundColor: colors.primary,
-    borderRadius: radius.sm,
-    paddingVertical: 14,
-    alignItems: "center",
-    marginTop: spacing.lg,
-  },
-  buttonText: { color: colors.textOnPrimary, fontWeight: "700", fontSize: 15 },
-  linkWrap: { alignItems: "center", marginTop: spacing.md },
-  link: { color: colors.textSecondary, fontSize: 13 },
-  linkStrong: { color: colors.tertiary, fontWeight: "700" },
-});
+const styles = StyleSheet.create({ centered: { alignItems: "center" } });

@@ -1,6 +1,6 @@
 import React from "react";
 import { StyleProp, StyleSheet, Text, TextStyle, View } from "react-native";
-import { spacing } from "../theme";
+import { boldFamily, spacing } from "../theme";
 
 /* Tiny formatter for assistant replies: line breaks, **bold**, bullet/numbered lists, # headings. */
 
@@ -100,7 +100,7 @@ export default function FormattedText({ text, style }: { text: string; style?: S
 
 const styles = StyleSheet.create({
   container: { gap: spacing.sm },
-  bold: { fontWeight: "700" },
+  bold: { fontFamily: boldFamily },
   list: { gap: spacing.xs },
   listItem: { flexDirection: "row" },
   marker: { minWidth: spacing.md + spacing.xs },

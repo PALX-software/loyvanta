@@ -1,13 +1,12 @@
-import { LinearGradient } from "expo-linear-gradient";
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import QRCode from "react-native-qrcode-svg";
-import { colors, radius, spacing, tierColors, tierLabels } from "../theme";
 import { Tier } from "../api/types";
+import { colors, radius, spacing, text, tierLabels } from "../theme";
+import { Pill } from "./ui";
 
 interface Props {
   memberCode: string;
-  name: string;
   tier: Tier;
   // La membresía no vence: se muestra desde cuándo es socio.
   memberSince?: string | null;
@@ -21,62 +20,28 @@ function formatMonthYear(iso: string | null | undefined) {
   return date.toLocaleDateString("es-MX", { month: "long", year: "numeric" });
 }
 
-export default function MembershipCard({ memberCode, name, tier, memberSince }: Props) {
+export default function MembershipCard({ memberCode, tier, memberSince }: Props) {
   const since = formatMonthYear(memberSince);
   return (
-    <LinearGradient
-      colors={[colors.primary, colors.primaryDark]}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      style={styles.card}
-    >
-      <View style={styles.headerRow}>
-        <View>
-          <Text style={styles.cardLabel}>MEMBRESÍA DIGITAL</Text>
-          <Text style={styles.memberCode}>{memberCode}</Text>
-        </View>
-        <View style={[styles.tierPill, { backgroundColor: tierColors[tier] }]}>
-          <Text style={styles.tierPillText}>{tierLabels[tier]}</Text>
-        </View>
+    <View style={styles.card}>
+      <View style={styles.header}>
+        <Pill label={tierLabels[tier] ?? tier} />
+        {since ? <Text style={styles.muted}>Socio desde {since}</Text> : null}
       </View>
-
-      <View style={styles.qrWrap}>
-        <QRCode value={memberCode} size={140} backgroundColor="#FFFFFF" color={colors.primary} />
+      <View style={styles.qr} accessible accessibilityRole="image" accessibilityLabel={`Código QR de socio ${memberCode}`}>
+        <QRCode value={memberCode} size={168} backgroundColor="#FFFFFF" color="#000000" />
       </View>
-
-      <Text style={styles.name}>{name}</Text>
-      <Text style={styles.scanHint}>Escanea para puntos</Text>
-      <Text style={styles.scanSubtext}>Muestra este código en caja al pagar</Text>
-      {since ? <Text style={styles.memberSince}>Socio desde {since}</Text> : null}
-    </LinearGradient>
+      <Text style={styles.code} selectable>{memberCode}</Text>
+      <Text style={[styles.muted, styles.centered]}>Muestra este código en caja al pagar</Text>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    borderRadius: radius.lg,
-    padding: spacing.lg,
-    alignItems: "center",
-  },
-  headerRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-    width: "100%",
-    marginBottom: spacing.md,
-  },
-  cardLabel: { color: colors.textMuted, fontSize: 11, fontWeight: "600", letterSpacing: 1 },
-  memberCode: { color: colors.textOnPrimary, fontSize: 15, fontWeight: "700", marginTop: 2 },
-  tierPill: { paddingHorizontal: spacing.sm, paddingVertical: 4, borderRadius: radius.full },
-  tierPillText: { color: colors.primary, fontWeight: "700", fontSize: 11 },
-  qrWrap: {
-    backgroundColor: "#FFFFFF",
-    padding: spacing.md,
-    borderRadius: radius.md,
-    marginVertical: spacing.md,
-  },
-  name: { color: colors.textOnPrimary, fontSize: 16, fontWeight: "700" },
-  scanHint: { color: colors.secondary, fontSize: 13, fontWeight: "700", marginTop: spacing.sm },
-  scanSubtext: { color: colors.textMuted, fontSize: 12, marginTop: 2, textAlign: "center" },
-  memberSince: { color: colors.textMuted, fontSize: 11, marginTop: spacing.sm },
+  card: { backgroundColor: colors.primary, borderRadius: radius.lg, padding: spacing.lg, alignItems: "center", gap: spacing.sm },
+  header: { width: "100%", flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: spacing.sm, marginBottom: spacing.sm },
+  muted: { ...text.bodyMd, color: colors.onPrimaryContainer },
+  centered: { textAlign: "center" },
+  qr: { backgroundColor: "#FFFFFF", padding: spacing.md, borderRadius: radius.lg },
+  code: { ...text.monoMd, fontSize: 18, lineHeight: 24, color: colors.onPrimary, marginTop: spacing.sm },
 });

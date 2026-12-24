@@ -6,17 +6,17 @@ import DirectoryScreen from "../screens/DirectoryScreen";
 import HomeScreen from "../screens/HomeScreen";
 import ProfileScreen from "../screens/ProfileScreen";
 import WalletScreen from "../screens/WalletScreen";
-import { colors } from "../theme";
+import { colors, radius, text } from "../theme";
 import { TabParamList } from "./types";
 
 const Tab = createBottomTabNavigator<TabParamList>();
 
 const icons: Record<keyof TabParamList, keyof typeof Ionicons.glyphMap> = {
-  Inicio: "home",
-  Directorio: "grid",
-  Billetera: "card",
-  Asistente: "sparkles",
-  Perfil: "person",
+  Inicio: "home-outline",
+  Directorio: "storefront-outline",
+  Billetera: "wallet-outline",
+  Asistente: "chatbubble-ellipses-outline",
+  Perfil: "person-outline",
 };
 
 export default function TabNavigator() {
@@ -25,9 +25,13 @@ export default function TabNavigator() {
       screenOptions={({ route }) => ({
         headerShown: false,
         tabBarActiveTintColor: colors.primary,
-        tabBarInactiveTintColor: colors.textMuted,
-        tabBarIcon: ({ color, size }) => (
-          <Ionicons name={icons[route.name as keyof TabParamList]} color={color} size={size} />
+        tabBarInactiveTintColor: colors.onSurfaceVariant,
+        tabBarActiveBackgroundColor: colors.surfaceVariant,
+        tabBarLabelStyle: { fontFamily: text.labelSm.fontFamily, fontSize: 11 },
+        tabBarItemStyle: { borderRadius: radius.md, marginHorizontal: 2, marginVertical: 4, overflow: "hidden" },
+        tabBarStyle: { backgroundColor: colors.surfaceContainerLowest, borderTopColor: colors.outlineVariant },
+        tabBarIcon: ({ color }) => (
+          <Ionicons name={icons[route.name as keyof TabParamList]} color={color} size={22} />
         ),
       })}
     >

@@ -1,5 +1,5 @@
 import * as Location from "expo-location";
-import { api } from "../api/client";
+import { api, serverMessage } from "../api/client";
 import { CheckinResult } from "../api/types";
 
 export type CheckinOutcome =
@@ -26,6 +26,6 @@ export async function performCheckin(): Promise<CheckinOutcome> {
 
     return data.checkedIn ? { status: "success", result: data } : { status: "no_result", result: data };
   } catch (e) {
-    return { status: "error", message: e instanceof Error ? e.message : "No se pudo verificar tu ubicación" };
+    return { status: "error", message: serverMessage(e) ?? "Revisa tu conexión y que la ubicación de tu teléfono esté encendida, y vuelve a intentarlo." };
   }
 }
