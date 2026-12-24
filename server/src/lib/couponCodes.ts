@@ -22,14 +22,17 @@ const refuse = (status: number, code: string, error: string): Refusal => ({ stat
 
 const isUnique = (err: unknown) => err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002";
 
-/** The current code of a coupon already checked to be usable, or a new one. */
-export async function couponCode(plazaId: string, userCouponId: string) {
+/** The current code of a coupon already checked to be usable, or a new one; null if it was just used. */
+export async function couponCode(plazaId: string, userCouponId: string, couponExpiresAt: Date) {
   for (let attempt = 0; ; attempt += 1) {
     const now = new Date();
     const current = await prisma.couponCode.findUnique({ where: { userCouponId } });
+    if (current?.usedAt) return null;
+    // The code never outlives the coupon.
+    const expiresAt = new Date(Math.min(now.getTime() + CODE_TTL_MS, couponExpiresAt.getTime()));
     // Two open screens show the same code.
-    if (current && !current.usedAt && current.expiresAt.getTime() - now.getTime() > MIN_LEFT_MS) return current;
-    const data = { code: newCode(), expiresAt: new Date(now.getTime() + CODE_TTL_MS) };
+    if (current && (current.expiresAt.getTime() - now.getTime() > MIN_LEFT_MS || current.expiresAt >= expiresAt)) return current;
+    const data = { code: newCode(), expiresAt };
     try {
       if (!current) return await prisma.couponCode.create({ data: { ...data, plazaId, userCouponId } });
       const { count } = await prisma.couponCode.updateMany({ where: { userCouponId, code: current.code, usedAt: null }, data });
@@ -58,7 +61,7 @@ export async function readCouponCode(db: TenantClient, store: Store, code: strin
     where: { code },
     include: { userCoupon: { include: { coupon: { include: { store: { select: { name: true } } } } } } },
   });
-  const notFound = refuse(404, "CODE_NOT_FOUND", "No encontramos ese código. Revísalo con el socio.");
+  const notFound = refuse(404, "CODE_NOT_FOUND", "No encontramos ese código. Pide al socio que lo muestre de nuevo.");
   if (!row) return { refusal: notFound };
   const { userCoupon } = row;
   const { coupon } = userCoupon;

@@ -10,11 +10,15 @@ type Code = { value: string; until: number };
 type State =
   | { step: "loading" }
   | { step: "code"; code: Code }
-  | { step: "expired" }
+  | { step: "expired"; until: number }
   | { step: "used"; store: string | null }
   | { step: "error"; message: string; retry: boolean };
 
 const POLL_MS = 3000;
+/** El local pudo leerlo justo al vencer; después ya no tiene caso preguntar. */
+const POLL_AFTER_MS = 60_000;
+const status = (path: string) =>
+  apiFetch<{ status: string; store: string | null }>(path, MEMBER_TOKEN_KEY, { signal: AbortSignal.timeout(10000) });
 const clock = (ms: number) => {
   const seconds = Math.max(0, Math.ceil(ms / 1000));
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
@@ -24,28 +28,47 @@ const clock = (ms: number) => {
 export default function CouponCode({ coupon, className, refreshList }: { coupon: WalletCoupon; className: string; refreshList?: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
+  const last = useRef<State["step"]>("loading");
+  const wallet = useWallet();
   const titleId = useId();
+  const path = `/coupons/${encodeURIComponent(coupon.id)}`;
+
+  // Se abre ya con su contenido, para que el foco y el título existan.
+  useEffect(() => { if (open) dialog.current?.showModal(); }, [open]);
+
+  async function closed() {
+    setOpen(false);
+    let used = last.current === "used" || last.current === "error";
+    if (last.current === "code" || last.current === "expired") {
+      // El local pudo leerlo entre la última consulta y el cierre.
+      used = await status(path).then((res) => res.status !== "ACTIVE", () => false);
+    }
+    if (!used || !wallet.isCurrentSession()) return;
+    wallet.reload();
+    refreshList?.();
+  }
 
   return (
     <>
-      <button type="button" className={className} onClick={() => { setOpen(true); dialog.current?.showModal(); }}>Usar cupón</button>
+      <button type="button" className={className} onClick={() => { last.current = "loading"; setOpen(true); }}>Usar cupón</button>
       <dialog
         ref={dialog}
         aria-labelledby={titleId}
-        onClose={() => setOpen(false)}
+        onClose={() => void closed()}
         className="m-auto w-[calc(100%-2rem)] max-w-md rounded-lv-xl bg-lv-surface-container-lowest p-6 text-left text-lv-on-surface shadow-xl backdrop:bg-lv-primary-dark/60"
       >
-        {open && <Content coupon={coupon} titleId={titleId} refreshList={refreshList} close={() => dialog.current?.close()} />}
+        {open && <Content coupon={coupon} path={path} titleId={titleId} onStep={(step) => { last.current = step; }} close={() => dialog.current?.close()} />}
       </dialog>
     </>
   );
 }
 
-function Content({ coupon, titleId, close, refreshList }: { coupon: WalletCoupon; titleId: string; close: () => void; refreshList?: () => void }) {
+function Content({ coupon, path, titleId, onStep, close }: { coupon: WalletCoupon; path: string; titleId: string; onStep: (step: State["step"]) => void; close: () => void }) {
   const wallet = useWallet();
   const [state, setState] = useState<State>({ step: "loading" });
   const [now, setNow] = useState(() => Date.now());
-  const path = `/coupons/${encodeURIComponent(coupon.id)}`;
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { onStep(state.step); });
   const isCurrentSession = useRef(wallet.isCurrentSession);
   useEffect(() => { isCurrentSession.current = wallet.isCurrentSession; });
   const alive = useRef(true);
@@ -76,21 +99,22 @@ function Content({ coupon, titleId, close, refreshList }: { coupon: WalletCoupon
     if (until === null) return;
     const timer = setInterval(() => {
       setNow(Date.now());
-      if (Date.now() >= until) setState({ step: "expired" });
+      if (Date.now() >= until) setState({ step: "expired", until });
     }, 1000);
     return () => clearInterval(timer);
   }, [until]);
 
   // Se pregunta hasta que el local lo lee, también justo después de vencer.
-  const waiting = state.step === "code" || state.step === "expired";
+  const pollUntil = state.step === "code" ? state.code.until + POLL_AFTER_MS : state.step === "expired" ? state.until + POLL_AFTER_MS : null;
   useEffect(() => {
-    if (!waiting) return;
+    if (pollUntil === null) return;
     let busy = false;
     const timer = setInterval(async () => {
+      if (Date.now() > pollUntil) return clearInterval(timer);
       if (busy || document.hidden) return;
       busy = true;
       try {
-        const res = await apiFetch<{ status: string; store: string | null }>(path, MEMBER_TOKEN_KEY, { signal: AbortSignal.timeout(10000) });
+        const res = await status(path);
         if (valid() && res.status === "REDEEMED") setState({ step: "used", store: res.store });
       } catch {
         // Sin conexión un momento: se vuelve a preguntar.
@@ -99,23 +123,31 @@ function Content({ coupon, titleId, close, refreshList }: { coupon: WalletCoupon
       }
     }, POLL_MS);
     return () => clearInterval(timer);
-  }, [waiting, path, valid]);
+  }, [pollUntil, path, valid]);
 
-  function finish() {
-    close();
-    wallet.reload();
-    refreshList?.();
+  function retry() {
+    // El botón que se pulsó desaparece.
+    heading.current?.focus();
+    setState({ step: "loading" });
+    void load();
   }
+
+  const message = {
+    loading: "Preparando tu código…",
+    code: "Muéstralo en caja. El local lo lee y el cupón queda usado.",
+    expired: "El código venció. Muestra otro cuando estés en caja: tu cupón no se gasta por eso.",
+    used: `Cupón usado${state.step === "used" && state.store ? ` en ${state.store}` : ""}.`,
+    error: "",
+  }[state.step];
 
   return (
     <>
-      <h2 id={titleId} className="font-display text-headline-md">{coupon.title}</h2>
+      <h2 id={titleId} ref={heading} tabIndex={-1} className="font-display text-headline-md outline-none">{coupon.title}</h2>
       <p className="mt-1 text-title-sm text-lv-on-surface-variant">{coupon.store ?? "Toda la plaza"}{coupon.value && ` · ${coupon.value}`}</p>
 
-      {state.step === "loading" && <p role="status" className="mt-6 text-body-lg">Preparando tu código…</p>}
+      <p role="status" className={`text-body-lg ${message ? "mt-5" : ""} ${state.step === "used" ? "text-lv-success" : ""}`}>{message}</p>
       {state.step === "code" && (
         <div className="mt-5 flex flex-col items-center gap-3 text-center">
-          <p className="text-body-lg">Muéstralo en caja. El local lo lee y el cupón queda usado.</p>
           <div className="rounded-lv-lg border border-lv-outline-variant bg-white p-4">
             <QRCodeSVG role="img" value={state.code.value} size={184} title={`Código QR del cupón ${state.code.value}`} />
           </div>
@@ -123,18 +155,16 @@ function Content({ coupon, titleId, close, refreshList }: { coupon: WalletCoupon
           <p className="text-body-md tabular-nums text-lv-on-surface-variant">Vale una sola vez. Vence en {clock(state.code.until - now)}</p>
         </div>
       )}
-      {state.step === "expired" && <p role="status" className="mt-5 text-body-lg">El código venció. Tu cupón sigue disponible: muestra otro código cuando estés en caja.</p>}
-      {state.step === "used" && <p role="status" className="mt-5 text-body-lg text-lv-success">Cupón usado{state.store ? ` en ${state.store}` : ""}.</p>}
       {state.step === "error" && <p role="alert" className="mt-5 text-body-lg text-lv-error">{state.message}</p>}
 
       <div className="mt-6 flex flex-wrap gap-3">
         {(state.step === "expired" || (state.step === "error" && state.retry)) && (
-          <button type="button" onClick={() => { setState({ step: "loading" }); void load(); }} className={`flex-1 ${primaryButton}`}>
+          <button type="button" onClick={retry} className={`flex-1 ${primaryButton}`}>
             {state.step === "expired" ? "Mostrar otro código" : "Reintentar"}
           </button>
         )}
         {state.step === "used" || (state.step === "error" && !state.retry)
-          ? <button type="button" onClick={finish} className={`flex-1 ${primaryButton}`}>{state.step === "used" ? "Listo" : "Actualizar billetera"}</button>
+          ? <button type="button" onClick={close} className={`flex-1 ${primaryButton}`}>{state.step === "used" ? "Listo" : "Actualizar billetera"}</button>
           : <button type="button" onClick={close} className={`flex-1 ${outlineButton}`}>Cerrar</button>}
       </div>
     </>

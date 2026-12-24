@@ -84,16 +84,17 @@ const PAYMENT_STATUS: Record<string, string> = { approved: "APPROVED", refunded:
 
 /**
  * Registra los cobros de una suscripción tal como los informa Mercado Pago, y los devuelve. Se puede
- * repetir: un cobro ya registrado solo cambia de estado. `approvedPaymentId` es el del aviso que se
- * atiende, por si la búsqueda de Mercado Pago todavía no lo incluye. Un contracargo termina el plan.
+ * repetir: un cobro ya registrado solo cambia de estado. `seen` es el cobro del aviso que se atiende,
+ * por si la búsqueda de Mercado Pago todavía no lo incluye o va atrasada. Un contracargo termina el plan.
  */
-export async function recordBusinessPayments(sub: BusinessSubscription, approvedPaymentId?: string): Promise<MpCharge[]> {
+export async function recordBusinessPayments(sub: BusinessSubscription, seen?: { paymentId: string; status: string }): Promise<MpCharge[]> {
   if (!sub.providerSubscriptionId) return [];
   const readAt = new Date();
   const charges = await listPreapprovalCharges(sub.providerSubscriptionId);
-  if (approvedPaymentId && !charges.some((c) => c.paymentId === approvedPaymentId)) {
-    charges.push({ paymentId: approvedPaymentId, status: "approved", amountMxn: null, date: null });
-  }
+  const listed = seen && charges.find((c) => c.paymentId === seen.paymentId);
+  if (seen && !listed) charges.push({ ...seen, amountMxn: null, date: null });
+  // Un aviso de cobro aprobado puede llegar después de su devolución: ahí manda la búsqueda.
+  else if (seen && listed && seen.status !== "approved") listed.status = seen.status;
   for (const charge of charges) {
     const status = PAYMENT_STATUS[charge.status];
     if (!status) continue;

@@ -1,6 +1,6 @@
 import { Request, Response } from "express";
 import { prisma } from "../lib/prisma";
-import { getAuthorizedPayment, getChargebackPayments, isMercadoPagoConfigured, isSafeMercadoPagoId, verifyMercadoPagoSignature } from "../lib/mercadopago";
+import { getAuthorizedPayment, getChargebackPayments, getPayment, isMercadoPagoConfigured, isSafeMercadoPagoId, verifyMercadoPagoSignature } from "../lib/mercadopago";
 import { syncBusinessSubscription, SyncOptions } from "../lib/businessBilling";
 import { recordBusinessPayments } from "../lib/businessInvoicing";
 import { syncMercadoPagoSubscription } from "../lib/subscriptions";
@@ -29,7 +29,7 @@ async function syncPreapproval(preapprovalId: string, opts: SyncOptions = {}): P
     // Si el registro del cobro falla, la notificación se repite.
     if (!result.ignored && result.row.status !== "PENDING") {
       // Sin periodo pagado el cobro ya se reembolsó: solo cuenta lo que informe Mercado Pago.
-      await recordBusinessPayments(result.row, opts.approvedPayment && result.row.currentPeriodEnd ? opts.paymentId : undefined);
+      await recordBusinessPayments(result.row, opts.approvedPayment && opts.paymentId && result.row.currentPeriodEnd ? { paymentId: opts.paymentId, status: "approved" } : undefined);
     }
     return result;
   }
@@ -96,9 +96,22 @@ export async function handleMercadoPagoWebhook(req: Request, res: Response) {
   // Una devolución o un contracargo de un cobro ya registrado.
   if (type === "payment" || (type && CHARGEBACK_TOPICS.has(type))) {
     const ids = type === "payment" ? [id] : await getChargebackPayments(id);
-    const subscriptions = await prisma.businessSubscription.findMany({ where: { payments: { some: { providerPaymentId: { in: ids } } } } });
-    if (!subscriptions.length) return res.json({ received: true, ignored: true });
-    for (const subscription of subscriptions) await recordBusinessPayments(subscription);
+    let known = false;
+    let undecided = false;
+    for (const paymentId of ids) {
+      const payment = await getPayment(paymentId);
+      // Nuestra referencia encuentra la suscripción aunque el cobro no se haya registrado.
+      const subscription = await prisma.businessSubscription.findFirst({
+        where: { OR: [{ payments: { some: { providerPaymentId: paymentId } } }, { id: payment?.external_reference ?? "" }] },
+      });
+      if (!subscription) continue;
+      known = true;
+      await recordBusinessPayments(subscription, payment?.status ? { paymentId, status: payment.status } : undefined);
+      // El caso existe, pero el cobro aún no lo refleja: Mercado Pago repite el aviso más tarde.
+      if (type !== "payment" && (!payment?.status || payment.status === "approved")) undecided = true;
+    }
+    if (undecided) return res.status(500).json({ error: "Intenta de nuevo" });
+    if (!known) return res.json({ received: true, ignored: true });
     return res.json({ received: true });
   }
 

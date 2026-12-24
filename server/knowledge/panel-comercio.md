@@ -11,7 +11,7 @@ Es el portal web del locatario en /comercio. Permite:
 - Editar el perfil del local: logo, lema y servicios destacados (por ejemplo, envío a domicilio). El porcentaje de perfil completo sube al llenar logo, portada, lema y ubicación.
 
 # Cómo valido un cupón
-En «Validar cupón» escanea el QR que muestra el socio o escribe su código de seis caracteres. Verás qué beneficio es; al confirmar, el cupón queda usado y no se puede deshacer. El portal avisa si el código venció, si el cupón ya se usó o si es de otro local. No aceptes capturas de pantalla: solo cuenta lo que confirma el portal.
+En «Validar cupón» escanea el QR que muestra el socio o escribe su código de seis caracteres. Verás qué beneficio es; al confirmar, el cupón queda usado y no se puede deshacer. El portal avisa si el código venció, si el cupón ya se usó o si es de otro local. Una pantalla que diga «Cupón usado» no es prueba: da el beneficio solo cuando tu portal lo confirme.
 
 # Definiciones de métricas
 - Visita: cada vez que un socio gana puntos en el local (compra o check-in).

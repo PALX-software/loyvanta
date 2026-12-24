@@ -76,6 +76,14 @@ describe("códigos de cupón", () => {
     expect((await read(retailer, next.code)).status).toBe(200);
   });
 
+  it("el código no dura más que el cupón", async () => {
+    const { token, userId } = await setup();
+    const { id } = await giveCoupon(userId, new Date(Date.now() + 90_000));
+    const { code, expiresInSeconds } = await show(token, id);
+    expect(expiresInSeconds).toBeLessThanOrEqual(90);
+    expect((await show(token, id)).code).toBe(code);
+  });
+
   it("solo lo usa el local del cupón, y el rechazo no lo gasta", async () => {
     const { store, retailer, token, userId } = await setup();
     const uc = await giveCoupon(userId);

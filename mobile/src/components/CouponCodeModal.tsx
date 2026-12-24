@@ -10,11 +10,13 @@ import { Button, Notice } from "./ui";
 type State =
   | { step: "loading" }
   | { step: "code"; code: string; until: number }
-  | { step: "expired" }
+  | { step: "expired"; until: number }
   | { step: "used"; store: string | null }
   | { step: "error"; message: string; retry: boolean };
 
 const POLL_MS = 3000;
+/** The store may read it just as it expires; after that there is no point in asking. */
+const POLL_AFTER_MS = 60_000;
 
 function clock(ms: number) {
   const seconds = Math.max(0, Math.ceil(ms / 1000));
@@ -56,17 +58,18 @@ export default function CouponCodeModal({ coupon, onClose }: { coupon: WalletCou
     if (until === null) return;
     const timer = setInterval(() => {
       setNow(Date.now());
-      if (Date.now() >= until) setState({ step: "expired" });
+      if (Date.now() >= until) setState({ step: "expired", until });
     }, 1000);
     return () => clearInterval(timer);
   }, [until]);
 
   // Se pregunta hasta que el local lo lee, también justo después de vencer.
-  const waiting = state.step === "code" || state.step === "expired";
+  const pollUntil = state.step === "code" || state.step === "expired" ? state.until + POLL_AFTER_MS : null;
   useEffect(() => {
-    if (!waiting) return;
+    if (pollUntil === null) return;
     let busy = false;
     const timer = setInterval(async () => {
+      if (Date.now() > pollUntil) return clearInterval(timer);
       if (busy || AppState.currentState === "background") return;
       busy = true;
       try {
@@ -79,7 +82,7 @@ export default function CouponCodeModal({ coupon, onClose }: { coupon: WalletCou
       }
     }, POLL_MS);
     return () => clearInterval(timer);
-  }, [waiting, path]);
+  }, [pollUntil, path]);
 
   return (
     <Modal visible animationType="slide" onRequestClose={onClose}>
@@ -102,7 +105,7 @@ export default function CouponCodeModal({ coupon, onClose }: { coupon: WalletCou
           </>
         ) : null}
         {state.step === "expired" ? (
-          <Text style={styles.body} accessibilityLiveRegion="polite">El código venció. Tu cupón sigue disponible: muestra otro código cuando estés en caja.</Text>
+          <Text style={styles.body} accessibilityLiveRegion="polite">El código venció. Muestra otro cuando estés en caja: tu cupón no se gasta por eso.</Text>
         ) : null}
         {state.step === "used" ? (
           <Text style={styles.used} accessibilityLiveRegion="assertive">Cupón usado{state.store ? ` en ${state.store}` : ""}.</Text>

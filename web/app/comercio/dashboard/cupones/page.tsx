@@ -19,6 +19,9 @@ type Step =
   | { name: "review"; code: string; coupon: Coupon; error?: string; retrying?: boolean }
   | { name: "done"; coupon: Coupon };
 
+/** Lo que se escribió o leyó, sin espacios ni guiones. */
+const clean = (value: string) => value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+
 const NO_ANSWER = "No pudimos conectar con el servidor. Revisa tu conexión e intenta de nuevo.";
 const send = <T,>(action: "check" | "redeem", code: string, outcomeUnknown = false) =>
   apiFetch<T>(`/retailer/coupons/${action}`, RETAILER_TOKEN_KEY, {
@@ -46,9 +49,11 @@ export default function ValidarCuponPage() {
     (step.name === "edit" ? input : heading).current?.focus();
   }, [step.name]);
 
-  async function check(value: string) {
+  async function check(typed: string) {
     if (busy) return;
-    if (!value.trim()) return setStep({ name: "edit", error: "Escribe el código que muestra el socio." });
+    setScanning(false);
+    const value = clean(typed);
+    if (!value) return setStep({ name: "edit", error: "Escribe el código que muestra el socio." });
     setBusy(true);
     setStep({ name: "edit" });
     try {
@@ -100,7 +105,7 @@ export default function ValidarCuponPage() {
             {scanning ? (
               <CodeScanner
                 onClose={() => { setScanning(false); input.current?.focus(); }}
-                onCode={(value) => { setScanning(false); setCode(value); void check(value); }}
+                onCode={(value) => { setCode(value); void check(value); }}
               />
             ) : (
               <button type="button" disabled={busy} onClick={() => { setStep({ name: "edit" }); setScanning(true); }} className={`self-start ${outlineButton}`}>Escanear con la cámara</button>

@@ -301,6 +301,8 @@ Diseño y decisiones en [docs/adr-cobro-elite-negocios.md](docs/adr-cobro-elite-
 
 **Antes de desplegar esta versión de la API**, aunque los cobros sigan apagados, aplica en orden las migraciones `infra/supabase/migrations-manual/20261226000000_business_subscriptions.sql`, `20261227000000_business_invoicing.sql`, `20261228000000_renewal_notices.sql` y `20261229000000_coupon_codes.sql` (rol `postgres`, primero en desarrollo y luego en producción) y comprueba con `dedicated-setup.py --verify`. `/ready` no responde bien si falta alguna.
 
+**Cupones:** desde esta versión el local valida un código, y las versiones anteriores de la app ya no pueden usar cupones (piden intentarlo de nuevo). Publica API y web juntas y, enseguida, la app; mientras tanto, el socio puede usar su cupón desde la web.
+
 Para activar los cobros, con autorización expresa del titular:
 
 1. En Mercado Pago Developers («Tus integraciones»), elegir la aplicación de Loyvanta y configurar los webhooks con la URL `<origen de la API>/webhooks/mercadopago` y los eventos `subscription_preapproval`, `subscription_authorized_payment`, `payment` (avisa de devoluciones) y el de contracargos (`chargebacks`), que quita el plan.

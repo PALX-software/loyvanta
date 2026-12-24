@@ -147,6 +147,11 @@ export function getAuthorizedPayment(id: string) {
   return mpRequest<MpAuthorizedPayment>("GET", `/authorized_payments/${safeId(id)}`);
 }
 
+/** One payment as Mercado Pago has it now; null if unknown. A subscription's payment carries its reference. */
+export function getPayment(id: string) {
+  return mpRequest<{ status?: string | null; external_reference?: string | null }>("GET", `/v1/payments/${safeId(id)}`);
+}
+
 /** Payments disputed in a chargeback case; empty if Mercado Pago does not know it. */
 export async function getChargebackPayments(id: string): Promise<string[]> {
   const found = await mpRequest<{ payments?: unknown[] | null }>("GET", `/v1/chargebacks/${safeId(id)}`);

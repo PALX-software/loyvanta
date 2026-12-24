@@ -14,7 +14,7 @@ const DAY = 24 * 60 * 60 * 1000;
 
 // ---- API falsa de Mercado Pago ----
 type Preapproval = Record<string, any>;
-const mp = { preapprovals: {} as Record<string, Preapproval>, payments: {} as Record<string, any>, refunds: [] as string[], down: false, putDown: false, calls: 0, initPoint: null as string | null, onCreate: null as null | (() => Promise<unknown>) };
+const mp = { preapprovals: {} as Record<string, Preapproval>, payments: {} as Record<string, any>, refunds: [] as string[], down: false, putDown: false, calls: 0, payment: null as string | null, initPoint: null as string | null, onCreate: null as null | (() => Promise<unknown>) };
 
 async function fakeFetch(input: string | URL | Request, init: RequestInit = {}) {
   const url = new URL(String(input));
@@ -29,6 +29,10 @@ async function fakeFetch(input: string | URL | Request, init: RequestInit = {}) 
     mp.refunds.push(refund[1]);
     for (const p of Object.values(mp.payments)) if (String(p.payment.id) === refund[1]) p.payment.status = "refunded";
     return json(201, { id: 1 });
+  }
+  if (url.pathname.startsWith("/v1/payments/") && method === "GET") {
+    const p = Object.values(mp.payments).find((x) => x.payment.id === url.pathname.split("/").pop());
+    return p ? json(200, { status: mp.payment ?? p.payment.status, external_reference: mp.preapprovals[p.preapproval_id].external_reference }) : json(404, {});
   }
   if (url.pathname === "/v1/chargebacks/caso1") return json(200, { payments: ["pay-pre1-1"] });
   const [, resource, id] = url.pathname.split("/");
@@ -97,7 +101,7 @@ async function subscribe() {
 
 beforeEach(async () => {
   await resetDb();
-  Object.assign(mp, { preapprovals: {}, payments: {}, refunds: [], down: false, putDown: false, calls: 0, initPoint: null, onCreate: null });
+  Object.assign(mp, { preapprovals: {}, payments: {}, refunds: [], down: false, putDown: false, calls: 0, payment: null, initPoint: null, onCreate: null });
   vi.stubEnv("MERCADOPAGO_ACCESS_TOKEN", MP_TOKEN);
   vi.stubEnv("MERCADOPAGO_WEBHOOK_SECRET", MP_SECRET);
   vi.stubEnv("BUSINESS_BILLING", "on");
@@ -292,6 +296,19 @@ describe("cobros y avisos", () => {
     mp.payments["pre1-1"].payment.status = "charged_back";
     expect((await notify("pay-pre1-1", "payment")).status).toBe(200);
     expect((await rows())[0]).toMatchObject({ status: "CANCELED", endReason: "CHARGEBACK" });
+  });
+
+  it("el contracargo vale aunque la búsqueda de cobros vaya atrasada o el cobro no se hubiera registrado", async () => {
+    await subscribe();
+    await prisma.businessPayment.deleteMany();
+    // El cobro todavía no refleja el caso: se pide que el aviso se repita.
+    expect((await notify("caso1", "chargebacks")).status).toBe(500);
+    expect((await rows())[0].status).toBe("ACTIVE");
+    await prisma.businessPayment.deleteMany();
+    mp.payment = "charged_back";
+    expect((await notify("caso1", "chargebacks")).status).toBe(200);
+    expect((await rows())[0]).toMatchObject({ status: "CANCELED", endReason: "CHARGEBACK" });
+    expect(await prisma.businessPayment.findMany()).toMatchObject([{ status: "CHARGED_BACK" }]);
   });
 
   it("si Mercado Pago no detiene los cobros, el aviso del contracargo se repite", async () => {

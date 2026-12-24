@@ -34,6 +34,7 @@ const findOwn = (req: AuthedRequest) =>
     where: { id: req.params.userCouponId, userId: req.userId },
     include: { coupon: { select: { expiresAt: true } }, useCode: { include: { store: { select: { name: true } } } } },
   });
+const UNAVAILABLE = { error: "Este cupón ya no está disponible." };
 const NOT_FOUND = { error: "Cupón no encontrado" };
 
 // Status of one coupon: the member's screen asks until the store reads the code.
@@ -48,11 +49,13 @@ router.get("/:userCouponId", async (req: AuthedRequest, res) => {
 router.post("/:userCouponId/code", async (req: AuthedRequest, res) => {
   const userCoupon = await findOwn(req);
   if (!userCoupon) return res.status(404).json(NOT_FOUND);
-  if (userCoupon.status !== "ACTIVE") return res.status(400).json({ error: "Este cupón ya no está disponible." });
+  if (userCoupon.status !== "ACTIVE") return res.status(400).json(UNAVAILABLE);
   if (userCoupon.coupon.expiresAt <= new Date()) {
     return res.status(400).json({ error: "Este cupón ya venció.", code: "COUPON_EXPIRED" });
   }
-  const { code, expiresAt } = await couponCode(plazaOf(req), userCoupon.id);
+  const current = await couponCode(plazaOf(req), userCoupon.id, userCoupon.coupon.expiresAt);
+  if (!current) return res.status(400).json(UNAVAILABLE);
+  const { code, expiresAt } = current;
   res.set("Cache-Control", "no-store");
   // Seconds, not a date: the phone's clock may be wrong.
   res.json({ code, expiresInSeconds: Math.max(0, Math.floor((expiresAt.getTime() - Date.now()) / 1000)) });
