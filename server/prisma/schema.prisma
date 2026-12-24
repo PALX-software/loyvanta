@@ -40,6 +40,8 @@ model User {
   lastActiveAt         DateTime  @default(now())
   // When the member was told that the account will be deleted for lack of use.
   inactivityNoticeAt   DateTime?
+  // Last attempt to send it: orders the queue and prevents duplicate sends.
+  inactivityTriedAt    DateTime?
 
   // Loyvanta Elite: paid subscription, independent of the points-based tier above.
   subscriptionStatus            String    @default("NONE") // NONE | ACTIVE | CANCELED | PAST_DUE

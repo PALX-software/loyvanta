@@ -303,10 +303,11 @@ Para publicarlos, con autorización expresa del titular:
 
 1. Texto revisado por una persona abogada. Si cambia, actualiza también `NOTICE_TEXT_VERSION` y publica la web.
 2. La plaza no puede leer las preguntas al Asistente: el texto dice que solo ve totales. Comprueba que ese cambio ya está desplegado.
-3. Define `MEMBER_NOTICE_VERSION` con esa misma fecha en Cloud Run. Desde ese momento la API exige a cada registro nuevo la versión del aviso y la confirmación de 18 años, y las guarda en `User`. Las versiones de la app anteriores a este cambio ya no podrán registrar cuentas: publica antes la nueva.
-4. Enciende la conservación: el aviso promete los plazos, así que no lo publiques sin poder cumplirlos. Con el correo y `JOBS_SECRET` configurados (pasos de Loyvanta Elite, punto 5), define `MEMBER_RETENTION=on` y crea otra tarea diaria igual a la de renovaciones con `/jobs/member-retention`.
+3. Prepara la web: quita `robots: { index: false }` de `web/app/aviso-de-privacidad/socios/page.tsx`, y actualiza `server/knowledge/faq-socios.md` (registro en la web, 18 años y eliminación tras 24 meses sin uso).
+4. Define `MEMBER_NOTICE_VERSION` con esa misma fecha en Cloud Run, justo después de publicar la web. Desde ese momento la API exige a cada registro nuevo la versión del aviso y la confirmación de 18 años, y las guarda en `User`. Las versiones de la app anteriores a este cambio ya no podrán registrar cuentas: publica antes la nueva.
+5. Enciende la conservación: con el correo y `JOBS_SECRET` configurados (pasos de Loyvanta Elite, punto 5), define `MEMBER_RETENTION=on` y crea otra tarea diaria igual a la de renovaciones con `/jobs/member-retention`. El plazo más corto del aviso es de 12 meses, así que nada vence antes de que la primera pregunta de un socio cumpla un año. Mientras esté apagada, la API lo recuerda al arrancar.
 
-La tarea borra las preguntas de socios de más de 12 meses; avisa por correo a quien lleva 24 meses sin entrar, comprar ni hacer check-in, y 30 días después elimina la cuenta como en una baja. En los registros, `[conservacion]` marca lo que hay que revisar a mano. Los socios de plazas que no están activas se saltan.
+La tarea borra las preguntas de socios de más de 12 meses; avisa por correo a quien lleva 24 meses sin entrar, comprar ni hacer check-in, y 30 días después elimina la cuenta como en una baja. En los registros, `[conservacion]` marca lo que hay que revisar a mano: cobros anteriores sin cerrar (`needSupport`) y correos que ya no reciben mensajes (`undeliverable`), cuyas cuentas no se eliminan solas. Los socios de plazas que no están activas se saltan y, al reactivarse la plaza, el plazo del aviso empieza de nuevo.
 
 Cambio de texto: con una versión nueva, los registros nuevos guardan esa versión. A quien ya tenía cuenta se le avisa aparte; todavía no hay un aviso dentro de la app.
 

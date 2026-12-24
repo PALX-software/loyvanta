@@ -14,6 +14,9 @@ export const ASSISTANT_MONTHS = 12;
 /** Cloud Run corta la petición a los 60 s. */
 const BUDGET_MS = 25_000;
 const BATCH = 500;
+const PARALLEL = 5;
+/** Un envío a medias (se cayó el proceso) se vuelve a intentar pasado este tiempo. */
+const CLAIM_MS = 15 * 60_000;
 
 export const isRetentionOn = (env: NodeJS.ProcessEnv = process.env) => env.MEMBER_RETENTION === "on";
 
@@ -26,6 +29,12 @@ function monthsBefore(date: Date, months: number) {
   result.setUTCDate(Math.min(day, lastDay));
   return result;
 }
+
+/** El servidor de correo rechazó la dirección para siempre: reintentar no lo arregla. */
+const isRejected = (err: unknown) => {
+  const { code, responseCode } = err as { code?: string; responseCode?: number };
+  return code === "EENVELOPE" && Number(responseCode) >= 500;
+};
 
 function inactivityMail(name: string, plaza: string, slug: string, deletesAt: Date) {
   return {
@@ -44,16 +53,23 @@ function inactivityMail(name: string, plaza: string, slug: string, deletesAt: Da
 /**
  * Borra las preguntas al Asistente de los socios con más de 12 meses, avisa a quien lleva 24 meses
  * sin usar su cuenta y, 30 días después de avisar, la elimina. Se puede repetir sin riesgo.
- * Las plazas que no están activas se saltan: sus socios no pueden entrar para conservar la cuenta.
+ * Las plazas que no están activas se saltan y sus avisos se anulan: sus socios no pueden entrar para
+ * conservar la cuenta, así que al reactivarse vuelven a tener el plazo completo.
+ * `undeliverable` son las direcciones que el correo rechaza: esas cuentas nunca se eliminan solas.
  */
 export async function applyMemberRetention(now = new Date(), budgetMs = BUDGET_MS) {
   if (!isMailConfigured()) throw new Error("El correo no está configurado");
   const deadline = Date.now() + budgetMs;
-  const result = { questions: 0, closed: 0, noticed: 0, needSupport: 0, failed: 0, remaining: false };
+  const result = { questions: 0, closed: 0, noticed: 0, needSupport: 0, undeliverable: 0, failed: 0, remaining: false };
 
   result.questions = (
     await prisma.assistantRun.deleteMany({ where: { role: "user", createdAt: { lt: monthsBefore(now, ASSISTANT_MONTHS) } } })
   ).count;
+
+  await prisma.user.updateMany({
+    where: { plaza: { status: { not: "ACTIVE" } }, inactivityNoticeAt: { not: null } },
+    data: { inactivityNoticeAt: null },
+  });
 
   const unused = {
     ...OPEN_ACCOUNT,
@@ -61,41 +77,59 @@ export async function applyMemberRetention(now = new Date(), budgetMs = BUDGET_M
     lastActiveAt: { lt: monthsBefore(now, INACTIVE_MONTHS) },
   } satisfies Prisma.UserWhereInput;
   const noticed = { ...unused, inactivityNoticeAt: { lte: new Date(now.getTime() - INACTIVITY_NOTICE_DAYS * DAY_MS) } } satisfies Prisma.UserWhereInput;
-  const page = { orderBy: [{ lastActiveAt: "asc" }, { id: "asc" }], take: BATCH } satisfies Prisma.UserFindManyArgs;
+  const oldest = [{ lastActiveAt: "asc" }, { id: "asc" }] satisfies Prisma.UserOrderByWithRelationInput[];
+
+  const unnoticed = {
+    ...unused,
+    inactivityNoticeAt: null,
+    OR: [{ inactivityTriedAt: null }, { inactivityTriedAt: { lt: new Date(now.getTime() - CLAIM_MS) } }],
+  } satisfies Prisma.UserWhereInput;
 
   /** Aplica `task` a cada cuenta mientras haya tiempo. */
   async function each<T extends { id: string }>(rows: T[], task: (row: T) => Promise<void>) {
     if (rows.length === BATCH) result.remaining = true;
-    for (const row of rows) {
-      if (Date.now() >= deadline) {
-        result.remaining = true;
-        return;
-      }
-      try {
-        await task(row);
-      } catch (err) {
-        if (err instanceof OpenSubscriptionError) {
-          result.needSupport += 1;
-          console.error("[conservacion] Cuenta sin uso con un cobro anterior sin cerrar", { user: row.id });
-          continue;
+    const queue = rows.values();
+    const worker = async () => {
+      while (Date.now() < deadline) {
+        const next = queue.next();
+        if (next.done) return;
+        const user = next.value.id;
+        try {
+          await task(next.value);
+        } catch (err) {
+          // Sin el error: el del servidor SMTP puede incluir la dirección.
+          if (err instanceof OpenSubscriptionError) {
+            result.needSupport += 1;
+            console.error("[conservacion] Cuenta sin uso con un cobro anterior sin cerrar", { user });
+          } else if (isRejected(err)) {
+            result.undeliverable += 1;
+            console.error("[conservacion] El correo de una cuenta sin uso no recibe mensajes", { user });
+          } else {
+            result.failed += 1;
+            console.error("[conservacion] No se pudo avisar o eliminar una cuenta sin uso", { user });
+          }
         }
-        // Sin el error: el del servidor SMTP puede incluir la dirección.
-        result.failed += 1;
-        console.error("[conservacion] No se pudo avisar o eliminar una cuenta sin uso", { user: row.id });
       }
-    }
+    };
+    await Promise.all(Array.from({ length: PARALLEL }, worker));
+    if (!queue.next().done) result.remaining = true;
   }
 
-  await each(await prisma.user.findMany({ where: noticed, select: { id: true, plazaId: true }, ...page }), async (user) => {
+  await each(await prisma.user.findMany({ where: noticed, select: { id: true, plazaId: true }, orderBy: oldest, take: BATCH }), async (user) => {
     if (await closeMemberAccount(user.plazaId, user.id, noticed)) result.closed += 1;
   });
   await each(
     await prisma.user.findMany({
-      where: { ...unused, inactivityNoticeAt: null },
+      where: unnoticed,
       select: { id: true, name: true, email: true, plaza: { select: { name: true, slug: true } } },
-      ...page,
+      // Primero a quien no se ha intentado avisar, para que las direcciones que fallan no detengan al resto.
+      orderBy: [{ inactivityTriedAt: { sort: "asc", nulls: "first" } }, ...oldest],
+      take: BATCH,
     }),
     async (user) => {
+      // Aparta el envío para que dos ejecuciones a la vez no avisen dos veces.
+      const claimed = await prisma.user.updateMany({ where: { ...unnoticed, id: user.id }, data: { inactivityTriedAt: now } });
+      if (!claimed.count) return;
       const deletesAt = new Date(now.getTime() + INACTIVITY_NOTICE_DAYS * DAY_MS);
       await sendMail({ to: [user.email], ...inactivityMail(user.name, user.plaza.name, user.plaza.slug, deletesAt) });
       // Después de enviar: si el proceso se corta, se avisa otra vez, pero nunca se elimina sin aviso.

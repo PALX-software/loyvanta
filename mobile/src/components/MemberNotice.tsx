@@ -10,6 +10,26 @@ import { SectionError, TextLink } from "./ui";
 /** Aviso de privacidad para socios vigente. `version` null: todavía no se publica ninguno. */
 export type PublishedNotice = { version: string | null; url: string | null };
 
+/** El aviso vigente, o version null si no se ha publicado. */
+export async function fetchNotice(): Promise<PublishedNotice> {
+  try {
+    return (await api.get<PublishedNotice>("/public/member-notice")).data;
+  } catch (e) {
+    // Una API anterior al aviso no tiene esta ruta: se registra como antes.
+    if (isAxiosError(e) && e.response?.status === 404) return { version: null, url: null };
+    throw e;
+  }
+}
+
+export function NoticeLink({ url }: { url: string }) {
+  return (
+    <TextLink
+      label="Aviso de privacidad para socios"
+      onPress={() => Linking.openURL(url).catch(() => notify("No pudimos abrir el aviso", `Ábrelo en tu navegador: ${url}`))}
+    />
+  );
+}
+
 interface Props {
   notice: PublishedNotice | null;
   onLoad: (notice: PublishedNotice) => void;
@@ -24,11 +44,9 @@ export default function MemberNotice({ notice, onLoad, adult, onAdultChange }: P
   const load = useCallback(async () => {
     setFailed(false);
     try {
-      onLoad((await api.get<PublishedNotice>("/public/member-notice")).data);
-    } catch (e) {
-      // Una API anterior al aviso no tiene esta ruta: se registra como antes.
-      if (isAxiosError(e) && e.response?.status === 404) onLoad({ version: null, url: null });
-      else setFailed(true);
+      onLoad(await fetchNotice());
+    } catch {
+      setFailed(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -55,12 +73,7 @@ export default function MemberNotice({ notice, onLoad, adult, onAdultChange }: P
         <Text style={styles.checkText}>Tengo 18 años o más.</Text>
       </Pressable>
       <Text style={styles.body}>Usamos tus datos para darte tu cuenta y registrar tus puntos. Lee el aviso de privacidad antes de crearla.</Text>
-      {url ? (
-        <TextLink
-          label="Aviso de privacidad para socios"
-          onPress={() => Linking.openURL(url).catch(() => notify("No pudimos abrir el aviso", `Ábrelo en tu navegador: ${url}`))}
-        />
-      ) : null}
+      {url ? <NoticeLink url={url} /> : null}
     </View>
   );
 }

@@ -4,6 +4,7 @@ import { randomInt } from "crypto";
 import { Router } from "express";
 import { z } from "zod";
 import { validationErrorBody } from "../lib/validationError";
+import { usedNow } from "../lib/memberActivity";
 import { memberNoticeVersion } from "../lib/memberNotice";
 import { isReservedEmail } from "../lib/memberAccount";
 import { prisma } from "../lib/prisma";
@@ -117,6 +118,9 @@ router.post("/login", loginRateLimit("member", { accountPrefix: plazaSlugOf }), 
   // Compare against a dummy hash when there is no account, so the answer takes as long.
   const valid = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_PASSWORD_HASH);
   if (!plaza || !user || !valid) return res.status(401).json(LOGIN_FAILED);
+  // Entrar conserva la cuenta. Si se cerró mientras tanto, ya no hay cuenta a la que entrar.
+  const { count } = await prisma.user.updateMany({ where: { id: user.id, passwordHash: user.passwordHash }, data: usedNow() });
+  if (!count) return res.status(401).json(LOGIN_FAILED);
 
   const token = signAuthToken(user.id, "user", plaza.id, user.passwordChangedAt);
   res.json({ token, user: { id: user.id, name: user.name, email: user.email }, plaza: publicPlaza(plaza) });

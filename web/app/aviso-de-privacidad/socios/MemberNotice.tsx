@@ -60,7 +60,7 @@ export default function MemberNotice() {
         <List>
           <li><Strong>El local donde compras:</Strong> al capturar tu código ve tu nombre, código, nivel y saldo de puntos, para registrar tu compra. En sus reportes solo ve totales.</li>
           <li><Strong>La administración de tu plaza:</Strong> ve totales. Si una compra es atípica, ve tu código de socio y el detalle de esa compra, sin tu nombre ni tu correo.</li>
-          <li><Strong>Nuestros proveedores:</Strong> nos dan alojamiento, base de datos y el servicio del Asistente. Tratan los datos por cuenta nuestra y solo para prestarnos ese servicio. Pueden guardarlos fuera de México, principalmente en Estados Unidos.</li>
+          <li><Strong>Nuestros proveedores:</Strong> nos dan alojamiento, base de datos, envío de correo y el servicio del Asistente. Tratan los datos por cuenta nuestra y solo para prestarnos ese servicio. Pueden guardarlos fuera de México, principalmente en Estados Unidos.</li>
         </List>
         <p>También podemos entregar datos cuando una autoridad competente lo exija conforme a la ley.</p>
       </Section>

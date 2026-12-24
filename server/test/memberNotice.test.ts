@@ -7,11 +7,13 @@ import { api, bearer, createPlaza, createRetailer, createStore, registerUser, re
 
 const outbox: Mail[] = [];
 let failing = false;
+let rejected: string[] = [];
 vi.mock("../src/lib/mail", async (original) => ({
   ...(await original<typeof import("../src/lib/mail")>()),
   isMailConfigured: () => true,
   sendMail: async (mail: Mail) => {
     if (failing) throw new Error("sin servidor");
+    if (rejected.includes(mail.to[0])) throw Object.assign(new Error("no existe"), { code: "EENVELOPE", responseCode: 550 });
     outbox.push(mail);
     return mail.to;
   },
@@ -26,6 +28,7 @@ beforeEach(async () => {
   await resetDb();
   outbox.length = 0;
   failing = false;
+  rejected = [];
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 afterAll(() => prisma.$disconnect());
@@ -102,12 +105,41 @@ describe("conservación de datos de socios", () => {
     expect(await applyMemberRetention()).toMatchObject({ noticed: 0, failed: 1 });
     expect((await find(user.userId)).inactivityNoticeAt).toBeNull();
     failing = false;
+    await prisma.user.update({ where: { id: user.userId }, data: { inactivityTriedAt: null } });
     const other = await createPlaza("otra-plaza");
     const { userId } = await registerUser("otra@test.com", "otra-plaza");
     await prisma.user.update({ where: { id: userId }, data: { lastActiveAt: ago(900), inactivityNoticeAt: ago(60) } });
     await prisma.plaza.update({ where: { id: other.id }, data: { status: "SUSPENDED" } });
     await applyMemberRetention();
     expect((await find(userId)).email).toBe("otra@test.com");
+    // Al reactivarla no se elimina con el aviso viejo: se avisa otra vez.
+    await prisma.plaza.update({ where: { id: other.id }, data: { status: "ACTIVE" } });
+    expect(await applyMemberRetention()).toMatchObject({ closed: 0, noticed: 1 });
+    expect((await find(userId)).email).toBe("otra@test.com");
+  });
+
+  it("una dirección que rechaza el correo no detiene al resto ni elimina la cuenta", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const bad = await member("muerta@test.com", 900);
+    await member("viva@test.com", 800);
+    rejected = ["muerta@test.com"];
+    expect(await applyMemberRetention()).toMatchObject({ noticed: 1, undeliverable: 1, failed: 0 });
+    const { inactivityNoticeAt, inactivityTriedAt } = await find(bad.userId);
+    expect(inactivityNoticeAt).toBeNull();
+    expect(inactivityTriedAt).not.toBeNull();
+  });
+
+  it("dos ejecuciones a la vez avisan una sola vez", async () => {
+    await member("sinuso@test.com", 900);
+    await Promise.all([applyMemberRetention(), applyMemberRetention()]);
+    expect(outbox).toHaveLength(1);
+  });
+
+  it("iniciar sesión basta para conservar la cuenta", async () => {
+    const user = await member("vence@test.com", 770, 31);
+    await api().post("/auth/login").send({ plazaSlug: TEST_PLAZA_SLUG, email: "vence@test.com", password: "secret123" }).expect(200);
+    expect((await find(user.userId)).inactivityNoticeAt).toBeNull();
+    expect(await applyMemberRetention()).toMatchObject({ closed: 0 });
   });
 
   it("borra las preguntas de socios con más de 12 meses", async () => {

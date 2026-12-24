@@ -29,7 +29,7 @@ DECLARE
   -- Aplicada de verdad: terminó, no se revirtió y es este mismo archivo (mismo checksum).
   applied boolean := EXISTS (SELECT 1 FROM loyvanta."_prisma_migrations"
                              WHERE migration_name = '20261230000000_member_notice' AND rolled_back_at IS NULL
-                               AND finished_at IS NOT NULL AND checksum = '83c142322df3e80b958f23da2aa442fcc919ed80d7d5a0e809cb96c2be964793');
+                               AND finished_at IS NOT NULL AND checksum = 'a75d9b440d6431075e823effb3bd73e537395049589c5eeb61e0292507ebb99a');
 BEGIN
   IF active = 1 AND applied AND true THEN
     RAISE NOTICE 'La migración 20261230000000_member_notice ya estaba aplicada; solo se revisan permisos';
@@ -39,13 +39,14 @@ BEGIN
 ALTER TABLE "User" ADD COLUMN "privacyNoticeVersion" TEXT,
 ADD COLUMN "privacyNoticeAt" TIMESTAMP(3),
 ADD COLUMN "lastActiveAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-ADD COLUMN "inactivityNoticeAt" TIMESTAMP(3);
+ADD COLUMN "inactivityNoticeAt" TIMESTAMP(3),
+ADD COLUMN "inactivityTriedAt" TIMESTAMP(3);
 
 CREATE INDEX "User_lastActiveAt_idx" ON "User"("lastActiveAt");
 
 $migration$;
     INSERT INTO loyvanta."_prisma_migrations" (id, checksum, finished_at, migration_name, started_at, applied_steps_count)
-    VALUES (gen_random_uuid()::text, '83c142322df3e80b958f23da2aa442fcc919ed80d7d5a0e809cb96c2be964793', now(), '20261230000000_member_notice', now(), 1);
+    VALUES (gen_random_uuid()::text, 'a75d9b440d6431075e823effb3bd73e537395049589c5eeb61e0292507ebb99a', now(), '20261230000000_member_notice', now(), 1);
   ELSE
     RAISE EXCEPTION 'Estado intermedio de 20261230000000_member_notice (registro sin terminar, con otro checksum, repetido o tablas a medias); abortar';
   END IF;

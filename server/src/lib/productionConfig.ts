@@ -81,6 +81,9 @@ export function assertProductionEnvironment(env: NodeJS.ProcessEnv = process.env
   if (env.MEMBER_RETENTION === "on" && !(isMailConfigured(env) && env.JOBS_SECRET)) {
     throw new Error("MEMBER_RETENTION=on needs SMTP_URL, MAIL_FROM and JOBS_SECRET to warn members before deleting unused accounts.");
   }
+  if (env.MEMBER_NOTICE_VERSION && env.MEMBER_RETENTION !== "on") {
+    console.warn("[conservacion] El aviso de privacidad para socios está publicado y MEMBER_RETENTION está apagado: nada elimina los datos en los plazos que promete.");
+  }
   const storage = imageStorageSettings(env);
   if (storage.provider === "supabase" && new URL(storage.origin).hostname === sharedProjectRef + ".supabase.co") {
     throw new Error("Use a separate, audited Loyvanta Storage project; the shared Zeqhora Auth policies have not been cleared.");

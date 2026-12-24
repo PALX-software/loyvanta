@@ -19,7 +19,7 @@ export default function MemberRegisterPage() {
       <div className={`p-6 sm:p-8 ${card}`}>
         <h1 className="font-display text-headline-md text-lv-on-surface">Crea tu cuenta de socio</h1>
         <div className="mt-1">
-          <NoticeGate closed="El registro en la web todavía no está abierto.">
+          <NoticeGate exact closed="El registro en la web todavía no está abierto.">
             <RegisterForm />
           </NoticeGate>
         </div>
