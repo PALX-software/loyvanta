@@ -26,10 +26,6 @@ const mix = (hex, alpha, base = "#FFFFFF") =>
   "#" + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * alpha + parseInt(base.slice(i, i + 2), 16) * (1 - alpha))
     .toString(16).padStart(2, "0")).join("");
 c["mp-gold/15"] = mix(c["mp-gold"], 0.15);
-// Texto con opacidad (Tailwind /70) mezclado sobre su fondo real.
-c.white = "#FFFFFF";
-c["white/70"] = mix("#FFFFFF", 0.7, c["mp-navy"]);
-c["mp-navy/70"] = mix(c["mp-navy"], 0.7);
 
 // [texto, fondo, mínimo, dónde se usa]
 const pairs = [
@@ -57,8 +53,16 @@ const pairs = [
   ["mp-gold-dark", "mp-gold/15", 4.5, "SessionNotice y avisos (text-mp-gold-dark sobre bg-mp-gold/15)"],
   ["mp-navy", "surface", 4.5, "texto mp-navy en la web"],
   ["mp-navy", "mp-gold", 4.5, "botones dorados de la web"],
-  ["white/70", "mp-navy", 4.5, "«Socio desde» en la tarjeta verde de billetera y campañas (text-white/70)"],
-  ["mp-navy/70", "white", 4.5, "«Socio desde» en el perfil (text-mp-navy/70 sobre blanco)"],
+  // Portal web del socio.
+  ["onPrimaryContainer", "primary", 4.5, "«Socio desde» y textos de apoyo sobre las tarjetas verdes"],
+  ["onSurfaceVariant", "background", 4.5, "textos de apoyo sobre el fondo de los portales"],
+  ["onSurfaceVariant", "surfaceContainer", 4.5, "filtros al pasar el cursor"],
+  ["onSecondaryContainer", "secondaryContainer", 4.5, "píldora de nivel e insignias de puntos"],
+  ["primary", "surfaceContainerLowest", 4.5, "enlaces y puntos ganados"],
+  ["success", "surfaceContainerLowest", 4.5, "canje confirmado en el diálogo de cupones"],
+  ["onErrorContainer", "errorContainer", 4.5, "aviso de error del asistente"],
+  ["secondaryContainer", "primaryContainer", 3, "barra de progreso de nivel"],
+  ["primary", "surfaceContainerHighest", 3, "barra de progreso de recompensas"],
 ];
 
 let failed = 0;

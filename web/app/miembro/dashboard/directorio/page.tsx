@@ -1,6 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { PinIcon } from "../../../components/portal/icons";
+import { amberPill, card, focusRing, page, pageTitle } from "../../../components/portal/styles";
 import { multiplierBadge } from "../../../lib/multiplier";
 import { LoadingState, useMemberResource } from "../memberData";
 
@@ -11,15 +13,6 @@ interface Store {
   location: string | null;
   pointsPerUnit: number;
 }
-
-const GRADIENTS = [
-  "linear-gradient(135deg,#0f172a,#1e293b)",
-  "linear-gradient(135deg,#7c3aed,#312e81)",
-  "linear-gradient(135deg,#b45309,#78350f)",
-  "linear-gradient(135deg,#0369a1,#0c4a6e)",
-  "linear-gradient(135deg,#334155,#0f172a)",
-  "linear-gradient(135deg,#a16207,#422006)",
-];
 
 export default function MemberDirectoryPage() {
   const resource = useMemberResource<Store[]>("/stores");
@@ -33,65 +26,70 @@ export default function MemberDirectoryPage() {
   }, [stores]);
 
   const filtered = category === "Todos" ? stores : stores.filter((s) => s.category === category);
+  const hasBadges = stores.some((s) => multiplierBadge(s.pointsPerUnit));
 
   return (
-    <div className="mx-auto max-w-6xl px-8 py-10">
-      <h1 className="text-3xl font-bold text-mp-navy">Directorio de comercios</h1>
-      <p className="mt-2 max-w-xl text-sm text-mp-navy/60">
-        Explora nuestra red de aliados. Gana puntos Loyvanta en tus compras y visitas, y canjéalos por recompensas.
-      </p>
+    <div className={page}>
+      <div className="flex flex-col gap-1">
+        <h1 className={pageTitle}>Directorio de comercios</h1>
+        <p className="text-body-lg text-lv-on-surface-variant">Explora los comercios participantes de tu plaza.</p>
+      </div>
 
-      <div className="mt-8 grid gap-8 lg:grid-cols-[220px_1fr]">
-        <div>
-          <p className="text-xs font-bold uppercase tracking-wide text-mp-navy/40">Categorías</p>
-          <div className="mt-3 space-y-1">
+      <div className="grid gap-6 lg:grid-cols-[260px_1fr]">
+        <div className="flex min-w-0 flex-col gap-4">
+          <div role="group" aria-label="Filtrar por categoría" className={`flex gap-1 overflow-x-auto p-3 lg:flex-col ${card}`}>
             {categories.map((c) => (
               <button
                 key={c.name}
+                type="button"
                 onClick={() => setCategory(c.name)}
-                className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-sm font-semibold ${
-                  category === c.name ? "bg-mp-navy text-white" : "text-mp-navy/70 hover:bg-black/5"
+                aria-pressed={category === c.name}
+                className={`flex min-h-11 shrink-0 items-center justify-between gap-3 rounded-lv-sm px-3 text-left text-label-lg transition-colors duration-150 ease-state-change ${focusRing} ${
+                  category === c.name ? "bg-lv-surface-variant text-lv-primary" : "text-lv-on-surface-variant hover:bg-lv-surface-container-low"
                 }`}
               >
                 {c.name}
-                <span className={category === c.name ? "text-white/60" : "text-mp-navy/30"}>{c.count}</span>
+                <span className="tabular-nums">{c.count}</span>
               </button>
             ))}
           </div>
-
-          <div className="mt-8 rounded-2xl bg-white p-5 shadow-sm">
-            <p className="text-xs font-bold tracking-wide text-mp-gold-dark">MÁS PUNTOS</p>
-            <p className="mt-2 text-sm text-mp-navy/60">Los locales con la insignia «Gana» dan más puntos por cada peso de compra.</p>
-          </div>
+          {hasBadges && (
+            <p className="px-1 text-body-md text-lv-on-surface-variant">
+              Los locales con la insignia «Gana» dan más puntos por cada peso de compra.
+            </p>
+          )}
         </div>
 
-        <div>
+        <div className="flex min-w-0 flex-col gap-4">
           {resource.data ? (
-            <p className="mb-4 text-sm text-mp-navy/50">
-              Mostrando <span className="font-bold text-mp-navy">{filtered.length}</span> de {stores.length} comercios
+            <p role="status" className="text-body-md text-lv-on-surface-variant">
+              Mostrando {filtered.length} de {stores.length} comercios
             </p>
           ) : (
-            <div className="mb-4"><LoadingState resource={resource} label="los comercios" /></div>
+            <LoadingState resource={resource} label="los comercios" />
           )}
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {filtered.map((s, i) => (
-              <div key={s.id} className="overflow-hidden rounded-2xl bg-white shadow-sm">
-                <div className="relative flex h-32 items-center justify-center" style={{ background: GRADIENTS[i % GRADIENTS.length] }}>
+          <div className="grid gap-4 sm:grid-cols-2 sm:gap-6 xl:grid-cols-3">
+            {filtered.map((s) => (
+              <article key={s.id} className={`flex flex-col gap-3 p-4 sm:gap-4 sm:p-6 ${card}`}>
+                <div className="flex items-start justify-between gap-2">
+                  <span aria-hidden className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lv-md bg-lv-surface-variant font-display text-headline-sm text-lv-primary">
+                    {s.name.charAt(0)}
+                  </span>
                   {multiplierBadge(s.pointsPerUnit) && (
-                    <span className="absolute right-3 top-3 flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[10px] font-bold text-mp-navy">
-                      {multiplierBadge(s.pointsPerUnit)}
-                    </span>
-                  )}
-                  <span className="text-2xl font-bold text-white/70">{s.name.charAt(0)}</span>
-                </div>
-                <div className="p-4">
-                  <p className="font-bold text-mp-navy">{s.name}</p>
-                  <p className="mt-0.5 text-xs text-mp-navy/50">{s.category}</p>
-                  {s.location && (
-                    <p className="mt-2 flex items-center gap-1 text-xs text-mp-navy/40">📍 {s.location}</p>
+                    <span className={amberPill}>{multiplierBadge(s.pointsPerUnit)}</span>
                   )}
                 </div>
-              </div>
+                <div className="flex flex-col gap-1">
+                  <h2 className="font-display text-headline-sm text-lv-on-surface">{s.name}</h2>
+                  <p className="text-body-md text-lv-on-surface-variant">{s.category}</p>
+                </div>
+                {s.location && (
+                  <p className="mt-auto flex items-center gap-2 border-t border-lv-outline-variant pt-3 text-body-md sm:pt-4 text-lv-on-surface-variant">
+                    <PinIcon className="h-4 w-4 shrink-0" />
+                    {s.location}
+                  </p>
+                )}
+              </article>
             ))}
           </div>
         </div>

@@ -1,51 +1,57 @@
 "use client";
 
+import { LogoutIcon } from "../../../components/portal/icons";
+import { amberPill, card, outlineButton, page, pageTitle } from "../../../components/portal/styles";
 import { tierLabels } from "../../../lib/theme";
-import { clearMemberSession, LoadingState, memberSinceLabel, useWallet } from "../memberData";
+import { clearMemberSession, initials, LoadingState, memberSinceLabel, useWallet } from "../memberData";
 
 export default function MemberProfilePage() {
   // La billetera la carga el portal y se comparte con la cabecera.
   const resource = useWallet();
   const wallet = resource.data;
-
-  if (!wallet) return <div className="p-10"><LoadingState resource={resource} label="tu perfil" /></div>;
+  const since = memberSinceLabel(wallet?.memberSince);
 
   return (
-    <div className="mx-auto max-w-xl px-8 py-10">
-      <h1 className="text-2xl font-bold text-mp-navy">Mi perfil</h1>
+    <div className={page}>
+      <h1 className={pageTitle}>Mi perfil</h1>
 
-      <div className="mt-6 rounded-2xl bg-white p-6 shadow-sm">
-        <div className="flex items-center gap-4">
-          <span className="flex h-14 w-14 items-center justify-center rounded-full bg-mp-navy text-lg font-bold text-mp-gold">
-            {wallet.name.charAt(0)}
-          </span>
-          <div>
-            <p className="text-lg font-bold text-mp-navy">{wallet.name}</p>
-            <p className="text-xs font-semibold text-mp-gold-dark">{tierLabels[wallet.tier] ?? wallet.tier}</p>
-          </div>
-        </div>
-
-        <div className="mt-6 grid grid-cols-2 gap-4 border-t border-black/5 pt-6 text-sm">
-          <div>
-            <p className="text-xs text-mp-navy/40">Código de membresía</p>
-            <p className="mt-1 font-semibold text-mp-navy">{wallet.memberCode}</p>
-          </div>
-          <div>
-            <p className="text-xs text-mp-navy/40">Puntos</p>
-            <p className="mt-1 font-semibold text-mp-navy">{wallet.points.toLocaleString("es-MX")}</p>
-          </div>
-          {memberSinceLabel(wallet.memberSince) && (
-            <div>
-              <p className="text-xs text-mp-navy/70">Socio desde</p>
-              <p className="mt-1 font-semibold text-mp-navy">{memberSinceLabel(wallet.memberSince)}</p>
+      <div className={`flex w-full max-w-2xl flex-col gap-6 p-6 ${card}`}>
+        {wallet ? (
+          <>
+            <div className="flex items-center gap-4">
+              <span aria-hidden className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lv-full bg-lv-primary font-display text-headline-md text-lv-on-primary">
+                {initials(wallet.name)}
+              </span>
+              <div className="flex min-w-0 flex-col items-start gap-1">
+                <p className="font-display text-headline-md text-lv-on-surface">{wallet.name}</p>
+                <span className={amberPill}>{tierLabels[wallet.tier] ?? wallet.tier}</span>
+              </div>
             </div>
-          )}
-        </div>
 
-        <button
-          onClick={clearMemberSession}
-          className="mt-8 w-full rounded-lg border border-red-200 py-2.5 text-sm font-bold text-red-600 hover:bg-red-50"
-        >
+            <dl className="grid gap-4 border-y border-lv-outline-variant py-6 sm:grid-cols-3">
+              <div>
+                <dt className="text-body-md text-lv-on-surface-variant">Código de membresía</dt>
+                <dd className="mt-1 font-mono text-title-md text-lv-primary">{wallet.memberCode}</dd>
+              </div>
+              <div>
+                <dt className="text-body-md text-lv-on-surface-variant">Puntos</dt>
+                <dd className="mt-1 text-title-md tabular-nums text-lv-on-surface">{wallet.points.toLocaleString("es-MX")} pts</dd>
+              </div>
+              {since && (
+                <div>
+                  <dt className="text-body-md text-lv-on-surface-variant">Socio desde</dt>
+                  <dd className="mt-1 text-title-md text-lv-on-surface">{since}</dd>
+                </div>
+              )}
+            </dl>
+          </>
+        ) : (
+          <LoadingState resource={resource} label="tu perfil" />
+        )}
+
+        {/* Fuera de la carga: se puede salir aunque el servidor no responda. */}
+        <button type="button" onClick={clearMemberSession} className={`gap-2 self-start ${outlineButton}`}>
+          <LogoutIcon className="h-4 w-4" />
           Cerrar sesión
         </button>
       </div>

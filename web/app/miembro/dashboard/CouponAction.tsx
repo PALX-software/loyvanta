@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
+import { outlineButton, primaryButton } from "../../components/portal/styles";
 import { ApiError, apiFetch, MEMBER_TOKEN_KEY } from "../../lib/api";
 import { useWallet, type Reward, type WalletCoupon } from "./memberData";
 
@@ -92,33 +93,33 @@ export default function CouponAction({ benefit, className, refreshList }: Props)
         ref={dialog}
         aria-labelledby={titleId}
         onCancel={(event) => { event.preventDefault(); close(); }}
-        className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl bg-white p-6 text-left text-mp-navy shadow-xl backdrop:bg-mp-navy/60"
+        className="m-auto w-[calc(100%-2rem)] max-w-md rounded-lv-xl bg-lv-surface-container-lowest p-6 text-left text-lv-on-surface shadow-xl backdrop:bg-lv-primary-dark/60"
       >
-        <h2 id={titleId} className="text-xl font-bold">{benefit.title}</h2>
-        {benefit.store && <p className="mt-1 text-sm font-semibold">{benefit.store}</p>}
+        <h2 id={titleId} className="font-display text-headline-md">{benefit.title}</h2>
+        {benefit.store && <p className="mt-1 text-title-sm text-lv-on-surface-variant">{benefit.store}</p>}
         {result ? (
           <>
-            <p role={result.success ? "status" : "alert"} className={`mt-4 text-sm ${result.success ? "text-green-800" : "text-red-700"}`}>
+            <p role={result.success ? "status" : "alert"} className={`mt-4 text-body-lg ${result.success ? "text-lv-success" : "text-lv-error"}`}>
               {result.message}
             </p>
-            <button type="button" onClick={close} className="mt-5 w-full rounded-lg bg-mp-navy py-3 text-sm font-bold text-white">
+            <button type="button" onClick={close} className={`mt-5 w-full ${primaryButton}`}>
               {result.success ? "Listo" : "Actualizar billetera"}
             </button>
           </>
         ) : (
           <>
-            <p className="mt-3 text-sm">{benefit.description}</p>
-            <p className="mt-1 text-xs text-mp-navy/70">Vence el {expires.toLocaleString("es-MX")}</p>
-            <p className="mt-4 text-sm">
+            <p className="mt-3 text-body-lg">{benefit.description}</p>
+            <p className="mt-1 text-body-md text-lv-on-surface-variant">Vence el {expires.toLocaleString("es-MX")}</p>
+            <p className="mt-4 text-body-md">
               {claim
                 ? `Se descontarán ${cost} de tu saldo y tu nivel puede cambiar. Podrás usar el cupón después desde tu billetera.`
                 : "Confirma solo cuando estés en caja. Al continuar, el cupón quedará usado y no podrás volver a utilizarlo."}
             </p>
             <div className="mt-5 flex gap-3">
-              <button type="button" disabled={pending} onClick={close} className="rounded-lg px-3 py-3 text-sm font-semibold">
+              <button type="button" disabled={pending} onClick={close} className={outlineButton}>
                 Cancelar
               </button>
-              <button type="button" disabled={pending} onClick={confirm} className="flex-1 rounded-lg bg-mp-navy px-3 py-3 text-sm font-bold text-white disabled:opacity-60">
+              <button type="button" disabled={pending} onClick={confirm} className={`flex-1 ${primaryButton}`}>
                 {pending ? "Procesando…" : claim ? `Confirmar por ${cost}` : "Confirmar uso"}
               </button>
             </div>
