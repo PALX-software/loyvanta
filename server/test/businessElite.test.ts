@@ -309,6 +309,17 @@ describe("cobros y avisos", () => {
     expect((await notify("caso1", "chargebacks")).status).toBe(200);
     expect((await rows())[0]).toMatchObject({ status: "CANCELED", endReason: "CHARGEBACK" });
     expect(await prisma.businessPayment.findMany()).toMatchObject([{ status: "CHARGED_BACK" }]);
+    // El caso se resuelve a nuestro favor: el aviso se acepta y el plan no vuelve solo.
+    mp.payment = null;
+    expect((await notify("caso1", "chargebacks")).status).toBe(200);
+    expect((await rows())[0].status).toBe("CANCELED");
+  });
+
+  it("un aviso de pago aprobado sin registrar no lo da por cobrado", async () => {
+    await subscribe();
+    await prisma.businessPayment.deleteMany();
+    expect((await notify("pay-pre1-1", "payment")).body).toMatchObject({ ignored: true });
+    expect(await prisma.businessPayment.count()).toBe(0);
   });
 
   it("si Mercado Pago no detiene los cobros, el aviso del contracargo se repite", async () => {

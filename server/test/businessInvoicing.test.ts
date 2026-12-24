@@ -114,7 +114,7 @@ describe("registro de cobros", () => {
     charges = [...Array.from({ length: 17 }, (_, i) => approved(i + 1)), { payment: { id: "rech", status: "rejected" } }, { payment: null }];
     await recordBusinessPayments(sub);
     charges[16].payment!.status = "refunded";
-    await recordBusinessPayments(sub, "pay1");
+    await recordBusinessPayments(sub, { paymentId: "pay1", status: "approved" });
     const rows = await prisma.businessPayment.findMany({ orderBy: { paidAt: "asc" } });
     expect(rows).toHaveLength(17);
     expect(rows[0]).toMatchObject({ amountCents: 68440, status: "APPROVED", plazaId: TEST_PLAZA_ID, paidAt: new Date("2027-01-01T00:00:00Z") });
@@ -122,7 +122,7 @@ describe("registro de cobros", () => {
   });
 
   it("registra el cobro del aviso aunque la búsqueda todavía no lo incluya", async () => {
-    await recordBusinessPayments(await subscription(), "nuevo");
+    await recordBusinessPayments(await subscription(), { paymentId: "nuevo", status: "approved" });
     expect(await prisma.businessPayment.findMany()).toMatchObject([{ providerPaymentId: "nuevo", amountCents: 68440 }]);
   });
 

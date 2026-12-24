@@ -149,7 +149,12 @@ export function getAuthorizedPayment(id: string) {
 
 /** One payment as Mercado Pago has it now; null if unknown. A subscription's payment carries its reference. */
 export function getPayment(id: string) {
-  return mpRequest<{ status?: string | null; external_reference?: string | null }>("GET", `/v1/payments/${safeId(id)}`);
+  return mpRequest<{
+    status?: string | null;
+    external_reference?: string | null;
+    transaction_amount?: number | null;
+    date_approved?: string | null;
+  }>("GET", `/v1/payments/${safeId(id)}`);
 }
 
 /** Payments disputed in a chargeback case; empty if Mercado Pago does not know it. */

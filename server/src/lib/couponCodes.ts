@@ -71,6 +71,8 @@ export async function readCouponCode(db: TenantClient, store: Store, code: strin
   if (row.usedAt) {
     return { refusal: refuse(409, "COUPON_USED", `Este cupón ya se usó el ${when(row.usedAt)} en ${row.storeId === store.id ? "tu local" : "otro local"}.`) };
   }
+  // Another request used it between the two reads of this query.
+  if (userCoupon.status === "REDEEMED") return { refusal: refuse(409, "COUPON_USED", "Este cupón ya se usó.") };
   if (userCoupon.status !== "ACTIVE") return { refusal: notFound };
   if (coupon.expiresAt <= now) return { refusal: refuse(409, "COUPON_EXPIRED", "Este cupón ya venció.") };
   if (row.expiresAt <= now) return { refusal: refuse(409, "CODE_EXPIRED", "El código venció. Pide al socio que muestre uno nuevo.") };

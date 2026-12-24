@@ -100,15 +100,22 @@ export async function handleMercadoPagoWebhook(req: Request, res: Response) {
     let undecided = false;
     for (const paymentId of ids) {
       const payment = await getPayment(paymentId);
-      // Nuestra referencia encuentra la suscripción aunque el cobro no se haya registrado.
-      const subscription = await prisma.businessSubscription.findFirst({
-        where: { OR: [{ payments: { some: { providerPaymentId: paymentId } } }, { id: payment?.external_reference ?? "" }] },
-      });
-      if (!subscription) continue;
+      const approved = !payment?.status || payment.status === "approved";
+      const registered = await prisma.businessSubscription.findFirst({ where: { payments: { some: { providerPaymentId: paymentId } } } });
+      // Nuestra referencia la encuentra aunque el cobro no se haya registrado. Un cobro aprobado
+      // sin registrar no se anota aquí: podría estar por devolverse (syncPreapproval lo decide).
+      const subscription = registered
+        ?? (payment?.external_reference ? await prisma.businessSubscription.findUnique({ where: { id: payment.external_reference } }) : null);
+      if (!subscription || (!registered && approved && type === "payment")) continue;
       known = true;
-      await recordBusinessPayments(subscription, payment?.status ? { paymentId, status: payment.status } : undefined);
+      if (registered || !approved) {
+        await recordBusinessPayments(subscription, payment?.status
+          ? { paymentId, status: payment.status, amountMxn: payment.transaction_amount, date: payment.date_approved }
+          : undefined);
+      }
       // El caso existe, pero el cobro aún no lo refleja: Mercado Pago repite el aviso más tarde.
-      if (type !== "payment" && (!payment?.status || payment.status === "approved")) undecided = true;
+      // Si el plan ya terminó por un contracargo, es que se resolvió a nuestro favor.
+      if (type !== "payment" && approved && subscription.endReason !== "CHARGEBACK") undecided = true;
     }
     if (undecided) return res.status(500).json({ error: "Intenta de nuevo" });
     if (!known) return res.json({ received: true, ignored: true });

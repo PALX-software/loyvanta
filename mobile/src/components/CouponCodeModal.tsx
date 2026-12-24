@@ -69,11 +69,13 @@ export default function CouponCodeModal({ coupon, onClose }: { coupon: WalletCou
     if (pollUntil === null) return;
     let busy = false;
     const timer = setInterval(async () => {
-      if (Date.now() > pollUntil) return clearInterval(timer);
       if (busy || AppState.currentState === "background") return;
       busy = true;
+      // Back from the background it asks at least once before stopping.
+      const final = Date.now() > pollUntil;
       try {
         const { data } = await api.get<CouponState>(path);
+        if (final) clearInterval(timer);
         if (alive.current && data.status === "REDEEMED") setState({ step: "used", store: data.store });
       } catch {
         // Sin conexión un momento: se vuelve a preguntar.

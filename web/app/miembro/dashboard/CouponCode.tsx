@@ -28,7 +28,7 @@ const clock = (ms: number) => {
 export default function CouponCode({ coupon, className, refreshList }: { coupon: WalletCoupon; className: string; refreshList?: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
-  const last = useRef<State["step"]>("loading");
+  const last = useRef<State>({ step: "loading" });
   const wallet = useWallet();
   const titleId = useId();
   const path = `/coupons/${encodeURIComponent(coupon.id)}`;
@@ -38,37 +38,36 @@ export default function CouponCode({ coupon, className, refreshList }: { coupon:
 
   async function closed() {
     setOpen(false);
-    let used = last.current === "used" || last.current === "error";
-    if (last.current === "code" || last.current === "expired") {
-      // El local pudo leerlo entre la última consulta y el cierre.
-      used = await status(path).then((res) => res.status !== "ACTIVE", () => false);
-    }
-    if (!used || !wallet.isCurrentSession()) return;
+    const { current } = last;
+    // El local pudo leerlo entre la última consulta y el cierre.
+    const changed = current.step === "used" || (current.step === "error" && !current.retry)
+      || await status(path).then((res) => res.status !== "ACTIVE", () => false);
+    if (!changed || !wallet.isCurrentSession()) return;
     wallet.reload();
     refreshList?.();
   }
 
   return (
     <>
-      <button type="button" className={className} onClick={() => { last.current = "loading"; setOpen(true); }}>Usar cupón</button>
+      <button type="button" className={className} onClick={() => { last.current = { step: "loading" }; setOpen(true); }}>Usar cupón</button>
       <dialog
         ref={dialog}
         aria-labelledby={titleId}
         onClose={() => void closed()}
         className="m-auto w-[calc(100%-2rem)] max-w-md rounded-lv-xl bg-lv-surface-container-lowest p-6 text-left text-lv-on-surface shadow-xl backdrop:bg-lv-primary-dark/60"
       >
-        {open && <Content coupon={coupon} path={path} titleId={titleId} onStep={(step) => { last.current = step; }} close={() => dialog.current?.close()} />}
+        {open && <Content coupon={coupon} path={path} titleId={titleId} onState={(state) => { last.current = state; }} close={() => dialog.current?.close()} />}
       </dialog>
     </>
   );
 }
 
-function Content({ coupon, path, titleId, onStep, close }: { coupon: WalletCoupon; path: string; titleId: string; onStep: (step: State["step"]) => void; close: () => void }) {
+function Content({ coupon, path, titleId, onState, close }: { coupon: WalletCoupon; path: string; titleId: string; onState: (state: State) => void; close: () => void }) {
   const wallet = useWallet();
   const [state, setState] = useState<State>({ step: "loading" });
   const [now, setNow] = useState(() => Date.now());
   const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => { onStep(state.step); });
+  useEffect(() => { onState(state); });
   const isCurrentSession = useRef(wallet.isCurrentSession);
   useEffect(() => { isCurrentSession.current = wallet.isCurrentSession; });
   const alive = useRef(true);
@@ -110,11 +109,13 @@ function Content({ coupon, path, titleId, onStep, close }: { coupon: WalletCoupo
     if (pollUntil === null) return;
     let busy = false;
     const timer = setInterval(async () => {
-      if (Date.now() > pollUntil) return clearInterval(timer);
       if (busy || document.hidden) return;
       busy = true;
+      // Al volver de otra pestaña se pregunta al menos una vez antes de parar.
+      const final = Date.now() > pollUntil;
       try {
         const res = await status(path);
+        if (final) clearInterval(timer);
         if (valid() && res.status === "REDEEMED") setState({ step: "used", store: res.store });
       } catch {
         // Sin conexión un momento: se vuelve a preguntar.
