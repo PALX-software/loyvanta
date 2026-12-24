@@ -58,3 +58,24 @@ test("la plaza cambia la ubicación de un local", async ({ page }) => {
   await change.click();
   await expect(coordinates).toHaveValue("19.041400, -98.206300");
 });
+
+test("una lectura de ubicación tardía no cambia las coordenadas de otro local", async ({ page }) => {
+  // El navegador entrega la posición solo cuando la prueba lo pide.
+  await page.addInitScript(() => {
+    navigator.geolocation.getCurrentPosition = (done) => {
+      (window as unknown as { answer: () => void }).answer = () =>
+        done({ coords: { latitude: 1, longitude: 2, accuracy: 5 } } as GeolocationPosition);
+    };
+  });
+  await login(page, "admin", ADMIN);
+  await page.getByRole("link", { name: "Locatarios" }).first().click();
+  await page.getByRole("button", { name: "Cambiar ubicación de Óptica Clara" }).click();
+  await page.getByRole("button", { name: "Usar mi ubicación actual" }).click();
+  await page.getByRole("button", { name: "Cancelar" }).click();
+  await page.getByRole("button", { name: "Cambiar ubicación de Librería Cardinal" }).click();
+  const coordinates = page.getByLabel("Coordenadas para el check-in");
+  const before = await coordinates.inputValue();
+  await page.evaluate(() => (window as unknown as { answer: () => void }).answer());
+  await page.waitForTimeout(200);
+  await expect(coordinates).toHaveValue(before);
+});

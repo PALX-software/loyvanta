@@ -7,7 +7,7 @@ import LocationField from "../../../../components/portal/LocationField";
 import PageHeader from "../../../../components/portal/PageHeader";
 import { card, field, fieldLabel, filterButton, insetCard, outlineButton, page, primaryButton, sectionTitle } from "../../../../components/portal/styles";
 import TextField from "../../../../components/portal/TextField";
-import { ADMIN_TOKEN_KEY, apiFetch } from "../../../../lib/api";
+import { ADMIN_TOKEN_KEY, apiFetch, errorText } from "../../../../lib/api";
 import { parseCoordinates } from "../../../../lib/coordinates";
 
 const categories = ["Moda & Accesorios", "Belleza", "Hogar", "Tecnología", "Comida", "Entretenimiento", "Bienestar"];
@@ -47,7 +47,7 @@ export default function NuevoLocatarioPage() {
       });
       setUrl(result.url);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "No se pudo subir la imagen");
+      setError(errorText(err));
     }
   }
 
@@ -75,10 +75,10 @@ export default function NuevoLocatarioPage() {
           retailer: { name: repName, email: repEmail },
         }),
       });
-      if (!created.temporaryPassword) throw new Error("El locatario se registró, pero no recibimos la contraseña temporal. Pide a la administración de la plataforma que genere una nueva.");
+      if (!created.temporaryPassword) return setError("El locatario se registró, pero no recibimos la contraseña temporal. Pide a la administración de la plataforma que genere una nueva.");
       setCredentials({ email: created.retailer?.email ?? repEmail, password: created.temporaryPassword });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "No se pudo registrar el locatario");
+      setError(errorText(err));
     } finally {
       setSaving(false);
     }

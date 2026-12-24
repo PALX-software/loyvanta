@@ -230,7 +230,7 @@ export default function LocatariosPage() {
                   </div>
                   {editing?.id === s.id && (
                     <form onSubmit={saveLocation} aria-label={`Ubicación de ${s.name}`} className="flex flex-col gap-3 border-t border-lv-outline-variant pt-4">
-                      <LocationField value={editing.coordinates} onChange={(coordinates) => setEditing((prev) => prev && { ...prev, coordinates })} />
+                      <LocationField value={editing.coordinates} onChange={(coordinates) => setEditing((prev) => prev?.id === s.id ? { ...prev, coordinates } : prev)} />
                       {editing.error && <p role="alert" className="text-body-md text-lv-error">{editing.error}</p>}
                       <div className="flex flex-wrap gap-3">
                         <button type="submit" disabled={editing.saving} className={primaryButton}>{editing.saving ? "Guardando…" : "Guardar ubicación"}</button>
