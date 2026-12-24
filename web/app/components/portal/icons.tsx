@@ -122,3 +122,20 @@ export const ReportIcon = ({ className }: IconProps) => (
     <path d="M14 3v4h4M9 13h6M9 17h4" />
   </svg>
 );
+
+export const KeyIcon = ({ className }: IconProps) => (
+  <svg {...base} className={className}>
+    <circle cx="7.5" cy="12" r="4" />
+    <path d="M11.5 12H21M17.5 12v3.5M21 12v2.5" />
+  </svg>
+);
+export const ChevronRightIcon = ({ className }: IconProps) => (
+  <svg {...base} className={className}>
+    <path d="m9 5 7 7-7 7" />
+  </svg>
+);
+export const ArrowLeftIcon = ({ className }: IconProps) => (
+  <svg {...base} className={className}>
+    <path d="M20 12H4m7-7-7 7 7 7" />
+  </svg>
+);

@@ -8,6 +8,7 @@ export const insetCard = "rounded-lv-md border border-lv-outline-variant bg-lv-s
 
 export const primaryButton = `inline-flex min-h-12 items-center justify-center rounded-lv-md bg-lv-primary px-5 py-3 text-label-lg text-lv-on-primary transition-colors duration-150 ease-state-change hover:bg-lv-primary-container disabled:cursor-not-allowed disabled:opacity-60 ${focusRing}`;
 export const outlineButton = `inline-flex min-h-12 items-center justify-center rounded-lv-md border border-lv-outline bg-lv-surface-container-lowest px-5 py-3 text-label-lg text-lv-on-surface transition-colors duration-150 ease-state-change hover:bg-lv-surface-container-low disabled:cursor-not-allowed disabled:opacity-60 ${focusRing}`;
+export const dangerButton = `inline-flex min-h-12 items-center justify-center rounded-lv-md border border-lv-error bg-lv-surface-container-lowest px-5 py-3 text-label-lg text-lv-error transition-colors duration-150 ease-state-change hover:bg-lv-error-container hover:text-lv-on-error-container disabled:cursor-not-allowed disabled:opacity-60 ${focusRing}`;
 export const textLink = `inline-flex min-h-11 items-center rounded-lv-sm text-label-lg text-lv-primary underline-offset-4 hover:underline ${focusRing}`;
 
 export const amberPill = "inline-flex items-center rounded-lv-full bg-lv-secondary-container px-3 py-1 text-label-md text-lv-on-secondary-container";

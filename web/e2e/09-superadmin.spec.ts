@@ -62,6 +62,8 @@ test.describe("Portal de la plataforma (superadministración)", () => {
 
     await expect(page.getByRole("heading", { name: "Plaza Ribera" })).toBeVisible();
     page.on("dialog", (dialog) => dialog.accept());
+    // Refreshing the plaza after creating an account keeps what is typed in other forms.
+    await page.getByLabel("Ubicación en la plaza").fill("Local 12");
     await page.getByLabel("Nombre de quien administra").fill("Gerencia Ribera");
     await page.getByLabel("Correo de quien administra").fill("gerencia.ribera@demo.com");
     await page.getByRole("button", { name: "Crear cuenta de administración" }).click();
@@ -71,6 +73,8 @@ test.describe("Portal de la plataforma (superadministración)", () => {
     await expect(page.getByText("no se volverá a mostrar")).toBeVisible();
     const password = (await cards.first().getByTestId("temporary-password").textContent())?.trim() ?? "";
     expect(password).toHaveLength(20);
+    await expect(page.getByText("Contraseña temporal sin cambiar")).toBeVisible();
+    await expect(page.getByLabel("Ubicación en la plaza")).toHaveValue("Local 12");
 
     // A second account created right away does not hide the first password.
     await page.getByLabel("Nombre del local").fill("Papelería Faro");

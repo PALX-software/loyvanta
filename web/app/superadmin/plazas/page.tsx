@@ -2,9 +2,11 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { ChevronRightIcon } from "../../components/portal/icons";
+import { card, field, fieldLabel, focusRing, pageTitle, primaryButton, sectionTitle } from "../../components/portal/styles";
 import { ApiError, apiFetch, SUPERADMIN_TOKEN_KEY } from "../../lib/api";
 import { LoadingState, useApiResource } from "../../lib/resource";
-import { Field, FormError, StatusBadge } from "../ui";
+import { count, Field, FormError, StatusBadge } from "../ui";
 import { slugFromName } from "../../lib/slug";
 
 interface PlazaSummary {
@@ -23,18 +25,18 @@ export default function SuperAdminPlazasPage() {
   const [showForm, setShowForm] = useState(false);
 
   return (
-    <div>
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-mp-navy">Plazas</h1>
-          <p className="mt-1 text-sm text-mp-navy/70">
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="max-w-2xl">
+          <h1 className={pageTitle}>Plazas</h1>
+          <p className="mt-1 text-body-lg text-lv-on-surface-variant">
             Cada plaza es independiente: sus socios, puntos, locatarios y campañas no se comparten con otras plazas.
           </p>
         </div>
         <button
           type="button"
           onClick={() => setShowForm((v) => !v)}
-          className="rounded-lg bg-mp-navy px-5 py-2.5 text-xs font-bold text-white hover:bg-mp-navy-light"
+          className={primaryButton}
         >
           {showForm ? "Cerrar formulario" : "Nueva plaza"}
         </button>
@@ -42,29 +44,31 @@ export default function SuperAdminPlazasPage() {
 
       {showForm && <NewPlazaForm onCreated={() => { setShowForm(false); plazas.reload(); }} />}
 
-      <div className="mt-6">
+      <div>
         {!plazas.data ? (
           <LoadingState resource={plazas} label="las plazas" />
         ) : plazas.data.length === 0 ? (
-          <p className="rounded-2xl bg-white p-6 text-sm text-mp-navy/70 shadow-sm">Todavía no hay plazas. Crea la primera.</p>
+          <p className={`p-6 text-body-md text-lv-on-surface-variant ${card}`}>Todavía no hay plazas. Crea la primera.</p>
         ) : (
-          <ul className="grid gap-4 sm:grid-cols-2">
+          <ul className="flex flex-col gap-4">
             {plazas.data.map((p) => (
               <li key={p.id}>
                 <Link
                   href={`/superadmin/plazas/detalle?id=${encodeURIComponent(p.id)}`}
-                  className="block rounded-2xl bg-white p-5 shadow-sm transition hover:shadow-md"
+                  className={`flex items-center justify-between gap-4 p-6 transition-colors duration-150 ease-state-change hover:bg-lv-surface-container-low ${card} ${focusRing}`}
                 >
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <p className="font-bold text-mp-navy">{p.name}</p>
-                      <p className="text-xs text-mp-navy/70">{p.slug}{p.city ? ` · ${p.city}` : ""}</p>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <p className="font-display text-headline-sm text-lv-on-surface wrap-anywhere">{p.name}</p>
+                      <p className="font-mono text-mono-md text-lv-on-surface-variant wrap-anywhere">{p.slug}</p>
+                      <StatusBadge status={p.status} />
                     </div>
-                    <StatusBadge status={p.status} />
+                    {p.city && <p className="mt-1 text-body-md text-lv-on-surface-variant wrap-anywhere">{p.city}</p>}
+                    <p className="mt-1 text-body-sm text-lv-on-surface-variant">
+                      {count(p.counts.stores, "locatario", "locatarios")} · {count(p.counts.members, "socio", "socios")} · {count(p.counts.admins, "cuenta", "cuentas")} de administración
+                    </p>
                   </div>
-                  <p className="mt-4 text-xs text-mp-navy/70">
-                    {p.counts.stores} locatarios · {p.counts.members} socios · {p.counts.admins} cuentas de administración
-                  </p>
+                  <ChevronRightIcon className="h-5 w-5 shrink-0 text-lv-on-surface-variant" />
                 </Link>
               </li>
             ))}
@@ -110,11 +114,14 @@ function NewPlazaForm({ onCreated }: { onCreated: () => void }) {
   }
 
   return (
-    <form onSubmit={submit} className="mt-6 grid gap-4 rounded-2xl bg-white p-6 shadow-sm sm:grid-cols-2">
+    <form onSubmit={submit} className={`grid gap-4 p-6 sm:grid-cols-2 ${card}`}>
+      <h2 className={`sm:col-span-2 ${sectionTitle}`}>Nueva plaza</h2>
       <Field id="plaza-name" label="Nombre de la plaza" value={name} onChange={setName} required />
       <Field
         id="plaza-slug"
-        label="Identificador (aparece en el inicio de sesión y en los enlaces)"
+        label="Identificador"
+        hint="Aparece en el inicio de sesión y en los enlaces."
+        mono
         value={effectiveSlug}
         onChange={(v) => { setSlugTouched(true); setSlug(v); }}
         required
@@ -122,21 +129,21 @@ function NewPlazaForm({ onCreated }: { onCreated: () => void }) {
       />
       <Field id="plaza-city" label="Ciudad" value={city} onChange={setCity} />
       <div>
-        <label htmlFor="plaza-status" className="text-xs font-semibold text-mp-navy/70">Estado inicial</label>
+        <label htmlFor="plaza-status" className={fieldLabel}>Estado inicial</label>
         <select
           id="plaza-status"
           value={status}
           onChange={(e) => setStatus(e.target.value as "ACTIVE" | "DRAFT")}
-          className="mt-1 w-full rounded-lg border border-black/10 bg-white px-3.5 py-2.5 text-sm"
+          className={field}
         >
           <option value="DRAFT">En preparación (solo entra la administración)</option>
           <option value="ACTIVE">Activa (abierta a socios y locatarios)</option>
         </select>
       </div>
       <FormError id="new-plaza-error" message={error?.message ?? null} className="sm:col-span-2" />
-      <div className="sm:col-span-2">
-        <button type="submit" disabled={saving} className="rounded-lg bg-mp-navy px-5 py-2.5 text-xs font-bold text-white disabled:opacity-60">
-          {saving ? "Creando..." : "Crear plaza"}
+      <div className="flex sm:col-span-2 sm:justify-end">
+        <button type="submit" disabled={saving} className={`w-full sm:w-auto ${primaryButton}`}>
+          {saving ? "Creando…" : "Crear plaza"}
         </button>
       </div>
     </form>
