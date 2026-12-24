@@ -30,10 +30,10 @@ function monthsBefore(date: Date, months: number) {
   return result;
 }
 
-/** El servidor de correo rechazó la dirección para siempre: reintentar no lo arregla. */
+/** El servidor de correo rechazó al destinatario para siempre: reintentar no lo arregla. Si rechaza al remitente, el fallo es nuestro. */
 const isRejected = (err: unknown) => {
-  const { code, responseCode } = err as { code?: string; responseCode?: number };
-  return code === "EENVELOPE" && Number(responseCode) >= 500;
+  const { code, command, responseCode } = err as { code?: string; command?: string; responseCode?: number };
+  return code === "EENVELOPE" && command === "RCPT TO" && Number(responseCode) >= 500;
 };
 
 function inactivityMail(name: string, plaza: string, slug: string, deletesAt: Date) {

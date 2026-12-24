@@ -38,7 +38,7 @@ export default function MemberNotice() {
       <Section title="Qué datos usamos">
         <List>
           <li><Strong>Para tu cuenta:</Strong> nombre, correo, contraseña (la guardamos protegida, de modo que no podemos leerla) y la plaza que elegiste.</li>
-          <li><Strong>Los que se generan al usarla:</Strong> código de socio, nivel, puntos, fecha de registro, último uso, visitas, compras registradas por los locales (local, monto, fecha y referencia del ticket, si el local la captura), recompensas y cupones.</li>
+          <li><Strong>Los que se generan al usarla:</Strong> código de socio, nivel, puntos, fecha de registro, último uso, visitas, compras registradas por los locales (local, monto, fecha y referencia del ticket, si el local la captura), recompensas y cupones (también en qué local y cuándo los usaste).</li>
           <li><Strong>Tu ubicación, solo si la permites:</Strong> la app la consulta para comprobar que estás cerca de un local y para mostrarte a qué distancia están. No guardamos tus coordenadas en tu cuenta. Si haces check-in, guardamos el local y la fecha.</li>
           <li><Strong>Tus preguntas al Asistente</Strong> y las respuestas que recibes.</li>
           <li><Strong>Datos técnicos:</Strong> los necesarios para mantener tu sesión y proteger el servicio, como la dirección IP desde la que te conectas.</li>

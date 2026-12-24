@@ -8,12 +8,13 @@ import { api, bearer, createPlaza, createRetailer, createStore, registerUser, re
 const outbox: Mail[] = [];
 let failing = false;
 let rejected: string[] = [];
+let command = "RCPT TO";
 vi.mock("../src/lib/mail", async (original) => ({
   ...(await original<typeof import("../src/lib/mail")>()),
   isMailConfigured: () => true,
   sendMail: async (mail: Mail) => {
     if (failing) throw new Error("sin servidor");
-    if (rejected.includes(mail.to[0])) throw Object.assign(new Error("no existe"), { code: "EENVELOPE", responseCode: 550 });
+    if (rejected.includes(mail.to[0])) throw Object.assign(new Error("no existe"), { code: "EENVELOPE", command, responseCode: 550 });
     outbox.push(mail);
     return mail.to;
   },
@@ -29,6 +30,7 @@ beforeEach(async () => {
   outbox.length = 0;
   failing = false;
   rejected = [];
+  command = "RCPT TO";
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 afterAll(() => prisma.$disconnect());
@@ -127,6 +129,14 @@ describe("conservación de datos de socios", () => {
     const { inactivityNoticeAt, inactivityTriedAt } = await find(bad.userId);
     expect(inactivityNoticeAt).toBeNull();
     expect(inactivityTriedAt).not.toBeNull();
+  });
+
+  it("si el correo rechaza a nuestro remitente, la tarea falla para que se revise", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await member("viva@test.com", 800);
+    rejected = ["viva@test.com"];
+    command = "MAIL FROM";
+    expect(await applyMemberRetention()).toMatchObject({ noticed: 0, undeliverable: 0, failed: 1 });
   });
 
   it("dos ejecuciones a la vez avisan una sola vez", async () => {
