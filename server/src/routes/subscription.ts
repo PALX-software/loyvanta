@@ -22,6 +22,7 @@ import { currentSubscription, listCustomerSubscriptions, retireBillableSubscript
 import { updateStripeUser } from "../lib/subscriptions";
 import { startEliteCheckout } from "../lib/eliteCheckout";
 import { eliteCheckoutRateLimit, eliteManageRateLimit } from "../lib/authRateLimit";
+import { memberBilling, requireMemberBilling } from "../lib/memberBilling";
 import { CHECKOUT_URL_INVALID_BODY, isAllowedCheckoutUrl } from "../lib/checkoutUrl";
 
 const router = Router();
@@ -44,12 +45,12 @@ router.get("/", async (req: AuthedRequest, res) => {
     priceMxn: ELITE_PRICE_MXN_CENTS / 100,
     priceBaseMxn: ELITE_BASE_MXN,
     ivaRate: ELITE_IVA_RATE,
-    configured: isStripeConfigured(),
+    configured: memberBilling.open && isStripeConfigured(),
   });
 });
 
 // Legacy Stripe-only checkout path; it goes through the same open-subscription claim.
-router.post("/checkout", eliteCheckoutRateLimit, async (req: AuthedRequest, res) => {
+router.post("/checkout", requireMemberBilling, eliteCheckoutRateLimit, async (req: AuthedRequest, res) => {
   const result = await startEliteCheckout(req.userId as string, "STRIPE");
   if (result.status === 200 && !isAllowedCheckoutUrl(result.body.url)) return res.status(502).json(CHECKOUT_URL_INVALID_BODY);
   res.status(result.status).json(result.body);
@@ -187,6 +188,6 @@ export async function stripeResume(req: AuthedRequest, res: Response) {
   }, user.stripeSubscriptionId);
   res.json({ status: "ACTIVE", cancelAtPeriodEnd: false, renewsAt });
 }
-router.post("/resume", eliteManageRateLimit, stripeResume);
+router.post("/resume", requireMemberBilling, eliteManageRateLimit, stripeResume);
 
 export default router;

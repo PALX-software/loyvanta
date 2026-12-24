@@ -313,7 +313,8 @@ la revisión en servicio.
 
 ## Mercado Pago y Stripe (después)
 
-Son opcionales. Cada valor se guarda como secreto sin escribirlo en pantalla ni en archivos.
+No los configures todavía: los socios no pagan, la API rechaza sus pagos y el cobro a locatarios y
+plazas aún no existe. Cuando exista, cada valor se guarda como secreto sin escribirlo en pantalla ni en archivos.
 `read -rs` lo pide sin mostrarlo; pega el valor y pulsa Enter:
 
 ```sh

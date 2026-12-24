@@ -64,10 +64,22 @@ describe("knowledge base retrieval", () => {
     expect(top.docId).toBe("tiers");
   });
 
-  it("finds Elite pricing", () => {
-    const [top] = knowledgeBase().search("cuánto cuesta loyvanta elite al mes", "user");
-    expect(top.docId).toBe("elite");
-    expect(top.text).toContain("$230.84 MXN al mes, IVA incluido");
+  it("tells members that Loyvanta costs them nothing and never shows them the plans", () => {
+    for (const question of ["cuánto cuesta loyvanta elite al mes", "¿tengo que pagar algo?"]) {
+      const results = knowledgeBase().search(question, "user", 10);
+      expect(results[0]).toMatchObject({ docId: "faq", heading: "¿Cuánto cuesta Loyvanta? ¿Tengo que pagar algo?" });
+      expect(results.every((r) => r.docId !== "elite")).toBe(true);
+    }
+  });
+
+  it("finds the plan prices for retailers and admins", () => {
+    for (const role of ["retailer", "admin"] as const) {
+      for (const question of ["¿Cuánto cuesta el Plan Plaza de Loyvanta Elite?", "¿Cuánto cuesta Loyvanta Elite?", "precio de los planes"]) {
+        // El asistente solo recibe los tres primeros pasajes.
+        const results = knowledgeBase().search(question, role, 3);
+        expect(results.some((r) => r.docId === "elite" && r.text.includes("$1,990 MXN + IVA")), `${role}: ${question}`).toBe(true);
+      }
+    }
   });
 
   it("explains the daily purchase limit to a retailer without the admin details", () => {

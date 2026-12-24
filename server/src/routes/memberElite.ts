@@ -16,10 +16,12 @@ import {
 } from "../lib/subscriptions";
 import { isFreshPending, startEliteCheckout } from "../lib/eliteCheckout";
 import { eliteCheckoutRateLimit, eliteManageRateLimit, takeEliteSyncSlot } from "../lib/authRateLimit";
+import { memberBilling, requireMemberBilling } from "../lib/memberBilling";
 import { CHECKOUT_URL_INVALID_BODY, isAllowedCheckoutUrl, safeCheckoutUrl } from "../lib/checkoutUrl";
 import { stripeCancel, stripeConfirm, stripeResume } from "./subscription";
 
-// Elite membership for members, with Mercado Pago (default) or Stripe.
+// Elite membership for members, with Mercado Pago (default) or Stripe. Closed to new charges:
+// members pay nothing (lib/memberBilling.ts).
 const router = Router();
 router.use(requireRole("user"));
 
@@ -74,7 +76,8 @@ router.get("/", async (req: AuthedRequest, res) => {
   const lapsed = user.subscriptionStatus === "ACTIVE" && !isElite;
   const lapsedStatus = user.subscriptionCancelAtPeriodEnd ? "CANCELED" : "PAST_DUE";
   // A pending checkout older than the TTL can no longer be paid: not offered to continue.
-  const pendingUrl = open?.status === "PENDING" && isFreshPending(open, now.getTime()) ? safeCheckoutUrl(open.checkoutUrl) : null;
+  // With member billing closed no payment link is ever handed out.
+  const pendingUrl = memberBilling.open && open?.status === "PENDING" && isFreshPending(open, now.getTime()) ? safeCheckoutUrl(open.checkoutUrl) : null;
   const cancelAtPeriodEnd = isElite && user.subscriptionCancelAtPeriodEnd;
   const provider = apiProvider(latest?.provider) ?? (user.stripeSubscriptionId ? "stripe" : null);
   res.json({
@@ -83,7 +86,7 @@ router.get("/", async (req: AuthedRequest, res) => {
     renewsAt: user.subscriptionRenewsAt,
     cancelAtPeriodEnd,
     // Stripe can undo a pending cancellation; Mercado Pago cancels the preapproval at once.
-    canResume: cancelAtPeriodEnd && provider === "stripe",
+    canResume: memberBilling.open && cancelAtPeriodEnd && provider === "stripe",
     provider,
     pendingCheckout: open && pendingUrl ? { provider: apiProvider(open.provider), url: pendingUrl } : null,
     // priceMxn es el total que se cobra, con IVA incluido; el desglose es informativo.
@@ -91,12 +94,12 @@ router.get("/", async (req: AuthedRequest, res) => {
     priceBaseMxn: ELITE_BASE_MXN,
     ivaRate: ELITE_IVA_RATE,
     currency: "MXN",
-    providers: { mercadopago: isMercadoPagoConfigured(), stripe: isStripeConfigured() },
+    providers: { mercadopago: memberBilling.open && isMercadoPagoConfigured(), stripe: memberBilling.open && isStripeConfigured() },
     defaultProvider: "mercadopago",
   });
 });
 
-router.post("/checkout", eliteCheckoutRateLimit, async (req: AuthedRequest, res) => {
+router.post("/checkout", requireMemberBilling, eliteCheckoutRateLimit, async (req: AuthedRequest, res) => {
   const parsed = checkoutSchema.safeParse(req.body ?? {});
   if (!parsed.success) return res.status(400).json({ error: "Proveedor de pago no válido" });
   const provider = PROVIDERS[parsed.data.provider ?? "mercadopago"];
@@ -123,7 +126,7 @@ router.post("/cancel", eliteManageRateLimit, async (req: AuthedRequest, res) => 
   }
 });
 
-router.post("/resume", eliteManageRateLimit, async (req: AuthedRequest, res) => {
+router.post("/resume", requireMemberBilling, eliteManageRateLimit, async (req: AuthedRequest, res) => {
   const open = await openSubscription(req.userId as string);
   if (open?.provider === "MERCADOPAGO") {
     return res.status(409).json({

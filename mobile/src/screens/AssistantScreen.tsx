@@ -26,7 +26,7 @@ import { colors, radius, spacing, typography } from "../theme";
 
 const SUGGESTIONS = [
   "¿Cuántos puntos me faltan para el siguiente nivel?",
-  "¿Cómo funciona Loyvanta Elite?",
+  "¿Cómo gano y canjeo puntos?",
   "¿Mis puntos vencen?",
 ];
 

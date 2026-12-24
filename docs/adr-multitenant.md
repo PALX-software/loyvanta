@@ -58,7 +58,7 @@ Unicidades revisadas:
   `sha256(storeId, ticket)`), y la tienda es de una sola plaza: queda por plaza sin cambios.
 - Clave de idempotencia de compras: igual, por tienda.
 - `Coupon.code`: no tiene restricción de unicidad; no cambia.
-- `stripeCustomerId`/`stripeSubscriptionId`: por cuenta de socio (cada cuenta paga su Elite).
+- `stripeCustomerId`/`stripeSubscriptionId`: por cuenta de socio (cobro retirado: los socios ya no pagan; ver `adr-suscripciones-elite.md`).
 
 Índices nuevos por `plazaId` en todas las tablas con plaza, más
 `PointsTransaction(plazaId, type, createdAt)` y `FraudAlert(plazaId, reviewedAt, createdAt)`

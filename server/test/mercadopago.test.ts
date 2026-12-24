@@ -3,7 +3,11 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, onTestFinished, 
 import { prisma } from "../src/lib/prisma";
 import { isPermanentRefundError, MercadoPagoError, verifyMercadoPagoSignature } from "../src/lib/mercadopago";
 import { mercadoPagoPeriodEnd } from "../src/lib/subscriptions";
+import { memberBilling } from "../src/lib/memberBilling";
 import { api, bearer, createAdmin, createRetailer, createStore, registerUser, resetDb, TEST_PLAZA_SLUG } from "./helpers";
+
+// El cobro a socios está cerrado; aquí se abre para cubrir la integración con Mercado Pago.
+memberBilling.open = true;
 
 // Test-only values: no real Mercado Pago or Stripe credentials, and no request leaves the process.
 const MP_TOKEN = "TEST-placeholder-token-not-real";

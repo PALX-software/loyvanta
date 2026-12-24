@@ -54,19 +54,6 @@ export default function MemberHomePage() {
         </div>
       </div>
 
-      {!wallet.isElite && (
-        <a
-          href="/miembro/dashboard/elite"
-          className="mt-5 flex items-center justify-between rounded-2xl bg-gradient-to-r from-mp-gold/20 to-mp-gold/5 p-5 shadow-sm"
-        >
-          <div>
-            <p className="text-xs font-bold tracking-wide text-mp-gold-dark">★ LOYVANTA ELITE</p>
-            <p className="mt-1 text-sm text-mp-navy/70">Gana el doble de puntos en tus compras por $230.84 MXN al mes, IVA incluido ($199 + IVA).</p>
-          </div>
-          <span className="rounded-full bg-mp-navy px-4 py-2 text-xs font-bold text-white">Conocer más</span>
-        </a>
-      )}
-
       {/* Campañas destacadas */}
       <div className="mt-10 flex items-center justify-between">
         <h2 className="text-xl font-bold text-mp-navy">Tus cupones</h2>

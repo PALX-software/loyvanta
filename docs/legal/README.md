@@ -4,7 +4,7 @@ Versión 0.2 · 23 de diciembre de 2026 · Borradores para completar y revisar.
 
 ## Alcance confirmado
 
-México. Operador: **JOSE LUIS PALILLERO HUERTA, persona física**. Aplicación de lealtad. Clientes comerciales: plazas comerciales, personas físicas y personas morales. Cobros comerciales declarados mediante Mercado Pago. El repositorio también implementa Elite para miembros con Mercado Pago y Stripe. La marca no se presenta como una sociedad constituida.
+México. Operador: **JOSE LUIS PALILLERO HUERTA, persona física**. Aplicación de lealtad. Clientes comerciales: plazas comerciales, personas físicas y personas morales. Cobros comerciales declarados mediante Mercado Pago. Los socios no pagan: el cobro de Elite a miembros está cerrado en la API. La marca no se presenta como una sociedad constituida.
 
 Los documentos proponen obligaciones y procesos; no certifican que estén implementados. `[PENDIENTE: …]` exige una decisión o dato antes de publicar o firmar. Los precios y reglas de una landing local no se consideran aprobados. Los textos de SchoolCoins no forman parte de este expediente.
 
@@ -24,7 +24,7 @@ Los documentos proponen obligaciones y procesos; no certifican que estén implem
 | [10 Desarrollo e IP](10_DESARROLLO_Y_PROPIEDAD_INTELECTUAL.md) | Proveedores de código, diseño y contenidos | Borrador |
 | [11 Operación](11_PROCEDIMIENTOS_INTERNOS.md) | Privacidad, incidentes, cobros y evidencias | Propuesta por implementar |
 | [12 Fuentes](12_FUENTES_Y_REVISION.md) | Sustento y límites de revisión | Consulta documental |
-| [13 Elite](13_CONDICIONES_ELITE.md) | Membresía de usuarios, distinta del servicio B2B | Borrador ajustado al código |
+| [13 Elite](13_CONDICIONES_ELITE.md) | Membresía de pago para socios, retirada | Sin vigencia; antecedente |
 | [14 Inventario](14_INVENTARIO_Y_BRECHAS.md) | Datos, sesiones, proveedores y diferencias con textos | Revisión estática |
 | [15 Cierre](15_PLAN_DE_CIERRE.md) | Prioridades y criterios de aceptación | Pendiente de implementación |
 

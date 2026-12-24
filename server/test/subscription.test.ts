@@ -1,7 +1,11 @@
 import Stripe from "stripe";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { prisma } from "../src/lib/prisma";
+import { memberBilling } from "../src/lib/memberBilling";
 import { api, bearer, createAdmin, createRetailer, createStore, registerUser, resetDb } from "./helpers";
+
+// El cobro a socios está cerrado; aquí se abre para cubrir la integración con Stripe.
+memberBilling.open = true;
 
 const WEBHOOK_SECRET = "whsec_test_only_not_a_real_secret";
 

@@ -118,7 +118,9 @@ El código TOTP de la cuenta demo de superadministración se genera con el secre
 
 ## Loyvanta Elite (suscripción)
 
-Elite admite Mercado Pago y Stripe cuando sus credenciales están configuradas. El precio definido en `server/src/lib/elitePrice.ts` es $230.84 MXN al mes, IVA incluido ($199 más IVA). Al cancelar, el beneficio permanece hasta el fin del periodo pagado. El contrato comercial de una plaza o local es independiente de esta membresía de usuarios.
+Los socios no pagan nada. Loyvanta Elite es el nombre de los planes que contratan locatarios (Plan Básico y Plan Pro) y plazas (Plan Plaza), con los precios de la página pública (`web/app/components/landing/Pricing.tsx`). Hoy se contratan por cotización: todavía no existe un cobro automático a locatarios o plazas.
+
+La integración con Mercado Pago y Stripe se construyó para cobrar al socio. Ese cobro está cerrado en `server/src/lib/memberBilling.ts`: la API responde 410 al intentar pagar o reanudar. El código se conserva como base para el cobro a locatarios y plazas.
 
 Consulta [la decisión y configuración de suscripciones](docs/adr-suscripciones-elite.md) antes de realizar pruebas de integración. La presencia del código no confirma que el proveedor esté habilitado en producción.
 

@@ -34,7 +34,7 @@ c["mp-navy/70"] = mix(c["mp-navy"], 0.7);
 // [texto, fondo, mínimo, dónde se usa]
 const pairs = [
   ["secondary", "primary", 4.5, "acentos sobre tarjetas verdes (MembershipCard, Home, Wallet, Profile, Login)"],
-  ["primary", "secondary", 4.5, "Badge, botón Elite, chips del directorio"],
+  ["primary", "secondary", 4.5, "Badge, chips del directorio"],
   ["primary", "gold", 4.5, "píldora de nivel GOLD"],
   ["primary", "silver", 4.5, "píldora de nivel SILVER"],
   ["primary", "platinum", 4.5, "píldora de nivel PLATINUM"],

@@ -9,7 +9,7 @@ Loyvanta tiene tres niveles según el saldo de puntos del socio:
 - Gold: desde 5,000 puntos.
 - Platinum: desde 15,000 puntos.
 
-Los niveles reflejan el saldo de puntos del socio; no dan beneficios propios ni multiplican los puntos. El único beneficio que duplica puntos es la suscripción Loyvanta Elite.
+Los niveles reflejan el saldo de puntos del socio; no dan beneficios propios ni multiplican los puntos. Los puntos de una compra solo cambian con el factor de puntos de la tienda.
 
 Tu nivel depende de tu saldo de puntos: Gold desde 5,000 y Platinum desde 15,000. Si canjeas y tu saldo baja del mínimo, tu nivel también baja. El nivel se actualiza automáticamente cada vez que el socio gana o canjea puntos. Platinum es el nivel más alto; un socio Platinum no tiene un siguiente nivel.
 

@@ -148,8 +148,8 @@ export default function LocatariosPage() {
           )}
 
           <div className="mt-8 rounded-2xl bg-white p-5 shadow-sm">
-            <p className="text-xs font-bold tracking-wide text-mp-gold-dark">LOYVANTA ELITE</p>
-            <p className="mt-2 text-sm text-mp-navy/60">El multiplicador de cada comercio aplica a todos los socios. Los socios con Elite además ganan el doble de puntos en sus compras registradas.</p>
+            <p className="text-xs font-bold tracking-wide text-mp-gold-dark">PUNTOS POR COMPRA</p>
+            <p className="mt-2 text-sm text-mp-navy/60">El multiplicador de cada comercio aplica a todos los socios.</p>
           </div>
         </div>
 

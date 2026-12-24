@@ -1,18 +1,22 @@
 ---
 id: elite
-title: Loyvanta Elite (suscripción)
-roles: user, admin, retailer
+title: Loyvanta Elite (planes para locatarios y plazas)
+roles: admin, retailer
 ---
 # Qué es Loyvanta Elite
-Loyvanta Elite es una suscripción mensual de pago, independiente de los niveles por puntos. No es otro nivel que alcanzar: da el doble de puntos en compras desde el primer día.
+Loyvanta Elite es la suscripción con la que los locatarios y las plazas contratan Loyvanta. Los socios no pagan nada: su cuenta, sus puntos y sus cupones no tienen costo.
 
-# Precio
-Cuesta $230.84 MXN al mes, IVA incluido ($199 + IVA). Se paga con Mercado Pago (tarjeta o saldo) o con tarjeta de crédito o débito, y se renueva cada mes de forma automática.
+# ¿Cuánto cuesta Loyvanta Elite? Precio y costo de los planes
+Precios al mes, más IVA (16 %):
+- Plan Básico, por local: $290 MXN + IVA ($336.40 con IVA).
+- Plan Pro, por local: $590 MXN + IVA ($684.40 con IVA).
+- Plan Plaza, para la administración: $1,990 MXN + IVA ($2,308.40 con IVA).
+Con pago anual: Plan Básico $2,760, Plan Pro $5,640 y Plan Plaza $19,080 MXN al año, más IVA.
 
-# Beneficios
-- El doble de puntos en cada compra registrada en locales participantes, sin importar el nivel.
-- Se conserva hasta el fin del periodo pagado aunque se cancele.
-- No incluye otros beneficios (por ejemplo lounges, valet parking, personal shopper o preventas).
+# Qué incluye cada plan
+- Plan Básico: registro de compras con el código de socio, puntos según la regla que fija la plaza, y visitas y clientes únicos del local.
+- Plan Pro: todo lo del Plan Básico, tasa de recompra y visitas por día de la semana.
+- Plan Plaza: alta de locales y su regla de puntos, niveles de socio, métricas de la plaza, horarios con más actividad y alertas de compras atípicas.
 
-# Cancelación
-El socio puede cancelar desde su perfil (sección Elite). Al cancelar ya no se vuelve a cobrar, pero conserva todos los beneficios Elite (incluido el 2x en puntos) hasta el fin del periodo que ya pagó; la app muestra "Tu Elite sigue activo hasta el {fecha}". Si paga con tarjeta, antes de esa fecha puede tocar "Reanudar" para que la membresía siga renovándose. Con Mercado Pago la cancelación es definitiva: no se puede reanudar, pero puede suscribirse de nuevo cuando termine el periodo. Después de esa fecha, para recuperar Elite hay que suscribirse de nuevo.
+# Cómo se contrata
+Hoy se contrata por cotización, con el formulario de la página de Loyvanta. El alcance de cada plan se confirma en la cotización. Los paneles todavía no permiten pagar, cambiar ni cancelar un plan.

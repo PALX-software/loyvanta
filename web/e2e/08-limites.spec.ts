@@ -3,7 +3,7 @@ import { E2E_API_URL } from "./env";
 import { login, PASSWORD, DEMO_PLAZA } from "./helpers";
 
 // Límites diarios antifraude, medidos en pesos gastados (por defecto $150,000 MXN por socio y
-// tienda al día y $300,000 en la plaza), sin importar Elite ni la tasa de la tienda.
+// tienda al día y $300,000 en la plaza), sin importar la tasa de la tienda.
 // Raíz Bienestar (retailer@demo.com) otorga 2 pts por peso: un ticket de $30,000 son
 // 60,000 pts y se acredita; el límite se alcanza al pasar de $150,000 en el día.
 // Se usa a Ana (EV-4471-QW2) para no alterar el saldo de Javier. Corre después de las
