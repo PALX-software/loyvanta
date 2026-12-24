@@ -278,6 +278,7 @@ El Dockerfile está fuera del directorio raíz (`../../server/Dockerfile`). Si W
 | Móvil | `EXPO_PUBLIC_API_URL` | URL HTTPS pública del API. |
 | API | `MERCADOPAGO_ACCESS_TOKEN` | Access token de producción de Mercado Pago (no configurar hasta activar el cobro a locatarios y plazas). Secreto. |
 | API | `BUSINESS_BILLING` | `on` abre la contratación de Loyvanta Elite para locatarios y plazas. Sin definir u `off`: cerrada. |
+| API | `BUSINESS_TERMS_VERSION` / `BUSINESS_TERMS_URL` | Versión y página (HTTPS) de las condiciones de contratación publicadas. Obligatorias con `BUSINESS_BILLING=on`. |
 | API | `MERCADOPAGO_WEBHOOK_SECRET` | Clave secreta de las notificaciones (webhooks) de Mercado Pago; obligatoria si hay access token. Secreto. |
 | API | `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | No configurar todavía (el cobro a socios está cerrado). El webhook necesita los tres eventos de la sección de Stripe. Secretos. |
 
@@ -289,18 +290,21 @@ Stripe y el asistente permanecen deshabilitados mientras no existan claves confi
 
 Diseño y decisiones en [docs/adr-cobro-elite-negocios.md](docs/adr-cobro-elite-negocios.md). Los precios que se cobran están en `server/src/lib/businessPlans.ts`; no hay que crear planes en el panel de Mercado Pago.
 
-**Antes de desplegar esta versión de la API**, aunque los cobros sigan apagados, aplica la migración `infra/supabase/migrations-manual/20261226000000_business_subscriptions.sql` (rol `postgres`, primero en desarrollo y luego en producción) y comprueba con `dedicated-setup.py --verify`. `/ready` no responde bien si falta.
+**Antes de desplegar esta versión de la API**, aunque los cobros sigan apagados, aplica en orden las migraciones `infra/supabase/migrations-manual/20261226000000_business_subscriptions.sql` y después `20261227000000_business_invoicing.sql` (rol `postgres`, primero en desarrollo y luego en producción) y comprueba con `dedicated-setup.py --verify`. `/ready` no responde bien si falta alguna.
 
 Para activar los cobros, con autorización expresa del titular:
 
-1. En Mercado Pago Developers («Tus integraciones»), elegir la aplicación de Loyvanta y configurar los webhooks con la URL `<origen de la API>/webhooks/mercadopago` y los eventos `subscription_preapproval` y `subscription_authorized_payment`.
-2. Probar antes con usuarios de prueba, en un ambiente que no sea producción: alta mensual y **anual** (12 meses; la documentación no indica un máximo de frecuencia), cobro, notificación, renovación rechazada, cancelación, y pago con un correo distinto al capturado (Mercado Pago lo rechaza).
+1. En Mercado Pago Developers («Tus integraciones»), elegir la aplicación de Loyvanta y configurar los webhooks con la URL `<origen de la API>/webhooks/mercadopago` y los eventos `subscription_preapproval`, `subscription_authorized_payment` y `payment` (este último avisa de devoluciones y contracargos).
+2. Probar antes con usuarios de prueba, en local, siguiendo [docs/operacion/prueba-mercado-pago.md](docs/operacion/prueba-mercado-pago.md): alta mensual y **anual** (12 meses; la documentación no indica un máximo de frecuencia), cobro, notificación, cancelación, devolución, y pago con un correo distinto al capturado (Mercado Pago lo rechaza).
 3. Guardar `MERCADOPAGO_ACCESS_TOKEN` y `MERCADOPAGO_WEBHOOK_SECRET` como secretos de Cloud Run (pasos en [infra/gcp-cloud-run/README.md](infra/gcp-cloud-run/README.md)). Con solo una de las dos, o con una clave de menos de 16 caracteres, la API no arranca.
-4. Avisar a los locatarios con anticipación: al abrir los cobros, los locales sin Plan Pro dejan de ver la recompra y las visitas por día de la semana.
-5. Preparar para el mismo despliegue `server/knowledge/loyvanta-elite.md` («Cómo se contrata»), `server/knowledge/panel-comercio.md` (qué métricas son del Plan Pro) y los documentos legales que describan la contratación.
-6. Definir `BUSINESS_BILLING=on` en el servicio. Para dejar de aceptar contrataciones, volver a `off` (todos los locales vuelven a ver las métricas del Plan Pro): lo ya contratado sigue pudiendo consultarse, cancelarse y recibir avisos. Un pago que alguien ya tenía abierto en Mercado Pago todavía puede completarse; para impedirlo, cancela en el panel de Mercado Pago las suscripciones pendientes.
+4. Publicar las condiciones de contratación, ya decididas y revisadas ([borrador y preguntas](docs/legal/16_CONDICIONES_ELITE_NEGOCIOS.md)), en una página con HTTPS y definir `BUSINESS_TERMS_VERSION` (por ejemplo `2027-01`) y `BUSINESS_TERMS_URL`. Sin las dos no se puede contratar, y la API de producción no arranca con `BUSINESS_BILLING=on`. Cada cambio de condiciones lleva una versión nueva. También debe funcionar antes el aviso de renovación con cinco días naturales, que todavía no existe.
+5. Avisar a los locatarios con anticipación: al abrir los cobros, los locales sin Plan Pro dejan de ver la recompra y las visitas por día de la semana.
+6. Preparar para el mismo despliegue `server/knowledge/loyvanta-elite.md` («Cómo se contrata»), `server/knowledge/panel-comercio.md` (qué métricas son del Plan Pro) y los documentos legales que describan la contratación.
+7. Definir `BUSINESS_BILLING=on` en el servicio. Para dejar de aceptar contrataciones, volver a `off` (todos los locales vuelven a ver las métricas del Plan Pro): lo ya contratado sigue pudiendo consultarse, cancelarse y recibir avisos. Un pago que alguien ya tenía abierto en Mercado Pago todavía puede completarse; para impedirlo, cancela en el panel de Mercado Pago las suscripciones pendientes.
 
-En los registros, `[elite-negocios]` marca lo que hay que revisar a mano: reembolsos rechazados, renovaciones que no se pudieron detener y avisos de cobro en suscripciones ya canceladas.
+**Facturas.** Loyvanta no emite el CFDI. La plataforma ve en `/superadmin/facturacion` los cobros por facturar con los datos fiscales de cada cliente, pulsa «Comprobar cobros en Mercado Pago», emite la factura en el portal del SAT o con su contador, la envía y registra el folio fiscal.
+
+En los registros, `[elite-negocios]` marca lo que hay que revisar a mano: cobros que no se pudieron registrar para facturar, reembolsos rechazados, renovaciones que no se pudieron detener y avisos de cobro en suscripciones ya canceladas.
 
 ## Cobro a socios (cerrado): Mercado Pago y Stripe
 

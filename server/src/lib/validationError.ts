@@ -26,6 +26,13 @@ const FIELD_LABELS: Record<string, string> = {
   code: "código",
   city: "ciudad",
   status: "estado",
+  acceptedTerms: "aceptación de las condiciones",
+  taxId: "RFC",
+  legalName: "nombre o razón social",
+  taxRegime: "régimen fiscal",
+  postalCode: "código postal",
+  cfdiUse: "uso de la factura",
+  uuid: "folio fiscal",
 };
 
 export type ValidationErrorBody = {

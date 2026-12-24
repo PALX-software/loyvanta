@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { KeyIcon, LogoutIcon, StorefrontIcon } from "../components/portal/icons";
-import { amberPill, errorPill, field, fieldLabel, greenPill, outlineButton, primaryButton } from "../components/portal/styles";
+import { amberPill, errorPill, field, fieldLabel, focusRing, greenPill, outlineButton, primaryButton } from "../components/portal/styles";
 import { clearSession, useRoleSession } from "../lib/session";
 
 export function Field({ id, label, value, onChange, type = "text", autoComplete, inputMode, required, autoFocus, maxLength, hint, mono, errorId }: {
@@ -147,6 +148,35 @@ export function PlatformAuth({ children }: { children: React.ReactNode }) {
   );
 }
 
+const SECTIONS = [
+  { href: "/superadmin/plazas", label: "Plazas" },
+  { href: "/superadmin/facturacion", label: "Facturación" },
+];
+
+function PlatformNav() {
+  const pathname = usePathname();
+  return (
+    <nav aria-label="Secciones de la plataforma" className="border-b border-lv-outline-variant bg-lv-surface-container-lowest">
+      <ul className="mx-auto flex w-full max-w-5xl gap-2 px-4 sm:px-8">
+        {SECTIONS.map(({ href, label }) => {
+          const current = pathname.startsWith(href);
+          return (
+            <li key={href}>
+              <Link
+                href={href}
+                aria-current={current ? "page" : undefined}
+                className={`inline-flex min-h-12 items-center border-b-2 px-3 text-label-lg ${focusRing} ${current ? "border-lv-primary text-lv-primary" : "border-transparent text-lv-on-surface-variant hover:text-lv-on-surface"}`}
+              >
+                {label}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}
+
 /** Marco del portal de la plataforma; se desmonta si la sesión se cierra o vence. */
 export function SuperAdminShell({ children }: { children: React.ReactNode }) {
   const active = useRoleSession("superadmin");
@@ -154,6 +184,7 @@ export function SuperAdminShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen bg-lv-background text-lv-on-surface">
       <PlatformHeader session />
+      <PlatformNav />
       <main className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-8 sm:py-8">{children}</main>
     </div>
   );

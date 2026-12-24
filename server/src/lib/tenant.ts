@@ -20,7 +20,7 @@ import { prisma } from "./prisma";
 const DIRECT = new Set<string>([
   "User", "Admin", "Store", "Coupon", "UserCoupon", "PointsTransaction", "Promotion",
   "PromotionRedemption", "FraudAlert", "FraudAlertEvent", "AssistantRun",
-  "BusinessSubscription",
+  "BusinessSubscription", "BusinessTaxProfile", "BusinessPayment",
 ]);
 
 // Models that belong to a plaza through a required relation.

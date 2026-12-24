@@ -1,5 +1,6 @@
 import { BusinessSubscription, Prisma } from "@prisma/client";
 import { BillingPeriod, BusinessPlanId, PERIOD_MONTHS, PLAN_NAMES, planTotalCents } from "./businessPlans";
+import { recordBusinessPayments } from "./businessInvoicing";
 import { CHECKOUT_URL_INVALID_BODY, isAllowedCheckoutUrl } from "./checkoutUrl";
 import {
   cancelPreapproval,
@@ -12,6 +13,7 @@ import {
   MpPreapproval,
   refundPayment,
 } from "./mercadopago";
+import { publishedTerms } from "./businessTerms";
 import { prisma } from "./prisma";
 import { isUniqueViolation, PAYMENT_GRACE_MS, PENDING_CHECKOUT_TTL_MS } from "./subscriptions";
 
@@ -21,11 +23,12 @@ import { isUniqueViolation, PAYMENT_GRACE_MS, PENDING_CHECKOUT_TTL_MS } from "./
 
 /**
  * Los cobros nuevos están apagados salvo que el entorno lo pida de forma expresa y tenga las
- * credenciales de Mercado Pago. Consultar, cancelar y atender notificaciones de lo ya contratado
+ * credenciales de Mercado Pago y las condiciones publicadas. Consultar, cancelar y atender notificaciones de lo ya contratado
  * no depende de este interruptor.
  */
 export function isBusinessBillingOpen(env: NodeJS.ProcessEnv = process.env) {
-  return env.BUSINESS_BILLING === "on" && isMercadoPagoConfigured(env) && Boolean(env.MERCADOPAGO_WEBHOOK_SECRET);
+  return env.BUSINESS_BILLING === "on" && isMercadoPagoConfigured(env) && Boolean(env.MERCADOPAGO_WEBHOOK_SECRET)
+    && publishedTerms(env) !== null;
 }
 
 export const BUSINESS_BILLING_CLOSED_BODY = {
@@ -153,7 +156,12 @@ async function refundUngranted(row: BusinessSubscription, paymentId: string | un
   }
 }
 
-export type SyncOptions = { approvedPayment?: boolean; paymentId?: string };
+export type SyncOptions = {
+  approvedPayment?: boolean;
+  paymentId?: string;
+  /** Una suscripción que Mercado Pago no encuentra es un fallo (credencial de otra cuenta), no una baja. */
+  mustExist?: boolean;
+};
 
 /** Vuelve a leer la suscripción en Mercado Pago y guarda su estado. Se puede repetir sin riesgo. */
 export async function syncBusinessSubscription(id: string, opts: SyncOptions = {}): Promise<{ row: BusinessSubscription; ignored?: string }> {
@@ -161,6 +169,7 @@ export async function syncBusinessSubscription(id: string, opts: SyncOptions = {
   for (let attempt = 0; attempt < SYNC_ATTEMPTS; attempt += 1) {
     if (!base.providerSubscriptionId) return { row: base, ignored: "no_preapproval" };
     const p = await getPreapproval(base.providerSubscriptionId);
+    if (!p && opts.mustExist) throw new Error("Mercado Pago no encuentra la suscripción");
     if (p && p.external_reference !== base.id) return { row: base, ignored: "external_reference" };
     const charged = Boolean(opts.approvedPayment) || (p?.summarized?.charged_quantity ?? 0) >= 1;
     const read = base;
@@ -216,6 +225,10 @@ export async function expireBusinessSubscriptions(owner: Owner, now = new Date()
   });
 }
 
+/** Un cobro sin registrar no impide cancelar ni ver el plan: se vuelve a leer con el siguiente aviso. */
+export const logUnrecorded = (subscription: string) => () =>
+  console.error("[elite-negocios] No se pudieron registrar los cobros; revisar antes de facturar", { subscription });
+
 const conflict = (error: string, code: string): Result => ({ status: 409, body: { error, code } });
 const IN_PROGRESS = conflict("Ya se está abriendo un pago. Espera un momento e intenta de nuevo.", "CHECKOUT_IN_PROGRESS");
 
@@ -226,6 +239,8 @@ async function releaseOpen(open: BusinessSubscription): Promise<Result | null> {
   else if (Date.now() - row.createdAt.getTime() < CREATING_MS) return IN_PROGRESS;
 
   if (row.status === "ACTIVE") {
+    // Pudo activarse apenas en esta consulta.
+    if (row.providerSubscriptionId) await recordBusinessPayments(row).catch(logUnrecorded(row.id));
     return row.cancelAtPeriodEnd
       ? conflict("Tu plan sigue activo hasta el fin del periodo pagado. Podrás contratar otro cuando termine.", "PLAN_CANCEL_PENDING")
       : conflict("Ya tienes un plan activo. Para cambiarlo, cancélalo y contrata otro cuando termine el periodo pagado.", "PLAN_ACTIVE");
@@ -249,9 +264,12 @@ async function canManage({ plazaId, storeId }: Owner) {
 /** Abre el pago de un plan en Mercado Pago. No activa nada: eso ocurre al confirmarse el cobro. */
 export async function startBusinessCheckout(
   owner: Owner,
-  choice: { plan: BusinessPlanId; period: BillingPeriod; payerEmail: string; returnPath: string }
+  choice: { plan: BusinessPlanId; period: BillingPeriod; payerEmail: string; acceptedTerms: string; returnPath: string }
 ): Promise<Result> {
   if (!isBusinessBillingOpen()) return { status: 503, body: BUSINESS_BILLING_CLOSED_BODY };
+  if (choice.acceptedTerms !== publishedTerms()?.version) {
+    return conflict("Las condiciones de contratación cambiaron. Actualiza la página y vuelve a leerlas.", "TERMS_CHANGED");
+  }
   await expireBusinessSubscriptions(owner);
 
   let row: BusinessSubscription;
@@ -265,7 +283,10 @@ export async function startBusinessCheckout(
   }
   const amountCents = planTotalCents(choice.plan, choice.period);
   try {
-    row = await prisma.businessSubscription.create({ data: { ...owner, plan: choice.plan, period: choice.period, amountCents } });
+    row = await prisma.businessSubscription.create({
+      // Prueba del consentimiento: qué versión aceptó y cuándo.
+      data: { ...owner, plan: choice.plan, period: choice.period, amountCents, termsVersion: choice.acceptedTerms, termsAcceptedAt: new Date() },
+    });
   } catch (err) {
     if (isUniqueViolation(err)) return IN_PROGRESS;
     throw err;
@@ -318,6 +339,7 @@ export async function cancelBusinessSubscription(owner: Owner, now = new Date())
       // Antes se lee Mercado Pago: puede haber una renovación ya pagada que conservar, o estar
       // cancelada desde allá.
       open = (await syncBusinessSubscription(id)).row;
+      if (open.status !== "PENDING") await recordBusinessPayments(open).catch(logUnrecorded(id));
       if (open.status !== "CANCELED" && !open.cancelAtPeriodEnd) await cancelPreapproval(open.providerSubscriptionId as string);
     } catch {
       return { status: 503, body: mercadoPagoUnavailableBody() };
