@@ -1,3 +1,4 @@
+import { isMailConfigured } from "./mail";
 import { publishedTerms } from "./businessTerms";
 import { imageStorageSettings } from "./imageStorage";
 
@@ -62,6 +63,14 @@ export function assertProductionEnvironment(env: NodeJS.ProcessEnv = process.env
   }
   if (env.BUSINESS_BILLING === "on" && !publishedTerms(env)) {
     throw new Error("BUSINESS_BILLING=on needs the published terms: BUSINESS_TERMS_VERSION and BUSINESS_TERMS_URL (https).");
+  }
+  // Every renewal must be announced by e-mail; a daily job sends the notices.
+  if (env.JOBS_SECRET && env.JOBS_SECRET.length < 32) throw new Error("JOBS_SECRET needs at least 32 characters.");
+  if ((env.SMTP_URL || env.MAIL_FROM) && !isMailConfigured(env)) {
+    throw new Error("Set both SMTP_URL (smtp:// or smtps://) and MAIL_FROM (an e-mail address) to send mail.");
+  }
+  if (env.BUSINESS_BILLING === "on" && !(isMailConfigured(env) && env.JOBS_SECRET)) {
+    throw new Error("BUSINESS_BILLING=on needs SMTP_URL, MAIL_FROM and JOBS_SECRET to announce renewals.");
   }
   const storage = imageStorageSettings(env);
   if (storage.provider === "supabase" && new URL(storage.origin).hostname === sharedProjectRef + ".supabase.co") {

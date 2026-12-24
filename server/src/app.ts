@@ -19,6 +19,7 @@ import superadminAuthRouter from "./routes/superadminAuth";
 import superadminRouter from "./routes/superadmin";
 import retailerRouter from "./routes/retailer";
 import retailerAuthRouter from "./routes/retailerAuth";
+import jobsRouter from "./routes/jobs";
 import storesRouter from "./routes/stores";
 import subscriptionRouter from "./routes/subscription";
 import { handleStripeWebhook } from "./routes/subscriptionWebhook";
@@ -100,6 +101,7 @@ app.get("/ready", async (_req, res) => {
   else res.status(503).json({ ok: false, code: result.code });
 });
 
+app.use("/jobs", jobsRouter);
 app.use("/public", publicLeadsRouter);
 app.use("/public", publicPlazasRouter);
 app.use("/auth", authRouter);

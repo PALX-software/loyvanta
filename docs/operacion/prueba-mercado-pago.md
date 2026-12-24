@@ -65,6 +65,8 @@ Un local con plan pagado no puede contratar otro hasta que termine el periodo, a
 
 En los casos 6 y 9 anota también si llegó el aviso `payment` y qué estado informó Mercado Pago. Si puedes, repite el 9 con una devolución parcial: el sistema solo contempla devoluciones totales.
 
+**Aviso de renovación.** No uses un proveedor de correo real. Levanta un buzón local con `docker run --rm -p 1025:1025 -p 8025:8025 axllent/mailpit` y agrega a `server/.env` `SMTP_URL="smtp://localhost:1025"` y `MAIL_FROM="avisos@example.com"`. Contrata un plan mensual y, cuando falten siete días o menos para su renovación, pulsa «Enviar avisos pendientes» en `/superadmin/facturacion`. El correo se lee en `http://localhost:8025`. No sirve cambiar la fecha en la base: el sistema la vuelve a leer de Mercado Pago antes de avisar.
+
 **Renovación.** El producto solo cobra por mes o por año, así que no puede verse una renovación el mismo día. Deja activa la suscripción del caso 10 o contrata otra mensual y revísala un mes después, o prueba aparte en Mercado Pago una suscripción con frecuencia de un día para observar sus avisos.
 
 ## 4. Al terminar
