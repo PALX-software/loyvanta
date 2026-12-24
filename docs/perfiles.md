@@ -46,6 +46,7 @@ Loyvanta
 | Ver su saldo, nivel, movimientos y cupones | Sí | No | No | No |
 | Canjear puntos por recompensas y promociones | Sí | No | No | No |
 | Sumar puntos por visita (check-in en la app) | Sí, si el local tiene coordenadas | No | No | No |
+| Eliminar su propia cuenta, con su contraseña | Sí | No | No | No |
 | Registrar una compra con el código del socio | No | Sí, en su local | No | No |
 | Publicar promociones | No | Sí, de su local | No | No |
 | Editar logotipo, lema y servicios del local | No | Sí, del suyo | No | No |
@@ -72,6 +73,15 @@ Los socios no pagan nada. Loyvanta Elite es el nombre de los planes de locatario
 local) y plazas (Plan Plaza). Los precios vigentes están en
 `web/app/components/landing/Pricing.tsx`. Hoy se contratan por cotización: el cobro
 en línea está construido, pero apagado (ver `DEPLOYMENT.md`).
+
+## Baja de un socio
+
+El socio elimina su cuenta desde su Perfil, en la app o en la web (`DELETE /member/account`). Se quitan
+nombre, correo, código, contraseña, saldo y conversaciones con el Asistente; sus cupones sin usar se
+cancelan y todas sus sesiones se cierran. La fila queda sin datos personales, porque compras, canjes y
+alertas apuntan a ella, y deja de contar como socio (`server/src/lib/memberAccount.ts`). El mismo correo
+puede registrarse otra vez y empieza de cero. Con la plaza suspendida el socio no puede entrar: la baja se
+pide por correo.
 
 ## Cómo nombrarlos
 

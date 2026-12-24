@@ -23,6 +23,7 @@ import storesRouter from "./routes/stores";
 import subscriptionRouter from "./routes/subscription";
 import { handleStripeWebhook } from "./routes/subscriptionWebhook";
 import walletRouter from "./routes/wallet";
+import memberAccountRouter from "./routes/memberAccount";
 import memberEliteRouter from "./routes/memberElite";
 import { adminEliteRouter, retailerEliteRouter } from "./routes/businessElite";
 import { handleMercadoPagoWebhook } from "./routes/mercadopagoWebhook";
@@ -109,6 +110,7 @@ app.use("/stores", storesRouter);
 app.use("/points", pointsRouter);
 app.use("/subscription", subscriptionRouter);
 app.use("/member/elite", memberEliteRouter);
+app.use("/member/account", memberAccountRouter);
 app.use("/assistant", assistantRouter);
 
 app.use("/admin/auth", adminAuthRouter);

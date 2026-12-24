@@ -323,7 +323,22 @@ export function eliteManageRateLimit(req: Request & { userId?: string }, res: Re
   next();
 }
 
-const ALL_COUNTERS = [authCounters, emailCounters, leadIpCounters, eliteCounters];
+const closeCounters = new RateCounters();
+const CLOSE_WINDOW_MS = 15 * 60 * 1000;
+
+/** Attempts to close an account ask for the password: 5 every 15 minutes per member. */
+export function accountCloseRateLimit(req: Request & { userId?: string }, res: Response, next: NextFunction) {
+  const now = Date.now();
+  const key = `account:close:${req.userId ?? "unknown"}`;
+  if (closeCounters.current(key, now) >= 5) {
+    res.set("Retry-After", String(Math.ceil(CLOSE_WINDOW_MS / 1000)));
+    return res.status(429).json({ error: TOO_MANY, code: "RATE_LIMITED" });
+  }
+  closeCounters.hit(key, CLOSE_WINDOW_MS, now, 5);
+  next();
+}
+
+const ALL_COUNTERS = [authCounters, emailCounters, leadIpCounters, eliteCounters, closeCounters];
 
 export function resetAuthRateLimits() {
   leadGlobal = { count: 0, resetAt: 0 };

@@ -8,6 +8,7 @@ import { validationErrorBody } from "../lib/validationError";
 import { plazaWeekdayAndHour } from "../lib/fraud";
 import { AuthedRequest, requireRole } from "../middleware/auth";
 import { plazaOf, scoped } from "../lib/tenant";
+import { OPEN_ACCOUNT } from "../lib/memberAccount";
 import { expiresAtSchema } from "../lib/expiry";
 import { COUPON_REWARDS_LIMIT } from "./wallet";
 import { imageUrlSchema } from "../lib/imageStorage";
@@ -31,7 +32,7 @@ router.get("/metrics", async (req: AuthedRequest, res) => {
   const db = scoped(req);
   const [totalMembers, totalStores, activeStores, earnAgg, redeemAgg, storeGroups, earnTimestamps, pendingStores] =
     await Promise.all([
-      db.user.count(),
+      db.user.count({ where: OPEN_ACCOUNT }),
       db.store.count(),
       db.store.count({ where: { active: true } }),
       db.pointsTransaction.aggregate({ where: { type: "EARN" }, _sum: { amount: true }, _count: true }),

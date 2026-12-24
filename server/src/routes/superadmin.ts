@@ -4,6 +4,7 @@ import { stopRenewals, syncBusinessSubscription } from "../lib/businessBilling";
 import { checkPayments, platformPayments, recordInvoice, RFC } from "../lib/businessInvoicing";
 import { isMercadoPagoConfigured } from "../lib/mercadopago";
 import { validationErrorBody } from "../lib/validationError";
+import { OPEN_ACCOUNT } from "../lib/memberAccount";
 import { prisma } from "../lib/prisma";
 import { slugSchema, PLAZA_STATUSES } from "../lib/plazas";
 import { writeAudit } from "../lib/audit";
@@ -34,7 +35,7 @@ const CONFLICT = (err: PlatformConflictError) => ({ error: err.message, code: "C
 
 const PLAZA_SUMMARY = {
   id: true, slug: true, name: true, city: true, status: true, createdAt: true,
-  _count: { select: { stores: true, users: true, admins: true } },
+  _count: { select: { stores: true, users: { where: OPEN_ACCOUNT }, admins: true } },
 } as const;
 
 function summary(p: { id: string; slug: string; name: string; city: string | null; status: string; createdAt: Date; _count: { stores: number; users: number; admins: number } }) {

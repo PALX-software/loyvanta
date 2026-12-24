@@ -2,6 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { hasProFeatures } from "../lib/businessBilling";
+import { OPEN_ACCOUNT } from "../lib/memberAccount";
 import { prisma } from "../lib/prisma";
 import { tenantDb } from "../lib/tenant";
 import { nextTierInfo } from "../lib/tiers";
@@ -271,9 +272,9 @@ const getPlazaOverview = defineTool({
       db.pointsTransaction.aggregate({ where: { type: "REDEEM", createdAt: { gte, lt } }, _sum: { amount: true } });
     const [members, newMembers, prevNewMembers, stores, activeStores, current, previous, red, prevRed] =
       await Promise.all([
-        db.user.count(),
-        db.user.count({ where: { createdAt: { gte: start, lt: end } } }),
-        db.user.count({ where: { createdAt: { gte: prevStart, lt: start } } }),
+        db.user.count({ where: OPEN_ACCOUNT }),
+        db.user.count({ where: { ...OPEN_ACCOUNT, createdAt: { gte: start, lt: end } } }),
+        db.user.count({ where: { ...OPEN_ACCOUNT, createdAt: { gte: prevStart, lt: start } } }),
         db.store.count(),
         db.store.count({ where: { active: true } }),
         earnStats(ctx, { createdAt: { gte: start, lt: end } }),
@@ -370,8 +371,8 @@ const getTierDistribution = defineTool({
   async run(ctx) {
     const db = tenantDb(ctx.plazaId);
     const [groups, total] = await Promise.all([
-      db.user.groupBy({ by: ["tier"], _count: true }),
-      db.user.count(),
+      db.user.groupBy({ by: ["tier"], where: OPEN_ACCOUNT, _count: true }),
+      db.user.count({ where: OPEN_ACCOUNT }),
     ]);
     const counts = Object.fromEntries(groups.map((g) => [g.tier, g._count]));
     const tiers = ["SILVER", "GOLD", "PLATINUM"].map((tier) => ({
