@@ -144,7 +144,7 @@ it("rolls everything back when the promotion is paused while the claim waits", a
   expect((await pending)?.status).toBe(409);
   await expectUntouched(userId, 500);
   expect(await prisma.coupon.count()).toBe(0);
-}}, 15_000);
+}, 15_000);
 
 it("never lets promotions push the plaza's own rewards out of the catalog", async () => {
   const { token } = await member(0);
