@@ -7,8 +7,8 @@ import AuthFrame from "../../components/portal/AuthFrame";
 import PlazaSelect from "../../components/portal/PlazaSelect";
 import { card, primaryButton, textLink } from "../../components/portal/styles";
 import TextField from "../../components/portal/TextField";
-import { apiFetch, MEMBER_TOKEN_KEY, setToken } from "../../lib/api";
-import { rememberPlaza } from "../../lib/plaza";
+import { apiFetch, errorText, MEMBER_TOKEN_KEY, setToken } from "../../lib/api";
+import { rememberPlaza, withPlaza } from "../../lib/plaza";
 import { MIN_MEMBER_PASSWORD, registrationError } from "../../lib/registration";
 
 export default function MemberRegisterPage() {
@@ -35,8 +35,7 @@ export default function MemberRegisterPage() {
       setToken(MEMBER_TOKEN_KEY, data.token);
       router.push("/miembro/dashboard");
     } catch (err) {
-      // Los errores de red llegan en inglés; los de la API ya son un texto en español.
-      setError(err instanceof Error && !(err instanceof TypeError) ? err.message : "No pudimos conectar con el servidor. Revisa tu conexión e intenta de nuevo.");
+      setError(errorText(err));
     } finally {
       setLoading(false);
     }
@@ -60,7 +59,7 @@ export default function MemberRegisterPage() {
             {loading ? "Creando cuenta…" : "Crear cuenta"}
           </button>
           <div className="flex flex-col items-center text-body-md text-lv-on-surface-variant">
-            <p>¿Ya eres socio? <Link href="/miembro" className={textLink}>Entra a tu cuenta</Link></p>
+            <p>¿Ya eres socio? <Link href={withPlaza("/miembro", plazaSlug)} className={textLink}>Entra a tu cuenta</Link></p>
             <Link href="/aviso-de-privacidad" className={textLink}>Aviso de privacidad</Link>
           </div>
         </div>

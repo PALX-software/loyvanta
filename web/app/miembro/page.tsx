@@ -9,7 +9,7 @@ import { card, field, fieldLabel, primaryButton, textLink } from "../components/
 import SessionNotice from "../components/SessionNotice";
 import { loginErrorMessage } from "../lib/loginError";
 import { apiFetch, MEMBER_TOKEN_KEY, setToken } from "../lib/api";
-import { rememberPlaza } from "../lib/plaza";
+import { rememberPlaza, withPlaza } from "../lib/plaza";
 
 export default function MemberLoginPage() {
   const router = useRouter();
@@ -84,7 +84,7 @@ export default function MemberLoginPage() {
           </button>
           <p className="text-center text-body-md text-lv-on-surface-variant">
             ¿Aún no eres socio?{" "}
-            <Link href="/miembro/registro" className={textLink}>Crea tu cuenta gratis</Link>
+            <Link href={withPlaza("/miembro/registro", plazaSlug)} className={textLink}>Crea tu cuenta gratis</Link>
           </p>
         </div>
       </form>

@@ -27,6 +27,11 @@ test("una persona se registra como socio desde la web y vuelve a entrar", async 
   await submit.click();
   await expect(page.getByRole("alert").filter({ hasText: "Ese correo ya está registrado en esta plaza." })).toBeVisible();
 
+  // La plaza elegida se conserva al pasar al acceso.
+  await page.getByRole("link", { name: "Entra a tu cuenta" }).click();
+  await expect(page).toHaveURL(new RegExp(`/miembro\\?plaza=${OTHER_PLAZA}$`));
+  await expect(page.getByLabel("Plaza")).toHaveValue(OTHER_PLAZA);
+
   await page.evaluate(() => localStorage.clear());
   await login(page, "miembro", email, OTHER_PLAZA);
 });
