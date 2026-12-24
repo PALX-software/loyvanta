@@ -62,3 +62,8 @@ export function useWallet() {
   if (!resource) throw new Error("Falta el contexto de billetera");
   return resource;
 }
+
+/** Hasta dos iniciales para el avatar del socio. */
+export function initials(name: string) {
+  return name.trim().split(/\s+/).slice(0, 2).map((part) => part.charAt(0).toUpperCase()).join("");
+}

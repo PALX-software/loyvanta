@@ -1,0 +1,22 @@
+// Clases compartidas de los portales (tokens en design/tokens.json).
+import { focusRing } from "../landing/styles";
+
+export { focusRing };
+
+export const card = "rounded-lv-lg border border-lv-outline-variant bg-lv-surface-container-lowest";
+export const insetCard = "rounded-lv-md border border-lv-outline-variant bg-lv-surface-container-low";
+
+export const primaryButton = `inline-flex min-h-12 items-center justify-center rounded-lv-md bg-lv-primary px-5 py-3 text-label-lg text-lv-on-primary transition-colors duration-150 ease-state-change hover:bg-lv-primary-container disabled:cursor-not-allowed disabled:opacity-60 ${focusRing}`;
+export const outlineButton = `inline-flex min-h-12 items-center justify-center rounded-lv-md border border-lv-outline bg-lv-surface-container-lowest px-5 py-3 text-label-lg text-lv-on-surface transition-colors duration-150 ease-state-change hover:bg-lv-surface-container-low disabled:cursor-not-allowed disabled:opacity-60 ${focusRing}`;
+export const textLink = `inline-flex min-h-11 items-center rounded-lv-sm text-label-lg text-lv-primary underline-offset-4 hover:underline ${focusRing}`;
+
+export const amberPill = "inline-flex items-center rounded-lv-full bg-lv-secondary-container px-3 py-1 text-label-md text-lv-on-secondary-container";
+
+export const pageTitle = "font-display text-headline-lg-mobile text-lv-on-surface sm:text-headline-lg";
+export const sectionTitle = "font-display text-headline-md text-lv-on-surface";
+
+export const field = "mt-1 min-h-12 w-full rounded-lv-md border border-lv-outline bg-lv-surface-container-lowest px-4 py-3 text-body-lg text-lv-on-surface outline-none focus-visible:border-lv-primary focus-visible:ring-1 focus-visible:ring-lv-primary";
+export const fieldLabel = "text-label-lg text-lv-on-surface";
+
+/** Contenedor de cada página del portal. */
+export const page = "mx-auto flex w-full max-w-7xl flex-col gap-8 px-4 py-6 sm:px-8 sm:py-8";

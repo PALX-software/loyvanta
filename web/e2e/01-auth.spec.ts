@@ -7,6 +7,7 @@ test.describe("Inicio y cierre de sesión", () => {
     await expect(page.getByRole("heading", { name: "Hola, Javier" })).toBeVisible();
     await expect(page.getByTestId("plaza-name")).toHaveText("Plaza Alameda");
 
+    await page.getByRole("link", { name: "Mi perfil: Javier" }).click();
     await page.getByRole("button", { name: "Cerrar sesión" }).click();
     await expect(page).toHaveURL(/\/miembro$/);
     await expect(page.getByRole("heading", { name: loginHeadings.miembro })).toBeVisible();
@@ -54,6 +55,7 @@ test.describe("Inicio y cierre de sesión", () => {
     await expect(page.getByText("640", { exact: false }).first()).toBeVisible();
 
     // La plaza elegida se recuerda en este navegador; `?plaza=` la cambia.
+    await page.getByRole("link", { name: /Mi perfil/ }).click();
     await page.getByRole("button", { name: "Cerrar sesión" }).click();
     await expect(page.getByLabel("Plaza")).toHaveValue(OTHER_PLAZA);
     await page.goto(`${accounts.miembro.path}?plaza=${DEMO_PLAZA}`);

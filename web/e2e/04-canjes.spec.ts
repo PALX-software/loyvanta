@@ -23,6 +23,7 @@ test.describe("Canjes del miembro", () => {
     await expect(first.getByRole("status")).toContainText("11,950 pts");
     await first.getByRole("button", { name: "Listo" }).click();
     await expect(page.getByRole("button", { name: "Obtener por 500 pts" })).toHaveCount(0);
+    await expect(page.getByRole("listitem").filter({ hasText: "Canje: Bebida de cortesía" })).toBeVisible();
 
     await other.getByRole("button", { name: "Confirmar por 500 pts" }).click();
     await expect(other.getByRole("alert")).toContainText("cambiaron");

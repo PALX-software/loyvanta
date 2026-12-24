@@ -237,12 +237,11 @@ test("textos de bienvenida, directorio y paneles acordados", () => {
   const home = read("../../mobile/src/screens/HomeScreen.tsx");
   assert.match(home, /hasMultiplier\(s\.pointsPerUnit\) && \([\s\S]{0,120}Gana \{formatMultiplier\(s\.pointsPerUnit\)\}x puntos/);
   assert.doesNotMatch(home, /pointsPerUnit \* 100/);
-  for (const page of ["../app/miembro/dashboard/page.tsx", "../app/miembro/dashboard/directorio/page.tsx", "../app/admin/dashboard/locatarios/page.tsx"]) {
+  for (const page of ["../app/miembro/dashboard/directorio/page.tsx", "../app/admin/dashboard/locatarios/page.tsx"]) {
     const text = read(page);
     assert.match(text, /\{multiplierBadge\(s\.pointsPerUnit\) && \([\s\S]{0,200}\{multiplierBadge\(s\.pointsPerUnit\)\}/, page);
     assert.doesNotMatch(text, /GANAS|GANA \{s\.pointsPerUnit\}x/, page);
   }
-  assert.match(read("../app/miembro/dashboard/MiembroShell.tsx"), />MI CUENTA</);
   const admin = read("../app/admin/dashboard/page.tsx");
   assert.match(admin, /"ALTA PARTICIPACIÓN"/);
   assert.doesNotMatch(admin, /ENGAGEMENT|REPORTE LISTO|Fin de Semana/);
@@ -294,15 +293,14 @@ test("la membresía no vence: se muestra «Socio desde», nunca una fecha de ven
   }
   assert.deepEqual(found, []);
   for (const sample of ["Válido hasta marzo", "válida por un año", "VIGENTE HASTA"]) assert.match(sample, MEMBERSHIP_EXPIRY);
-  for (const page of ["billetera", "campanas", "perfil"]) {
+  for (const page of ["billetera", "perfil"]) {
     const text = read(`../app/miembro/dashboard/${page}/page.tsx`);
-    assert.match(text, /memberSinceLabel\(wallet\.memberSince\)/, page);
+    assert.match(text, /memberSinceLabel\(wallet\??\.memberSince\)/, page);
     assert.doesNotMatch(text, /wallet\.validUntil|>Vigencia</, page);
   }
-  // «Socio desde» legible: /70 sobre verde y sobre blanco (pares en design/check-contrast.mjs).
-  assert.match(read("../app/miembro/dashboard/billetera/page.tsx"), /text-white\/70">Socio desde/);
-  assert.match(read("../app/miembro/dashboard/campanas/page.tsx"), /text-white\/70">SOCIO DESDE/);
-  assert.match(read("../app/miembro/dashboard/perfil/page.tsx"), /text-mp-navy\/70">Socio desde/);
+  // «Socio desde» legible: pares de tokens comprobados en design/check-contrast.mjs.
+  assert.match(read("../app/miembro/dashboard/billetera/page.tsx"), /text-lv-on-primary-container">Socio desde/);
+  assert.match(read("../app/miembro/dashboard/perfil/page.tsx"), /text-lv-on-surface-variant">Socio desde/);
   const card = read("../../mobile/src/components/MembershipCard.tsx");
   assert.match(card, /Socio desde \{since\}/);
   assert.doesNotMatch(card, /validUntil/);

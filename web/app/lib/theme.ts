@@ -13,10 +13,3 @@ export function tierName(tierKey: string): string {
 export const tierColors: Record<string, string> = Object.fromEntries(
   Object.entries(tier).map(([key, value]) => [key, value.color]),
 );
-
-/** Tipo de cupón (valor de la API) como se muestra al socio. */
-export const couponTypeLabels: Record<string, string> = {
-  DISCOUNT: "Descuento",
-  CASHBACK: "Bonificación",
-  PERK: "Beneficio",
-};
