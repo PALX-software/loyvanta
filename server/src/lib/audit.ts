@@ -13,7 +13,8 @@ export type AuditAction =
   | "ADMIN_CREATE"
   | "STORE_CREATE"
   | "STORE_ACTIVATE"
-  | "STORE_DEACTIVATE";
+  | "STORE_DEACTIVATE"
+  | "INVOICE_RECORD";
 
 /**
  * Writes one SuperAdminAuditLog row inside the caller's transaction, so the action and its

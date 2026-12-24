@@ -6,6 +6,7 @@ import { ApiError, apiFetch } from "../../lib/api";
 import { PLANS } from "../../lib/plans";
 import { LoadingState, useApiResource } from "../../lib/resource";
 import { tokenKey } from "../../lib/session";
+import EliteInvoicing from "./EliteInvoicing";
 import { CheckIcon } from "./icons";
 import PageHeader from "./PageHeader";
 import { amberPill, card, dangerButton, errorPill, filterButton, focusRing, greenPill, outlineButton, outlinePill, page, primaryButton, sectionTitle } from "./styles";
@@ -39,6 +40,8 @@ interface EliteData {
   available: boolean;
   plans: PlanPrice[];
   payerEmail: string;
+  /** Condiciones publicadas; null si todavía no hay (y entonces no se puede contratar). */
+  terms: { version: string; url: string } | null;
   subscription: Subscription | null;
 }
 
@@ -145,7 +148,9 @@ function Elite({ role, base, data, refresh }: Shared & { data: EliteData }) {
         </div>
       </section>
 
-      {canSubscribe && <Payment role={role} base={base} plan={chosen} period={period} email={data.payerEmail} replaces={subscription?.status} sending={paying} setSending={setPaying} refresh={refresh} />}
+      {canSubscribe && data.terms && <Payment terms={data.terms} role={role} base={base} plan={chosen} period={period} email={data.payerEmail} replaces={subscription?.status} sending={paying} setSending={setPaying} refresh={refresh} />}
+      {/* Sin cobros no hay nada que facturar ni se piden datos fiscales. */}
+      {(available || subscription) && <EliteInvoicing role={role} base={base} />}
     </>
   );
 }
@@ -189,10 +194,11 @@ function PlanCard({ plan, period, isCurrent, selectable, selected, disabled, onS
   );
 }
 
-function Payment({ role, base, plan, period, email: account, replaces, sending, setSending, refresh }: Shared & {
+function Payment({ terms, role, base, plan, period, email: account, replaces, sending, setSending, refresh }: Shared & {
   plan: PlanPrice;
   period: Period;
   email: string;
+  terms: { version: string; url: string };
   /** Estado de la contratación anterior, que se cierra al abrir otra. */
   replaces?: Subscription["status"];
   sending: boolean;
@@ -201,6 +207,9 @@ function Payment({ role, base, plan, period, email: account, replaces, sending, 
   const [email, setEmail] = useState(account);
   const [error, setError] = useState<string | null>(null);
   const total = (period === "ANNUAL" ? plan.annual : plan.monthly).total;
+  // La autorización vale para el plan y el periodo que se mostraban: al cambiarlos se pide otra vez.
+  const choice = `${plan.id}-${period}`;
+  const [authorized, setAuthorized] = useState<string | null>(null);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -210,7 +219,7 @@ function Payment({ role, base, plan, period, email: account, replaces, sending, 
     try {
       const { url } = await apiFetch<{ url: string }>(`${base}/checkout`, tokenKey(role), {
         method: "POST",
-        body: JSON.stringify({ plan: plan.id, period, payerEmail: email }),
+        body: JSON.stringify({ plan: plan.id, period, payerEmail: email, acceptedTerms: terms.version }),
         signal: AbortSignal.timeout(45000),
       });
       window.location.assign(url);
@@ -228,10 +237,24 @@ function Payment({ role, base, plan, period, email: account, replaces, sending, 
         Usa el mismo correo con el que pagarás: si es otro, Mercado Pago rechaza el pago. Puedes pagar con tarjeta o con tu saldo.
       </p>
       <p className="max-w-2xl text-body-md text-lv-on-surface-variant">
-        Se cobrarán {pesos(total)} {perPeriod(period)}, IVA incluido, y se renueva de forma automática. Si cancelas, conservas el plan hasta el fin del periodo pagado.
+        El primer cobro es hoy y se repite el mismo día de cada {period === "ANNUAL" ? "año" : "mes"}. Puedes cancelar aquí cuando quieras, sin penalización: no habrá más cobros y conservas el plan hasta el fin del periodo pagado.
         {replaces === "PAST_DUE" && " Al continuar se cancela tu suscripción con pago atrasado."}
         {replaces === "PENDING" && " Al continuar se cierra el pago que dejaste sin terminar."}
       </p>
+      <label className="flex max-w-2xl items-start gap-3 text-body-md text-lv-on-surface">
+        <input
+          type="checkbox"
+          required
+          disabled={sending}
+          checked={authorized === choice}
+          onChange={(event) => setAuthorized(event.target.checked ? choice : null)}
+          className={`mt-0.5 h-6 w-6 shrink-0 accent-lv-primary ${focusRing}`}
+        />
+        <span>
+          Autorizo a Loyvanta a cobrar {pesos(total)} {perPeriod(period)}, IVA incluido, con renovación automática hasta que yo cancele. Leí y acepto las{" "}
+          <a href={terms.url} target="_blank" rel="noopener" className={`rounded underline ${focusRing}`}>condiciones de contratación</a>.
+        </span>
+      </label>
       {error && <p role="alert" className="text-body-md text-lv-error">{error}</p>}
       <div className="flex flex-wrap gap-3">
         <button type="submit" disabled={sending} className={primaryButton}>

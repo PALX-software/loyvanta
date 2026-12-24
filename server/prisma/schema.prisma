@@ -92,11 +92,64 @@ model BusinessSubscription {
   checkoutUrl            String?
   currentPeriodEnd       DateTime?
   cancelAtPeriodEnd      Boolean   @default(false)
+  // Terms the payer accepted at checkout (both or none).
+  termsVersion           String?
+  termsAcceptedAt        DateTime?
+  // Last time the platform re-read its charges from Mercado Pago.
+  paymentsCheckedAt      DateTime?
   createdAt              DateTime  @default(now())
   updatedAt              DateTime  @default(now()) @updatedAt
 
+  payments BusinessPayment[]
+
+  @@unique([id, plazaId])
   @@index([plazaId])
   @@index([storeId])
+}
+
+// Tax data (CFDI receiver) of whoever pays: a store, or the plaza when storeId is null.
+// One row per store and per plaza (partial unique indexes in SQL).
+model BusinessTaxProfile {
+  id         String   @id @default(cuid())
+  plazaId    String
+  plaza      Plaza    @relation(fields: [plazaId], references: [id])
+  storeId    String?
+  store      Store?   @relation(fields: [storeId, plazaId], references: [id, plazaId], onDelete: Restrict)
+  taxId      String
+  legalName  String
+  taxRegime  String
+  postalCode String
+  cfdiUse    String
+  email      String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @default(now()) @updatedAt
+
+  @@index([plazaId])
+}
+
+// One approved (or later refunded) Mercado Pago charge and the CFDI issued for it outside
+// Loyvanta. status: APPROVED | REFUNDED | CHARGED_BACK. The three invoice columns go together.
+model BusinessPayment {
+  id                String               @id @default(cuid())
+  plazaId           String
+  plaza             Plaza                @relation(fields: [plazaId], references: [id])
+  subscriptionId    String
+  subscription      BusinessSubscription @relation(fields: [subscriptionId, plazaId], references: [id, plazaId], onDelete: Restrict)
+  providerPaymentId String               @unique
+  amountCents       Int
+  status            String
+  paidAt            DateTime
+  invoiceUuid       String?
+  invoiceTaxId      String?
+  invoicedAt        DateTime?
+  // Folios that a correction replaced, oldest first.
+  replacedInvoiceUuids String[]           @default([])
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @default(now()) @updatedAt
+
+  @@index([plazaId])
+  @@index([subscriptionId])
+  @@index([paidAt])
 }
 
 // Plaza administrator. Several admins may share a plaza; the e-mail stays globally unique
@@ -172,6 +225,8 @@ model Plaza {
   assistantRuns        AssistantRun[]
   auditLogs            SuperAdminAuditLog[]
   subscriptions        BusinessSubscription[]
+  payments             BusinessPayment[]
+  taxProfiles          BusinessTaxProfile[]
 }
 
 model Retailer {
@@ -217,6 +272,7 @@ model Store {
   transactions  PointsTransaction[]
   retailer      Retailer?
   subscriptions BusinessSubscription[]
+  taxProfiles   BusinessTaxProfile[]
   promotions    Promotion[]
   fraudAlerts   FraudAlert[]
 
