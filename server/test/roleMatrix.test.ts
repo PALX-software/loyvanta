@@ -17,6 +17,7 @@ import walletRouter from "../src/routes/wallet";
 import memberAccountRouter from "../src/routes/memberAccount";
 import memberEliteRouter from "../src/routes/memberElite";
 import { adminEliteRouter, retailerEliteRouter } from "../src/routes/businessElite";
+import authRouter from "../src/routes/auth";
 import adminAuthRouter from "../src/routes/adminAuth";
 import retailerAuthRouter from "../src/routes/retailerAuth";
 import superadminRouter from "../src/routes/superadmin";
@@ -53,6 +54,7 @@ const mounts: { prefix: string; router: Router; access: Access }[] = [
 
 // Routes of the auth routers that need a session (login itself is public).
 const authMounts: { prefix: string; router: Router; access: Access; only: string[] }[] = [
+  { prefix: "/auth", router: authRouter, access: "user", only: ["/password"] },
   { prefix: "/admin/auth", router: adminAuthRouter, access: "admin", only: ["/password"] },
   { prefix: "/retailer/auth", router: retailerAuthRouter, access: "retailer", only: ["/password"] },
   { prefix: "/superadmin/auth", router: superadminAuthRouter, access: "superadmin", only: ["/me"] },

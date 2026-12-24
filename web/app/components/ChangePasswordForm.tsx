@@ -5,7 +5,7 @@ import { useState } from "react";
 import AuthFrame from "./portal/AuthFrame";
 import { card, field, fieldLabel, primaryButton, textLink } from "./portal/styles";
 import { ApiError, apiFetch } from "../lib/api";
-import { clearSession, replaceToken, tokenKey, useRoleSession } from "../lib/session";
+import { clearSession, getToken, replaceToken, tokenKey, useRoleSession } from "../lib/session";
 
 const MIN_LENGTH = 8;
 
@@ -33,14 +33,14 @@ function Form({ role, next }: { role: "admin" | "retailer"; next: string }) {
     if (newPassword.length < MIN_LENGTH) return setError({ message: `La contraseña nueva debe tener al menos ${MIN_LENGTH} caracteres.`, field: "new" });
     if (newPassword !== confirm) return setError({ message: "Las contraseñas nuevas no coinciden.", field: "confirm" });
     setSaving(true);
+    const session = getToken(tokenKey(role));
     try {
       // El cambio revoca los tokens anteriores (también el de esta sesión): la API devuelve uno nuevo.
       const data = await apiFetch<{ ok: true; token: string }>(`/${role}/auth/password`, tokenKey(role), {
         method: "POST",
         body: JSON.stringify({ currentPassword, newPassword }),
       });
-      replaceToken(tokenKey(role), data.token);
-      router.replace(next);
+      if (replaceToken(tokenKey(role), data.token, session)) router.replace(next);
     } catch (err) {
       const code = err instanceof ApiError ? err.code : undefined;
       setError({

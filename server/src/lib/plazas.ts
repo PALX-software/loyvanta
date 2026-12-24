@@ -23,3 +23,5 @@ export function publicPlaza(p: { id: string; slug: string; name: string; city: s
 
 /** bcrypt hash of a random value: compared when there is no account, so timing does not tell. */
 export const DUMMY_PASSWORD_HASH = bcrypt.hashSync(randomBytes(16).toString("hex"), 10);
+// Superadmin passwords are hashed at cost 12 (lib/platform.ts, routes/superadminAuth.ts).
+export const DUMMY_SUPERADMIN_PASSWORD_HASH = bcrypt.hashSync(randomBytes(16).toString("hex"), 12);

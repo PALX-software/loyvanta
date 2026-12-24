@@ -66,7 +66,10 @@ export class RateCounters {
 
   undo(key: string) {
     const entry = this.entries.get(key);
-    if (entry && entry.count > 0) entry.count -= 1;
+    if (!entry) return;
+    entry.count -= 1;
+    // An undone hit must not take up space: a flood of them would evict real counters.
+    if (entry.count <= 0) this.entries.delete(key);
   }
 
   delete(key: string) { this.entries.delete(key); }
@@ -76,11 +79,13 @@ export class RateCounters {
 
 // Separate maps so one kind of flood cannot evict another kind of counter:
 // - authCounters: login failures and registrations per IP;
+// - loginPairCounters: login failures per e-mail and address;
 // - emailCounters: login failures and stored leads per e-mail. Only well-formed requests
 //   add to it (a valid e-mail; for leads, a submission that passed validation);
 // - leadIpCounters: contact form submissions per IP (/64 and /48 for IPv6).
 // The global lead counter is a plain variable: it cannot be evicted at all.
 const authCounters = new RateCounters();
+const loginPairCounters = new RateCounters();
 const emailCounters = new RateCounters();
 const leadIpCounters = new RateCounters();
 let leadGlobal = { count: 0, resetAt: 0 };
@@ -184,8 +189,13 @@ export interface LoginLimitOptions {
   failuresPerEmail?: number;
 }
 
-// Blocks a login once the IP or the account (e-mail, and plaza for members) has too many
-// failed attempts (the route answered 401). A successful login clears that account's counter.
+// One account from any address: well above the limit from a single address, so a stranger who
+// only knows the e-mail cannot lock its owner out from one place, but a distributed guess stops.
+const ACCOUNT_WIDE_FACTOR = 5;
+
+// Blocks a login once the IP, the account (e-mail, and plaza for members) from that IP, or the
+// account from any IP has too many failed attempts (the route answered 401). A successful login
+// clears the account's counters.
 export function loginRateLimit(scope: string, options: LoginLimitOptions = {}) {
   return (req: Request, res: Response, next: NextFunction) => {
     const limits = settings();
@@ -198,27 +208,47 @@ export function loginRateLimit(scope: string, options: LoginLimitOptions = {}) {
     const ipKey = `login:${scope}:ip:${ipRateKey(req.ip)}`;
     const email = emailOf(req);
     const prefix = options.accountPrefix ? options.accountPrefix(req) : "";
-    const emailKey = email ? `login:${scope}:email:${prefix ? `${prefix}:` : ""}${email}` : null;
-    if (authCounters.current(ipKey, now) >= failuresPerIp || (emailKey && emailCounters.current(emailKey, now) >= failuresPerEmail)) {
+    const account = `login:${scope}:email:${prefix ? `${prefix}:` : ""}${email}`;
+    const accountKeys = email
+      ? [
+          { counters: loginPairCounters, key: `${account}:ip:${ipRateKey(req.ip)}`, limit: failuresPerEmail },
+          { counters: emailCounters, key: account, limit: failuresPerEmail * ACCOUNT_WIDE_FACTOR },
+        ]
+      : [];
+    if (authCounters.current(ipKey, now) >= failuresPerIp || accountKeys.some(({ counters, key, limit }) => counters.current(key, now) >= limit)) {
       res.set("Retry-After", String(Math.ceil(windowMs / 1000)));
       return res.status(429).json({ error: TOO_MANY });
     }
     // Count the attempt up front so a burst of parallel requests cannot exceed the
     // limit, then give it back unless the credentials were rejected.
     authCounters.hit(ipKey, windowMs, now, failuresPerIp);
-    if (emailKey) emailCounters.hit(emailKey, windowMs, now, failuresPerEmail);
+    for (const { counters, key, limit } of accountKeys) counters.hit(key, windowMs, now, limit);
     res.on("finish", () => {
       // A 401 counts as a failure unless the route marked it as not one (e.g. "now enter
       // your TOTP code" after a correct password).
       if (res.statusCode === 401 && !res.locals.notALoginFailure) return;
       authCounters.undo(ipKey);
-      if (emailKey) {
-        if (res.statusCode === 200) emailCounters.delete(emailKey);
-        else emailCounters.undo(emailKey);
+      for (const { counters, key } of accountKeys) {
+        if (res.statusCode === 200) counters.delete(key);
+        else counters.undo(key);
       }
     });
     next();
   };
+}
+
+const MAX_CODE_FAILURES = 5;
+
+/**
+ * Second factor of an account whose password was right: 5 wrong codes per window from any
+ * address. Only whoever has the password gets here, so it cannot be used to lock out a stranger.
+ * Counts the attempt up front; call `accepted` when the code was right.
+ */
+export function takeCodeAttempt(accountId: string, now = Date.now()) {
+  const key = `login:code:${accountId}`;
+  if (emailCounters.current(key, now) >= MAX_CODE_FAILURES) return null;
+  emailCounters.hit(key, settings().windowMs, now, MAX_CODE_FAILURES);
+  return { accepted: () => emailCounters.delete(key) };
 }
 
 // Limits account creation per IP.
@@ -338,7 +368,7 @@ export function accountCloseRateLimit(req: Request & { userId?: string }, res: R
   next();
 }
 
-const ALL_COUNTERS = [authCounters, emailCounters, leadIpCounters, eliteCounters, closeCounters];
+const ALL_COUNTERS = [loginPairCounters, authCounters, emailCounters, leadIpCounters, eliteCounters, closeCounters];
 
 export function resetAuthRateLimits() {
   leadGlobal = { count: 0, resetAt: 0 };

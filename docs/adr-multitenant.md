@@ -146,8 +146,9 @@ el límite de conexiones.
   una contraseña temporal aleatoria. Se niega a correr contra una base que no sea local salvo
   con `--production` explícito. Nunca hay alta por HTTP.
 - **Inicio de sesión:** `POST /superadmin/auth/login` con límite de intentos más estricto
-  (5 fallos por correo y 20 por IP cada 15 min por omisión) y el mismo 401 para correo
-  inexistente y contraseña incorrecta.
+  (cada 15 min: 5 fallos por correo desde una misma dirección, 25 por correo desde cualquiera, 20
+  por IP y 5 códigos incorrectos con la contraseña correcta) y el mismo 401, con el mismo tiempo de
+  respuesta, para correo inexistente y contraseña incorrecta.
 - **Primer acceso:** con la contraseña temporal se recibe un token de configuración
   (audiencia `loyvanta-superadmin-setup`, 10 minutos) que solo sirve para generar el secreto
   TOTP (se muestra una vez como URI `otpauth://` y código QR) y confirmar con un código, a la

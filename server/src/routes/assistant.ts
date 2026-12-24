@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { validationErrorBody } from "../lib/validationError";
 import { AgentRunError, runAgent } from "../assistant/agent";
+import { reserveAssistantCost } from "../assistant/budget";
 import { getAssistantClient, isAssistantConfigured } from "../assistant/client";
 import { createRateLimiter } from "../assistant/rateLimit";
 import { assistantMetrics, recordRun } from "../assistant/runs";
@@ -35,13 +36,21 @@ router.post("/chat", requireAuth, async (req: AuthedRequest, res) => {
     return res.status(429).json({ error: "Hiciste muchas preguntas seguidas. Intenta de nuevo en unos minutos." });
   }
 
+  const settleCost = await reserveAssistantCost(ctx.plazaId);
+  if (!settleCost) {
+    console.warn("[asistente] Se alcanzó el gasto diario permitido", { plaza: ctx.plazaId });
+    return res.status(503).json({ error: "El Asistente llegó a su límite de preguntas por ahora. Intenta más tarde." });
+  }
+
   // Keep the most recent turns, starting on a user message as the API requires.
   let history = parsed.data.messages.slice(-MAX_HISTORY);
   while (history.length && history[0].role !== "user") history = history.slice(1);
   const question = history[history.length - 1].content;
 
+  let costUsd = 0;
   try {
     const result = await runAgent(getAssistantClient(), ctx, history);
+    costUsd = result.costUsd;
     const run = await recordRun(ctx, question, result);
     res.json({
       runId: run.id,
@@ -58,10 +67,13 @@ router.post("/chat", requireAuth, async (req: AuthedRequest, res) => {
     });
   } catch (err) {
     if (err instanceof AgentRunError && err.result) {
+      costUsd = err.result.costUsd;
       await recordRun(ctx, question, err.result).catch(() => undefined);
     }
     console.error("Assistant run failed", err);
     res.status(502).json({ error: "El asistente no pudo responder en este momento. Intenta de nuevo." });
+  } finally {
+    settleCost(costUsd);
   }
 });
 
