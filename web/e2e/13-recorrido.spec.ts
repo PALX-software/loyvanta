@@ -107,7 +107,7 @@ test("de la plaza nueva al cupón usado en caja", async ({ browser, request }) =
     await expect(retailer.getByText("Renata Recorrido").first()).toBeVisible();
   });
 
-  await test.step("la socia obtiene la recompensa y usa el cupón", async () => {
+  await test.step("la socia obtiene la recompensa y el local lee su cupón", async () => {
     await member.goto("/miembro/dashboard/campanas");
     await member.getByRole("button", { name: "Obtener por 150 pts" }).click();
     const dialog = member.getByRole("dialog").filter({ hasText: "Café de bienvenida" });
@@ -118,8 +118,14 @@ test("de la plaza nueva al cupón usado en caja", async ({ browser, request }) =
     await member.getByRole("link", { name: "Billetera" }).first().click();
     const coupon = member.getByTestId("wallet-coupon").filter({ hasText: "Café de bienvenida" });
     await coupon.getByRole("button", { name: "Usar cupón" }).click();
-    await member.getByRole("button", { name: "Confirmar uso" }).click();
-    await expect(member.getByText(/Cupón utilizado el/)).toBeVisible();
+    const code = (await member.getByTestId("coupon-code").textContent())!;
+    await retailer.getByRole("link", { name: "Validar cupón" }).first().click();
+    await retailer.getByLabel("Código del cupón").fill(code);
+    await retailer.getByRole("button", { name: "Revisar cupón" }).click();
+    await expect(retailer.getByText("Café de bienvenida")).toBeVisible();
+    await retailer.getByRole("button", { name: "Usar cupón" }).click();
+    await expect(retailer.getByRole("heading", { name: "Cupón usado" })).toBeVisible();
+    await expect(member.getByText("Cupón usado en Café Recorrido.")).toBeVisible();
   });
 
   await test.step("la plaza ve el resultado, sin datos personales", async () => {

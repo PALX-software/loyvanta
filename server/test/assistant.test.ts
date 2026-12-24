@@ -294,6 +294,10 @@ describe("assistant endpoints", () => {
     const metrics = await api().get("/admin/assistant/metrics?days=7").set(bearer(adminToken));
     expect(metrics.status).toBe(200);
     expect(metrics.body).toMatchObject({ runs: 1, errorRate: 0, toolUsage: [{ name: "get_my_wallet_summary", count: 1 }] });
+    // La plaza ve el uso, no lo que se preguntó ni lo que se respondió.
+    expect(metrics.body.recent).toHaveLength(1);
+    for (const hidden of ["question", "reply"]) expect(metrics.body.recent[0]).not.toHaveProperty(hidden);
+    expect(JSON.stringify(metrics.body)).not.toContain("puntos tengo");
     expect(metrics.body.cacheHitRate).toBeCloseTo(4000 / 6000);
 
     expect((await api().get("/admin/assistant/metrics").set(bearer(token))).status).toBe(403);

@@ -104,6 +104,8 @@ model BusinessSubscription {
   checkoutUrl            String?
   currentPeriodEnd       DateTime?
   cancelAtPeriodEnd      Boolean   @default(false)
+  // Why it ended, when nobody canceled it: CHARGEBACK.
+  endReason              String?
   // Terms the payer accepted at checkout (both or none).
   termsVersion           String?
   termsAcceptedAt        DateTime?
@@ -246,22 +248,23 @@ model Plaza {
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
-  admins                Admin[]
-  stores                Store[]
-  users                 User[]
-  coupons               Coupon[]
-  promotions            Promotion[]
-  promotionRedemptions  PromotionRedemption[]
-  userCoupons           UserCoupon[]
-  transactions          PointsTransaction[]
-  fraudAlerts           FraudAlert[]
-  fraudAlertEvents      FraudAlertEvent[]
-  assistantRuns         AssistantRun[]
-  auditLogs             SuperAdminAuditLog[]
-  subscriptions         BusinessSubscription[]
-  payments              BusinessPayment[]
-  taxProfiles           BusinessTaxProfile[]
-  renewalNotices        BusinessRenewalNotice[]
+  admins               Admin[]
+  stores               Store[]
+  users                User[]
+  coupons              Coupon[]
+  promotions           Promotion[]
+  promotionRedemptions PromotionRedemption[]
+  userCoupons          UserCoupon[]
+  transactions         PointsTransaction[]
+  fraudAlerts          FraudAlert[]
+  fraudAlertEvents     FraudAlertEvent[]
+  assistantRuns        AssistantRun[]
+  auditLogs            SuperAdminAuditLog[]
+  subscriptions        BusinessSubscription[]
+  payments             BusinessPayment[]
+  taxProfiles          BusinessTaxProfile[]
+  renewalNotices       BusinessRenewalNotice[]
+  couponCodes          CouponCode[]
 }
 
 model Retailer {
@@ -310,6 +313,7 @@ model Store {
   taxProfiles   BusinessTaxProfile[]
   promotions    Promotion[]
   fraudAlerts   FraudAlert[]
+  couponCodes   CouponCode[]
 
   @@unique([id, plazaId])
   @@index([plazaId])
@@ -351,9 +355,32 @@ model UserCoupon {
   redeemedAt DateTime?
   assignedAt DateTime  @default(now())
 
+  useCode CouponCode?
+
+  @@unique([id, plazaId])
   @@unique([userId, couponId])
   @@index([couponId])
   @@index([plazaId])
+}
+
+// One-time code a member shows at the till to use a coupon. The retailer reads it and the coupon
+// becomes REDEEMED; the row stays as the record of which store used it and when.
+model CouponCode {
+  userCouponId String     @id
+  plazaId      String
+  plaza        Plaza      @relation(fields: [plazaId], references: [id])
+  userCoupon   UserCoupon @relation(fields: [userCouponId, plazaId], references: [id, plazaId], onDelete: Cascade)
+  code         String
+  expiresAt    DateTime
+  usedAt       DateTime?
+  // Store that read the code (both or none).
+  storeId      String?
+  store        Store?     @relation(fields: [storeId, plazaId], references: [id, plazaId], onDelete: Restrict)
+  createdAt    DateTime   @default(now())
+
+  @@unique([userCouponId, plazaId])
+  @@unique([plazaId, code])
+  @@index([storeId])
 }
 
 model PointsTransaction {

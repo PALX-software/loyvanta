@@ -2,7 +2,8 @@
 
 import { LockIcon } from "../../components/portal/icons";
 import { amberPill, card, insetCard, primaryButton } from "../../components/portal/styles";
-import CouponAction from "./CouponAction";
+import CouponCode from "./CouponCode";
+import RewardClaim from "./RewardClaim";
 import type { Reward, WalletCoupon } from "./memberData";
 
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString("es-MX", { day: "numeric", month: "short", year: "numeric" });
@@ -25,7 +26,7 @@ export function RewardCard({ reward, points, refreshList }: { reward: Reward; po
         <p className="text-body-sm text-lv-on-surface-variant">Vence el {shortDate(reward.expiresAt)}</p>
       </div>
       {reward.unlocked ? (
-        <CouponAction benefit={reward} refreshList={refreshList} className={`w-full ${primaryButton}`} />
+        <RewardClaim reward={reward} refreshList={refreshList} className={`w-full ${primaryButton}`} />
       ) : (
         <div className="flex flex-col gap-1">
           <ProgressBar label={`Progreso para ${reward.title}`} value={points} max={reward.pointsCost} />
@@ -64,7 +65,7 @@ export function CouponRow({ coupon, refreshList }: { coupon: WalletCoupon; refre
           {coupon.store ? `${coupon.store} · ` : ""}Vence el {shortDate(coupon.expiresAt)}
         </p>
       </div>
-      <CouponAction benefit={coupon} refreshList={refreshList} className={`shrink-0 ${primaryButton}`} />
+      <CouponCode coupon={coupon} refreshList={refreshList} className={`shrink-0 ${primaryButton}`} />
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "../src/lib/prisma";
-import { api, bearer, createAdmin, createRetailer, createStore, registerUser, resetDb, TEST_PLAZA_ID, TEST_PLAZA_SLUG } from "./helpers";
+import { api, bearer, createAdmin, createRetailer, createStore, redeemCoupon, registerUser, resetDb, TEST_PLAZA_ID, TEST_PLAZA_SLUG } from "./helpers";
 
 beforeEach(resetDb);
 afterAll(() => prisma.$disconnect());
@@ -62,17 +62,17 @@ describe("mensajes de error de la API en español", () => {
     const coupon = (expiresAt: Date) =>
       prisma.coupon.create({ data: { plazaId: TEST_PLAZA_ID, title: "10% de descuento", description: "Descuento", type: "DISCOUNT", value: "10%", expiresAt } });
     const expired = await prisma.userCoupon.create({ data: { plazaId: TEST_PLAZA_ID, userId, couponId: (await coupon(new Date(Date.now() - 1000))).id } });
-    const res = await api().post(`/coupons/${expired.id}/redeem`).set(bearer(token));
+    const res = await api().post(`/coupons/${expired.id}/code`).set(bearer(token));
     expect(res.status).toBe(400);
     expect(res.body).toEqual({ error: "Este cupón ya venció.", code: "COUPON_EXPIRED" });
 
-    const notFound = await api().post("/coupons/no-existe/redeem").set(bearer(token));
+    const notFound = await api().post("/coupons/no-existe/code").set(bearer(token));
     expect(notFound.status).toBe(404);
     expect(notFound.body.error).toBe("Cupón no encontrado");
 
     const valid = await prisma.userCoupon.create({ data: { plazaId: TEST_PLAZA_ID, userId, couponId: (await coupon(new Date(Date.now() + 86_400_000))).id } });
-    expect((await api().post(`/coupons/${valid.id}/redeem`).set(bearer(token))).status).toBe(200);
-    const again = await api().post(`/coupons/${valid.id}/redeem`).set(bearer(token));
+    expect((await redeemCoupon(token, valid.id, await createRetailer((await createStore()).id))).status).toBe(200);
+    const again = await api().post(`/coupons/${valid.id}/code`).set(bearer(token));
     expect(again.status).toBe(400);
     expect(again.body.error).toBe("Este cupón ya no está disponible.");
   });

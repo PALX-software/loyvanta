@@ -52,7 +52,8 @@ function eliteRouter(config: {
       const { id } = row;
       row = await syncBusinessSubscription(id).then(async (r) => {
         if (!r.ignored && r.row.status !== "PENDING") await recordBusinessPayments(r.row).catch(logUnrecorded(id));
-        return r.row;
+        // Un contracargo termina el plan.
+        return latestBusinessSubscription(owner);
       }, () => row);
     }
     res.json({

@@ -6,7 +6,7 @@ roles: user, admin, retailer
 # Diferencia entre socio, locatario y plaza
 Loyvanta tiene tres perfiles, cada uno con su propia cuenta y su propio acceso:
 - Socio: la persona que compra en los locales y acumula puntos.
-- Locatario: el negocio que tiene un local dentro de la plaza. Registra las compras de los socios.
+- Locatario: el negocio que tiene un local dentro de la plaza. Registra las compras de los socios y valida sus cupones.
 - Plaza: la administración de la plaza comercial. Da de alta a los locatarios y define cuántos puntos da cada local.
 
 # Por dónde entra cada perfil

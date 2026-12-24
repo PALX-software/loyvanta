@@ -16,7 +16,7 @@ DO $guard$ BEGIN
     RAISE EXCEPTION 'El proyecto no está inicializado con dedicated-setup.py; abortar';
   END IF;
   IF (SELECT count(DISTINCT migration_name) FROM loyvanta."_prisma_migrations"
-      WHERE migration_name IN ('20261110024725_init','20261110025254_assistant_runs','20261222203910_points_multiplier','20261222230000_fraud_alerts','20261223010000_fraud_alert_events','20261223020000_elite_cancel_at_period_end','20261223120000_leads','20261223150000_provider_subscriptions','20261224120000_multitenant','20261226000000_business_subscriptions','20261227000000_business_invoicing','20261228000000_renewal_notices') AND finished_at IS NOT NULL AND rolled_back_at IS NULL) <> 12 THEN
+      WHERE migration_name IN ('20261110024725_init','20261110025254_assistant_runs','20261222203910_points_multiplier','20261222230000_fraud_alerts','20261223010000_fraud_alert_events','20261223020000_elite_cancel_at_period_end','20261223120000_leads','20261223150000_provider_subscriptions','20261224120000_multitenant','20261226000000_business_subscriptions','20261227000000_business_invoicing','20261228000000_renewal_notices','20261229000000_coupon_codes') AND finished_at IS NOT NULL AND rolled_back_at IS NULL) <> 13 THEN
     RAISE EXCEPTION 'Faltan migraciones anteriores a 20261230000000_member_notice; abortar';
   END IF;
 END $guard$;
@@ -312,6 +312,20 @@ BEGIN
     RAISE EXCEPTION 'Permiso % inesperado en BusinessPayment', 'REFERENCES'; END IF;
   IF has_table_privilege('loyvanta_runtime', 'loyvanta."BusinessPayment"', 'TRIGGER') IS DISTINCT FROM false THEN
     RAISE EXCEPTION 'Permiso % inesperado en BusinessPayment', 'TRIGGER'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."CouponCode"', 'SELECT') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en CouponCode', 'SELECT'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."CouponCode"', 'INSERT') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en CouponCode', 'INSERT'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."CouponCode"', 'UPDATE') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Permiso % inesperado en CouponCode', 'UPDATE'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."CouponCode"', 'DELETE') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en CouponCode', 'DELETE'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."CouponCode"', 'TRUNCATE') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en CouponCode', 'TRUNCATE'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."CouponCode"', 'REFERENCES') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en CouponCode', 'REFERENCES'; END IF;
+  IF has_table_privilege('loyvanta_runtime', 'loyvanta."CouponCode"', 'TRIGGER') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Permiso % inesperado en CouponCode', 'TRIGGER'; END IF;
   IF has_table_privilege('loyvanta_runtime', 'loyvanta."BusinessRenewalNotice"', 'SELECT') IS DISTINCT FROM true THEN
     RAISE EXCEPTION 'Permiso % inesperado en BusinessRenewalNotice', 'SELECT'; END IF;
   IF has_table_privilege('loyvanta_runtime', 'loyvanta."BusinessRenewalNotice"', 'INSERT') IS DISTINCT FROM true THEN
@@ -396,7 +410,7 @@ BEGIN
     RAISE EXCEPTION 'El runtime solo puede leer migration_name, finished_at y rolled_back_at de _prisma_migrations'; END IF;
   -- Solo las tablas esperadas (más sus índices): sin vistas, secuencias ni funciones.
   IF (SELECT array_agg(c.relname::text ORDER BY c.relname::text) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-      WHERE n.nspname = 'loyvanta' AND c.relkind = 'r') IS DISTINCT FROM ARRAY['Admin','AssistantRun','BusinessPayment','BusinessRenewalNotice','BusinessSubscription','BusinessTaxProfile','Coupon','FraudAlert','FraudAlertEvent','Lead','Plaza','PointsTransaction','Promotion','PromotionRedemption','Retailer','Store','Subscription','SuperAdmin','SuperAdminAuditLog','User','UserCoupon','_prisma_migrations']::text[] THEN
+      WHERE n.nspname = 'loyvanta' AND c.relkind = 'r') IS DISTINCT FROM ARRAY['Admin','AssistantRun','BusinessPayment','BusinessRenewalNotice','BusinessSubscription','BusinessTaxProfile','Coupon','CouponCode','FraudAlert','FraudAlertEvent','Lead','Plaza','PointsTransaction','Promotion','PromotionRedemption','Retailer','Store','Subscription','SuperAdmin','SuperAdminAuditLog','User','UserCoupon','_prisma_migrations']::text[] THEN
     RAISE EXCEPTION 'El esquema loyvanta no contiene exactamente las tablas esperadas'; END IF;
   IF EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
              WHERE n.nspname = 'loyvanta' AND c.relkind NOT IN ('r', 'i')) THEN
@@ -420,7 +434,7 @@ BEGIN
     RAISE EXCEPTION 'No se esperan permisos por columna en loyvanta (salvo la lectura de _prisma_migrations)'; END IF;
   -- Políticas: exactamente una por tabla de la app, permisiva, FOR ALL, solo para el runtime, sin condiciones
   -- (las de _prisma_migrations se comprueban arriba).
-  IF (SELECT count(*) FROM pg_policies WHERE schemaname = 'loyvanta' AND tablename <> '_prisma_migrations') <> 21
+  IF (SELECT count(*) FROM pg_policies WHERE schemaname = 'loyvanta' AND tablename <> '_prisma_migrations') <> 22
      OR EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'loyvanta' AND tablename <> '_prisma_migrations' AND (
           policyname <> 'loyvanta_runtime_access' OR permissive <> 'PERMISSIVE' OR cmd <> 'ALL'
           OR roles <> ARRAY['loyvanta_runtime']::name[] OR qual <> 'true' OR with_check <> 'true')) THEN

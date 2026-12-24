@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "../src/lib/prisma";
-import { api, bearer, createAdmin, createRetailer, createStore, registerUser, resetDb, TEST_PLAZA_ID } from "./helpers";
+import { api, bearer, createAdmin, createRetailer, createStore, redeemCoupon, registerUser, resetDb, TEST_PLAZA_ID } from "./helpers";
 
 beforeEach(resetDb);
 afterAll(() => prisma.$disconnect());
@@ -67,7 +67,7 @@ describe("claiming catalog rewards", () => {
     const results = await Promise.all([claim(token, id), claim(token, id), claim(token, id)]);
     expect(results.map((r) => r.status).sort()).toEqual([201, 409, 409]);
     const issued = results.find((r) => r.status === 201)!.body;
-    await api().post(`/coupons/${issued.id}/redeem`).set(bearer(token)).expect(200);
+    expect((await redeemCoupon(token, issued.id, await createRetailer((await createStore()).id))).status).toBe(200);
     await claim(token, id).expect(409);
     await expectAccount(userId, 400, 1);
   });
@@ -86,7 +86,7 @@ it("keeps member balances, coupon lists and history private from other roles and
   const { token } = await memberWithBalance(500);
   const other = await registerUser("otro@test.com");
   const issued = await claim(token, (await reward()).id).expect(201);
-  const path = `/coupons/${issued.body.id}/redeem`;
+  const path = `/coupons/${issued.body.id}/code`;
   for (const nonMember of [await createAdmin(), await createRetailer((await createStore()).id)]) {
     for (const route of ["/wallet", "/wallet/history", "/wallet/rewards", "/coupons"]) {
       await api().get(route).set(bearer(nonMember)).expect(403);

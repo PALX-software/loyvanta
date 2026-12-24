@@ -13,37 +13,109 @@ async function giveCoupon(userId: string, expiresAt = new Date(Date.now() + 8640
   return prisma.userCoupon.create({ data: { plazaId: TEST_PLAZA_ID, userId, couponId: coupon.id } });
 }
 
-describe("coupons", () => {
-  it("redeems an active coupon only once", async () => {
-    const { token, userId } = await registerUser();
+describe("códigos de cupón", () => {
+  const show = async (token: string, id: string) => (await api().post(`/coupons/${id}/code`).set(bearer(token)).expect(200)).body as { code: string; expiresInSeconds: number };
+  const read = (retailer: string, code: string, action = "redeem") => api().post(`/retailer/coupons/${action}`).set(bearer(retailer)).send({ code });
+
+  async function setup() {
+    const store = await createStore({ name: "Café Norte" });
+    const retailer = await createRetailer(store.id);
+    const member = await registerUser();
+    return { store, retailer, ...member };
+  }
+
+  it("el locatario lo revisa y lo usa una sola vez, aunque llegue escrito con espacios o minúsculas", async () => {
+    const { store, retailer, token, userId } = await setup();
     const uc = await giveCoupon(userId);
+    const { code, expiresInSeconds } = await show(token, uc.id);
+    expect(code).toMatch(/^[2-9A-HJKMNP-Z]{6}$/);
+    expect(expiresInSeconds).toBeGreaterThan(590);
+    // Dos pantallas abiertas muestran el mismo.
+    expect((await show(token, uc.id)).code).toBe(code);
+    const typed = ` ${code.slice(0, 3).toLowerCase()}-${code.slice(3)} `;
+    const checked = await read(retailer, typed, "check");
+    expect(checked.status).toBe(200);
+    expect(checked.body.coupon).toMatchObject({ title: "10% off", value: "10%", store: null });
+    expect(JSON.stringify(checked.body)).not.toContain("Ana");
+    expect((await prisma.userCoupon.findUniqueOrThrow({ where: { id: uc.id } })).status).toBe("ACTIVE");
 
-    const first = await api().post(`/coupons/${uc.id}/redeem`).set(bearer(token));
-    expect(first.status).toBe(200);
-    expect(first.body.status).toBe("REDEEMED");
-
-    const again = await api().post(`/coupons/${uc.id}/redeem`).set(bearer(token));
-    expect(again.status).toBe(400);
+    expect((await read(retailer, typed)).status).toBe(200);
+    const again = await read(retailer, code);
+    expect(again.status).toBe(409);
+    expect(again.body).toMatchObject({ code: "COUPON_USED", error: expect.stringContaining("en tu local") });
+    const other = await createRetailer((await createStore()).id, "otro@test.com");
+    expect((await read(other, code, "check")).body.error).toContain("en otro local");
+    expect((await api().get(`/coupons/${uc.id}`).set(bearer(token))).body).toMatchObject({ status: "REDEEMED", store: "Café Norte" });
+    expect(await prisma.couponCode.findFirstOrThrow()).toMatchObject({ storeId: store.id, usedAt: expect.any(Date) });
+    expect((await api().post(`/coupons/${uc.id}/code`).set(bearer(token))).status).toBe(400);
   });
 
-  it("allows only one success when the same coupon is redeemed twice at once", async () => {
-    const { token, userId } = await registerUser();
-    const uc = await giveCoupon(userId);
-
-    const results = await Promise.all(
-      Array.from({ length: 5 }, () => api().post(`/coupons/${uc.id}/redeem`).set(bearer(token)))
-    );
-    expect(results.filter((r) => r.status === 200)).toHaveLength(1);
+  it("cinco lecturas a la vez cuentan como un solo uso", async () => {
+    const { retailer, token, userId } = await setup();
+    const { code } = await show(token, (await giveCoupon(userId)).id);
+    const results = await Promise.all(Array.from({ length: 5 }, () => read(retailer, code)));
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409, 409, 409, 409]);
   });
 
-  it("refuses expired coupons and other members' coupons", async () => {
-    const { token, userId } = await registerUser("ana@test.com");
+  it("dos pantallas que piden el código a la vez reciben el mismo", async () => {
+    const { token, userId } = await setup();
+    const { id } = await giveCoupon(userId);
+    const codes = await Promise.all([1, 2, 3, 4].map(() => show(token, id)));
+    expect(new Set(codes.map((c) => c.code)).size).toBe(1);
+  });
+
+  it("un código vencido no sirve y al pedir otro el anterior deja de existir", async () => {
+    const { retailer, token, userId } = await setup();
+    const { id } = await giveCoupon(userId);
+    const { code } = await show(token, id);
+    await prisma.couponCode.updateMany({ data: { expiresAt: new Date(Date.now() - 1000) } });
+    expect((await read(retailer, code)).body.code).toBe("CODE_EXPIRED");
+    const next = await show(token, id);
+    expect(next.code).not.toBe(code);
+    expect((await read(retailer, code)).body.code).toBe("CODE_NOT_FOUND");
+    expect((await read(retailer, next.code)).status).toBe(200);
+  });
+
+  it("el código no dura más que el cupón", async () => {
+    const { token, userId } = await setup();
+    const { id } = await giveCoupon(userId, new Date(Date.now() + 90_000));
+    const { code, expiresInSeconds } = await show(token, id);
+    expect(expiresInSeconds).toBeLessThanOrEqual(90);
+    expect((await show(token, id)).code).toBe(code);
+  });
+
+  it("solo lo usa el local del cupón, y el rechazo no lo gasta", async () => {
+    const { store, retailer, token, userId } = await setup();
+    const uc = await giveCoupon(userId);
+    await prisma.coupon.update({ where: { id: uc.couponId }, data: { storeId: store.id } });
+    const { code } = await show(token, uc.id);
+    const other = await createRetailer((await createStore()).id, "otro@test.com");
+    expect((await read(other, code)).body).toMatchObject({ code: "WRONG_STORE", error: "Este cupón solo se usa en Café Norte." });
+    expect((await read(retailer, code)).status).toBe(200);
+  });
+
+  it("rechaza cupones vencidos, cancelados o ajenos, y códigos vacíos", async () => {
+    const { retailer, token, userId } = await setup();
     const { token: otherToken } = await registerUser("luis@test.com");
     const expired = await giveCoupon(userId, new Date(Date.now() - 1000));
-    const valid = await giveCoupon(userId);
+    expect((await api().post(`/coupons/${expired.id}/code`).set(bearer(token))).status).toBe(400);
+    const uc = await giveCoupon(userId);
+    expect((await api().post(`/coupons/${uc.id}/code`).set(bearer(otherToken))).status).toBe(404);
+    const { code } = await show(token, uc.id);
+    await prisma.coupon.update({ where: { id: uc.couponId }, data: { expiresAt: new Date(Date.now() - 1000) } });
+    expect((await read(retailer, code)).body.code).toBe("COUPON_EXPIRED");
+    await prisma.userCoupon.update({ where: { id: uc.id }, data: { status: "CANCELED" } });
+    expect((await read(retailer, code)).body.code).toBe("CODE_NOT_FOUND");
+    for (const bad of ["", " - ", "x".repeat(50)]) expect((await read(retailer, bad)).status).toBe(400);
+  });
 
-    expect((await api().post(`/coupons/${expired.id}/redeem`).set(bearer(token))).status).toBe(400);
-    expect((await api().post(`/coupons/${valid.id}/redeem`).set(bearer(otherToken))).status).toBe(404);
+  it("el socio ya no puede marcarlo como usado", async () => {
+    const { token, userId } = await setup();
+    const uc = await giveCoupon(userId);
+    const res = await api().post(`/coupons/${uc.id}/redeem`).set(bearer(token));
+    expect(res.status).toBe(410);
+    expect(res.body.code).toBe("APP_UPDATE_REQUIRED");
+    expect((await prisma.userCoupon.findUniqueOrThrow({ where: { id: uc.id } })).status).toBe("ACTIVE");
   });
 });
 

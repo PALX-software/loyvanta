@@ -70,7 +70,7 @@ router.post("/chat", requireAuth, async (req: AuthedRequest, res) => {
       costUsd = err.result.costUsd;
       await recordRun(ctx, question, err.result).catch(() => undefined);
     }
-    console.error("Assistant run failed", err);
+    console.error("Assistant run failed", err instanceof Error ? err.message : "unknown");
     res.status(502).json({ error: "El asistente no pudo responder en este momento. Intenta de nuevo." });
   } finally {
     settleCost(costUsd);

@@ -30,7 +30,7 @@ Fuente: `server/src/lib/businessPlans.ts`. La página pública y los portales us
 
 ## Cobros y facturas
 
-`BusinessPayment` guarda un renglón por cobro, leído de Mercado Pago con cada aviso, al consultar un plan por renovar y al cancelar. El aviso `payment` y «Comprobar cobros en Mercado Pago» encuentran devoluciones, contracargos y cobros que no se avisaron. Al registrar un folio se vuelve a leer el cobro: si ya no está aprobado, no se factura. Si la factura ya se había emitido, su folio se registra en «Devueltos y contracargos» para corregirla. Corregir un folio conserva el anterior, y nadie puede pisar el que otra persona acaba de registrar. Un folio pertenece a un solo cobro, salvo el de una factura global. La acción queda en la bitácora de superadministración.
+`BusinessPayment` guarda un renglón por cobro, leído de Mercado Pago con cada aviso, al consultar un plan por renovar y al cancelar. El aviso `payment` y «Comprobar cobros en Mercado Pago» encuentran devoluciones, contracargos y cobros que no se avisaron. Un contracargo (`charged_back`) termina el plan de inmediato, detiene la suscripción en Mercado Pago y se muestra a quien paga; una mediación abierta no. Se puede contratar de nuevo. Al registrar un folio se vuelve a leer el cobro: si ya no está aprobado, no se factura. Si la factura ya se había emitido, su folio se registra en «Devueltos y contracargos» para corregirla. Corregir un folio conserva el anterior, y nadie puede pisar el que otra persona acaba de registrar. Un folio pertenece a un solo cobro, salvo el de una factura global. La acción queda en la bitácora de superadministración.
 
 El sistema muestra subtotal e IVA de 16 %, sin retenciones: contabilidad debe confirmar si proceden cuando el cliente es persona moral.
 

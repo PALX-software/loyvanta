@@ -205,8 +205,13 @@ describe("socio de A contra datos de B", () => {
     const promo = await api().post(`/wallet/rewards/promo_${B.promotion.id}/claim`).set(bearer(A.member.token)).send({ pointsCost: 50 });
     expect(promo.status).toBe(404);
     expect(await prisma.promotionRedemption.count({ where: { userId: A.member.id } })).toBe(0);
-    const redeem = await api().post(`/coupons/${B.userCoupon.id}/redeem`).set(bearer(A.member.token));
-    expect(redeem.status).toBe(404);
+    expect((await api().post(`/coupons/${B.userCoupon.id}/code`).set(bearer(A.member.token))).status).toBe(404);
+    expect((await api().get(`/coupons/${B.userCoupon.id}`).set(bearer(A.member.token))).status).toBe(404);
+    // Un código de B no existe para los locales de A.
+    const code = (await api().post(`/coupons/${B.userCoupon.id}/code`).set(bearer(B.member.token)).expect(200)).body.code;
+    for (const path of ["check", "redeem"]) {
+      expect((await api().post(`/retailer/coupons/${path}`).set(bearer(A.retailer.token)).send({ code })).body.code).toBe("CODE_NOT_FOUND");
+    }
     expect((await prisma.user.findUniqueOrThrow({ where: { id: A.member.id } })).points).toBe(100);
   });
 

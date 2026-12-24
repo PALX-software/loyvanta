@@ -2,6 +2,8 @@ import { Prisma } from "@prisma/client";
 import { Response, Router } from "express";
 import { z } from "zod";
 import { validationErrorBody } from "../lib/validationError";
+import { createRateLimiter } from "../assistant/rateLimit";
+import { normalizeCode, readCouponCode, useCouponCode } from "../lib/couponCodes";
 import { hasProFeatures } from "../lib/businessBilling";
 import { DAILY_LIMIT_MESSAGE, DailyLimitError, plazaWeekdayAndHour, recordLimitAlert } from "../lib/fraud";
 import { ClosedAccountError } from "../lib/memberAccount";
@@ -24,6 +26,21 @@ async function getOwnStore(req: AuthedRequest) {
     include: { store: true },
   });
   return retailer.store;
+}
+
+// Reads the one-time code of a member's coupon: first to see what it is, then to use it.
+const allowCode = createRateLimiter(120, 10 * 60 * 1000);
+const codeSchema = z.object({ code: z.string().max(40).transform(normalizeCode).pipe(z.string().min(1, "Escribe el código del cupón.")) }).strict();
+
+for (const [path, action] of [["/coupons/check", readCouponCode], ["/coupons/redeem", useCouponCode]] as const) {
+  router.post(path, async (req: AuthedRequest, res) => {
+    const parsed = codeSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json(validationErrorBody(parsed.error));
+    if (!allowCode(String(req.userId))) return res.status(429).json({ error: "Hiciste muchos intentos seguidos. Espera unos minutos." });
+    const { refusal, ...result } = await action(scoped(req), await getOwnStore(req), parsed.data.code);
+    if (refusal) return res.status(refusal.status).json(refusal.body);
+    res.json(result);
+  });
 }
 
 router.get("/me", async (req: AuthedRequest, res) => {

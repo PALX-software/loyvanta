@@ -1,6 +1,6 @@
 import { Request, Response } from "express";
 import { prisma } from "../lib/prisma";
-import { getAuthorizedPayment, isMercadoPagoConfigured, isSafeMercadoPagoId, verifyMercadoPagoSignature } from "../lib/mercadopago";
+import { getAuthorizedPayment, getChargebackPayments, getPayment, isMercadoPagoConfigured, isSafeMercadoPagoId, verifyMercadoPagoSignature } from "../lib/mercadopago";
 import { syncBusinessSubscription, SyncOptions } from "../lib/businessBilling";
 import { recordBusinessPayments } from "../lib/businessInvoicing";
 import { syncMercadoPagoSubscription } from "../lib/subscriptions";
@@ -29,7 +29,7 @@ async function syncPreapproval(preapprovalId: string, opts: SyncOptions = {}): P
     // Si el registro del cobro falla, la notificación se repite.
     if (!result.ignored && result.row.status !== "PENDING") {
       // Sin periodo pagado el cobro ya se reembolsó: solo cuenta lo que informe Mercado Pago.
-      await recordBusinessPayments(result.row, opts.approvedPayment && result.row.currentPeriodEnd ? opts.paymentId : undefined);
+      await recordBusinessPayments(result.row, opts.approvedPayment && opts.paymentId && result.row.currentPeriodEnd ? { paymentId: opts.paymentId, status: "approved" } : undefined);
     }
     return result;
   }
@@ -39,6 +39,9 @@ async function syncPreapproval(preapprovalId: string, opts: SyncOptions = {}): P
   });
   return member && syncMercadoPagoSubscription(member.id, opts);
 }
+
+// The documentation names the chargeback topic in more than one way.
+const CHARGEBACK_TOPICS = new Set(["chargebacks", "topic_chargebacks_wh"]);
 
 // POST /webhooks/mercadopago. Only a correctly signed, recent notification is acted on,
 // and its payload is just a pointer: the preapproval (or authorized payment) is re-read
@@ -91,10 +94,31 @@ export async function handleMercadoPagoWebhook(req: Request, res: Response) {
   }
 
   // Una devolución o un contracargo de un cobro ya registrado.
-  if (type === "payment") {
-    const payment = await prisma.businessPayment.findUnique({ where: { providerPaymentId: id }, include: { subscription: true } });
-    if (!payment) return res.json({ received: true, ignored: true });
-    await recordBusinessPayments(payment.subscription);
+  if (type === "payment" || (type && CHARGEBACK_TOPICS.has(type))) {
+    const ids = type === "payment" ? [id] : await getChargebackPayments(id);
+    let known = false;
+    let undecided = false;
+    for (const paymentId of ids) {
+      const payment = await getPayment(paymentId);
+      const approved = !payment?.status || payment.status === "approved";
+      const registered = await prisma.businessSubscription.findFirst({ where: { payments: { some: { providerPaymentId: paymentId } } } });
+      // Nuestra referencia la encuentra aunque el cobro no se haya registrado. Un cobro aprobado
+      // sin registrar no se anota aquí: podría estar por devolverse (syncPreapproval lo decide).
+      const subscription = registered
+        ?? (payment?.external_reference ? await prisma.businessSubscription.findUnique({ where: { id: payment.external_reference } }) : null);
+      if (!subscription || (!registered && approved && type === "payment")) continue;
+      known = true;
+      if (registered || !approved) {
+        await recordBusinessPayments(subscription, payment?.status
+          ? { paymentId, status: payment.status, amountMxn: payment.transaction_amount, date: payment.date_approved }
+          : undefined);
+      }
+      // El caso existe, pero el cobro aún no lo refleja: Mercado Pago repite el aviso más tarde.
+      // Si el plan ya terminó por un contracargo, es que se resolvió a nuestro favor.
+      if (type !== "payment" && approved && subscription.endReason !== "CHARGEBACK") undecided = true;
+    }
+    if (undecided) return res.status(500).json({ error: "Intenta de nuevo" });
+    if (!known) return res.json({ received: true, ignored: true });
     return res.json({ received: true });
   }
 

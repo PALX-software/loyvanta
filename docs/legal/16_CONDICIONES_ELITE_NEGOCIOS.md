@@ -44,6 +44,8 @@ Devolvemos los cobros duplicados, no autorizados o posteriores a una cancelació
 
 Si cancelas un plan anual en los primeros 14 días desde el primer cobro, te devolvemos el importe completo: pídelo a hola@loyvanta.com.mx dentro de ese plazo. Después, y en los planes mensuales, no se devuelve el periodo ya pagado y conservas el plan hasta que termine.
 
+Si desconoces un cobro ante tu banco y se abre un contracargo, el plan termina de inmediato y no se hacen más cobros. Puedes contratar de nuevo cuando quieras. Si no reconoces un cobro, escríbenos antes: lo revisamos contigo.
+
 ## 7. Factura
 
 Captura tus datos fiscales en «Facturación», dentro de «Loyvanta Elite». Con ellos emitimos la factura (CFDI) de cada cobro y la enviamos al correo que indiques. La emitimos el mismo día del cobro. Si no los capturas, el cobro puede incluirse en una factura global a público en general.

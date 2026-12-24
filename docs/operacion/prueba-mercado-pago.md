@@ -37,7 +37,7 @@ BUSINESS_TERMS_URL="https://example.com/condiciones-de-prueba"
 
 Reinicia la API después de cambiar el archivo. Las cuentas demo y el código TOTP de la superadministración están en el README.
 
-Los webhooks necesitan una dirección pública con HTTPS. Sin ella se puede probar casi todo: al abrir «Loyvanta Elite» con un pago pendiente, el sistema pregunta directamente a Mercado Pago (como máximo cada 30 segundos). Para probar los avisos, publica el puerto 4000 con un túnel temporal, configura `<túnel>/webhooks/mercadopago` en la aplicación del vendedor de prueba con los eventos `subscription_preapproval`, `subscription_authorized_payment` y `payment`, y cierra el túnel al terminar. Si Mercado Pago rechaza `localhost` como página de regreso, haz lo mismo con la web y ajusta `CLIENT_URL`.
+Los webhooks necesitan una dirección pública con HTTPS. Sin ella se puede probar casi todo: al abrir «Loyvanta Elite» con un pago pendiente, el sistema pregunta directamente a Mercado Pago (como máximo cada 30 segundos). Para probar los avisos, publica el puerto 4000 con un túnel temporal, configura `<túnel>/webhooks/mercadopago` en la aplicación del vendedor de prueba con los eventos `subscription_preapproval`, `subscription_authorized_payment`, `payment` y el de contracargos, y cierra el túnel al terminar. Si Mercado Pago rechaza `localhost` como página de regreso, haz lo mismo con la web y ajusta `CLIENT_URL`.
 
 ## 3. Casos
 

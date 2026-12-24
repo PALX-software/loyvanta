@@ -32,6 +32,8 @@ interface Subscription {
   status: "PENDING" | "ACTIVE" | "PAST_DUE" | "CANCELED";
   currentPeriodEnd: string | null;
   cancelAtPeriodEnd: boolean;
+  /** Terminó porque quien paga desconoció un cobro ante su banco. */
+  endedByChargeback: boolean;
   /** Página de pago de Mercado Pago de una contratación sin terminar. */
   checkoutUrl: string | null;
 }
@@ -109,6 +111,12 @@ function Elite({ role, base, data, refresh }: Shared & { data: EliteData }) {
         <p className={`p-6 text-body-lg text-lv-on-surface ${card}`}>
           La contratación en línea todavía no está disponible. Desde este portal no se hace ningún cobro. Para contratar,{" "}
           <Link href="/#contacto" className={`rounded underline ${focusRing}`}>pide una cotización</Link>.
+        </p>
+      )}
+      {subscription?.endedByChargeback && (
+        <p className={`p-6 text-body-lg text-lv-on-surface ${card}`}>
+          Tu {subscription.planName} terminó porque se desconoció un cobro ante el banco. No habrá más cobros de ese plan. Si fue un error, escríbenos a{" "}
+          <a href="mailto:hola@loyvanta.com.mx" className={`rounded underline ${focusRing}`}>hola@loyvanta.com.mx</a>.
         </p>
       )}
       {current && <CurrentPlan role={role} base={base} subscription={current} refresh={refresh} available={available} disabled={paying} />}

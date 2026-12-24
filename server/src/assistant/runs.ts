@@ -94,11 +94,11 @@ export async function assistantMetrics(plazaId: string, days: number) {
     byRole,
     toolUsage: [...toolCounts.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count),
     daily,
+    // Without the question: the plaza does not read what people ask.
     recent: runs.slice(0, 20).map((r) => ({
       id: r.id,
       createdAt: r.createdAt,
       role: r.role === "user" ? "member" : r.role,
-      question: r.question,
       latencyMs: r.latencyMs,
       costUsd: r.costUsd,
       toolCalls: (r.toolCalls as { name: string }[]).map((c) => c.name),
