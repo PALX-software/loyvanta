@@ -193,7 +193,7 @@ describe("socio de A contra datos de B", () => {
     expect(json(history)).not.toContain("Tienda B");
 
     const rewards = (await api().get("/wallet/rewards").set(bearer(token))).body;
-    expect(rewards.map((r: { id: string }) => r.id)).toEqual([A.reward.id]);
+    expect(rewards.map((r: { id: string }) => r.id)).toEqual([A.reward.id, `promo_${A.promotion.id}`]);
 
     const coupons = (await api().get("/coupons").set(bearer(token))).body;
     expect(coupons.map((c: { id: string }) => c.id)).toEqual([A.userCoupon.id]);
@@ -202,6 +202,9 @@ describe("socio de A contra datos de B", () => {
   it("no puede canjear la recompensa ni el cupón de B", async () => {
     const claim = await api().post(`/wallet/rewards/${B.reward.id}/claim`).set(bearer(A.member.token)).send({ pointsCost: 10 });
     expect(claim.status).toBe(404);
+    const promo = await api().post(`/wallet/rewards/promo_${B.promotion.id}/claim`).set(bearer(A.member.token)).send({ pointsCost: 50 });
+    expect(promo.status).toBe(404);
+    expect(await prisma.promotionRedemption.count({ where: { userId: A.member.id } })).toBe(0);
     const redeem = await api().post(`/coupons/${B.userCoupon.id}/redeem`).set(bearer(A.member.token));
     expect(redeem.status).toBe(404);
     expect((await prisma.user.findUniqueOrThrow({ where: { id: A.member.id } })).points).toBe(100);

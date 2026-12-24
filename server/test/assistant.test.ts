@@ -151,6 +151,36 @@ describe("tools", () => {
     expect(a.id).not.toBe(b.id);
   });
 
+  it("reports a promotion as active only while members can get it, and dates in the plaza's time zone", async () => {
+    const { a } = await seedActivity();
+    await createRetailer(a.id, "promo@test.com");
+    const retailer = await prisma.retailer.findUniqueOrThrow({ where: { email: "promo@test.com" } });
+    // 23:59:59 of May 20 in Mexico City is already May 21 in UTC.
+    const expiresAt = new Date("2031-05-21T05:59:59Z");
+    const promotion = await prisma.promotion.create({
+      data: { plazaId: TEST_PLAZA_ID, retailerId: retailer.id, storeId: a.id, title: "2x1", description: "x", pointsCost: 10, expiresAt },
+    });
+    const ctx = { role: "admin" as const, actorId: "admin", plazaId: TEST_PLAZA_ID };
+    const performance = async (only_active: boolean) =>
+      (await runTool(ctx, "get_promotion_performance", { limit: 10, only_active })).data as { active: boolean; expiresAt: string }[];
+    expect(await performance(true)).toMatchObject([{ active: true, expiresAt: "2031-05-20" }]);
+
+    await prisma.store.update({ where: { id: a.id }, data: { active: false } });
+    expect(await performance(true)).toEqual([]);
+    expect(await performance(false)).toMatchObject([{ active: false }]);
+    await prisma.store.update({ where: { id: a.id }, data: { active: true } });
+    await prisma.promotion.update({ where: { id: promotion.id }, data: { expiresAt: new Date(Date.now() - 1000) } });
+    expect(await performance(false)).toMatchObject([{ active: false }]);
+
+    const { userId } = await registerUser("cupon@test.com");
+    const coupon = await prisma.coupon.create({
+      data: { plazaId: TEST_PLAZA_ID, title: "2x1", description: "x", type: "PERK", value: "Promoción", expiresAt },
+    });
+    await prisma.userCoupon.create({ data: { plazaId: TEST_PLAZA_ID, userId, couponId: coupon.id } });
+    const wallet = (await runTool({ role: "user", actorId: userId, plazaId: TEST_PLAZA_ID }, "get_my_wallet_summary", {})).data;
+    expect(wallet).toMatchObject({ activeCoupons: [{ expiresAt: "2031-05-20" }] });
+  });
+
   it("never returns other members' emails or names from admin tools", async () => {
     await seedActivity();
     const ctx = { role: "admin" as const, actorId: "admin", plazaId: TEST_PLAZA_ID };

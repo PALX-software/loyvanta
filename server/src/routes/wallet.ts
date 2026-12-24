@@ -61,20 +61,40 @@ function availableReward(): Prisma.CouponWhereInput {
   };
 }
 
+function availablePromotion(): Prisma.PromotionWhereInput {
+  return { active: true, pointsCost: { gt: 0 }, expiresAt: { gt: new Date() }, store: { active: true } };
+}
+
+// A retailer's promotion is offered in the same catalog under "promo_<id>". Claiming it issues
+// a coupon with that id (created by the first claim, without pointsCost so it is not a catalog
+// reward itself), so the member uses it like any other coupon and can claim it only once.
+const PROMOTION_PREFIX = "promo_";
+// Separate limits: many cheap promotions never push the plaza's own rewards out of the catalog.
+const COUPON_REWARDS_LIMIT = 50;
+const PROMOTION_REWARDS_LIMIT = 100;
+
 router.get("/rewards", async (req: AuthedRequest, res) => {
   const userId = req.userId as string;
   const db = scoped(req);
-  // Only the rewards of the member's plaza (plaza-wide or of one of its stores).
-  const [user, rewards] = await db.$transaction([
+  // Only the rewards of the member's plaza: coupons (plaza-wide or of one store) and retailers' promotions.
+  const [user, coupons, promotions] = await db.$transaction([
     db.user.findUniqueOrThrow({ where: { id: userId }, select: { points: true } }),
     db.coupon.findMany({
       where: { ...availableReward(), userCoupons: { none: { userId } } },
       include: { store: { select: { name: true } } },
       orderBy: [{ pointsCost: "asc" }, { id: "asc" }],
-      take: 5,
+      take: COUPON_REWARDS_LIMIT,
+    }),
+    db.promotion.findMany({
+      where: { ...availablePromotion(), redemptions: { none: { userId } } },
+      include: { store: { select: { name: true } } },
+      orderBy: [{ pointsCost: "asc" }, { id: "asc" }],
+      take: PROMOTION_REWARDS_LIMIT,
     }),
   ], { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
 
+  const rewards = [...coupons, ...promotions.map((p) => ({ ...p, id: PROMOTION_PREFIX + p.id }))]
+    .sort((a, b) => (a.pointsCost as number) - (b.pointsCost as number));
   res.json(
     rewards.map((r) => ({
       id: r.id,
@@ -99,14 +119,20 @@ router.post("/rewards/:couponId/claim", async (req: AuthedRequest, res) => {
   const userId = req.userId as string;
   const plazaId = plazaOf(req);
   const { couponId } = req.params;
+  const promotionId = couponId.startsWith(PROMOTION_PREFIX) ? couponId.slice(PROMOTION_PREFIX.length) : null;
 
   try {
     // scoped(req): a coupon of another plaza is "no longer available" (404).
     const result = await scoped(req).$transaction(async (tx) => {
-      const reward = await tx.coupon.findFirst({
-        where: { id: couponId, ...availableReward() },
-        select: { pointsCost: true, title: true, storeId: true },
-      });
+      const promotion = promotionId
+        ? await tx.promotion.findFirst({ where: { id: promotionId, ...availablePromotion() } })
+        : null;
+      const reward = promotionId
+        ? promotion
+        : await tx.coupon.findFirst({
+            where: { id: couponId, ...availableReward() },
+            select: { pointsCost: true, title: true, storeId: true },
+          });
       if (!reward?.pointsCost) {
         return { error: "Esta recompensa ya no está disponible.", status: 404 } as const;
       }
@@ -124,8 +150,19 @@ router.post("/rewards/:couponId/claim", async (req: AuthedRequest, res) => {
         return { error: "No tienes suficientes puntos para esta recompensa.", status: 409 } as const;
       }
 
+      if (promotion) {
+        // ON CONFLICT DO NOTHING: simultaneous first claims by several members share the coupon.
+        await tx.coupon.createMany({
+          data: [{
+            id: couponId, plazaId, storeId: promotion.storeId, title: promotion.title, description: promotion.description,
+            type: "PERK", value: "Promoción", expiresAt: promotion.expiresAt,
+          }],
+          skipDuplicates: true,
+        });
+      }
       // The unique (userId, couponId) constraint rolls back a duplicate debit.
       const issued = await tx.userCoupon.create({ data: { plazaId, userId, couponId } });
+      if (promotion) await tx.promotionRedemption.create({ data: { plazaId, promotionId: promotion.id, userId } });
       await tx.pointsTransaction.create({
         data: { plazaId, userId, amount: -cost, type: "REDEEM", storeId: reward.storeId, description: `Canje: ${reward.title}` },
       });
@@ -136,10 +173,12 @@ router.post("/rewards/:couponId/claim", async (req: AuthedRequest, res) => {
       if (tier !== user.tier) await tx.user.update({ where: { id: userId }, data: { tier } });
       // The debit may have waited for another transaction. Recheck at issuance
       // and throw so the debit, ledger entry and assignment roll back together.
-      const current = await tx.coupon.findFirst({
-        where: { ...availableReward(), id: couponId, pointsCost: cost, storeId: reward.storeId },
-        select: { id: true },
-      });
+      const current = promotion
+        ? await tx.promotion.findFirst({ where: { ...availablePromotion(), id: promotion.id, pointsCost: cost }, select: { id: true } })
+        : await tx.coupon.findFirst({
+            where: { ...availableReward(), id: couponId, pointsCost: cost, storeId: reward.storeId },
+            select: { id: true },
+          });
       if (!current) throw new RewardChangedError();
       return { status: 201, body: { id: issued.id, couponId, points: user.points, tier } } as const;
     });
