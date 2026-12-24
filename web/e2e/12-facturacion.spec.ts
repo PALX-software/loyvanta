@@ -30,7 +30,7 @@ test("plataforma: registra el folio de un cobro con datos fiscales y el de una f
       sentAt = "2027-01-18T18:00:00Z";
       return route.fulfill({ headers: cors, json: { sent: 1, failed: 0, withoutAccount: 0, remaining: 0 } });
     }
-    const renewal = { id: "r", plaza: "Plaza Alameda", store: "Café Norte", planName: "Plan Pro", total: 684.4, renewsAt: "2027-01-24T18:00:00Z", sentAt, late: false };
+    const renewal = { id: "r", plaza: "Plaza Alameda", store: "Café Norte", planName: "Plan Pro", total: 684.4, renewsAt: "2027-01-24T18:00:00Z", sentAt, due: !sentAt, late: false };
     return route.fulfill({ headers: cors, json: { mailReady: true, renewals: [renewal] } });
   });
   await page.addInitScript(() => sessionStorage.setItem("loyvanta_superadmin_token", "prueba"));
