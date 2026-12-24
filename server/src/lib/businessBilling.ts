@@ -17,7 +17,7 @@ import { isUniqueViolation, PAYMENT_GRACE_MS, PENDING_CHECKOUT_TTL_MS } from "./
 
 // Suscripciones de Loyvanta Elite de los locatarios y las plazas (docs/adr-cobro-elite-negocios.md).
 // Mercado Pago decide si hay un cobro: aquí solo se guarda lo que responde su API, nunca lo que
-// diga una notificación o el navegador. Hoy ningún plan abre ni cierra funciones del producto.
+// diga una notificación o el navegador.
 
 /**
  * Los cobros nuevos están apagados salvo que el entorno lo pida de forma expresa y tenga las
@@ -193,6 +193,19 @@ export async function syncBusinessSubscription(id: string, opts: SyncOptions = {
     return { row };
   }
   return { row: base, ignored: "busy" };
+}
+
+/**
+ * Si un local puede ver lo que solo incluye el Plan Pro (recompra y visitas por día de la semana).
+ * Con los cobros apagados nadie puede contratarlo, así que todos lo ven.
+ */
+export async function hasProFeatures(plazaId: string, storeId: string, now = new Date()) {
+  if (!isBusinessBillingOpen()) return true;
+  const open = await openBusinessSubscription({ plazaId, storeId });
+  if (open?.plan !== "PRO" || open.status !== "ACTIVE" || !open.currentPeriodEnd) return false;
+  // La renovación tiene los mismos días de gracia que el estado que ve el locatario.
+  const grace = open.cancelAtPeriodEnd ? 0 : PAYMENT_GRACE_MS;
+  return open.currentPeriodEnd.getTime() + grace > now.getTime();
 }
 
 /** Cierra las cancelaciones cuyo periodo pagado ya terminó, sin esperar ninguna notificación. */

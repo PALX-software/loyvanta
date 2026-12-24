@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { Response, Router } from "express";
 import { z } from "zod";
 import { validationErrorBody } from "../lib/validationError";
+import { hasProFeatures } from "../lib/businessBilling";
 import { DAILY_LIMIT_MESSAGE, DailyLimitError, plazaWeekdayAndHour, recordLimitAlert } from "../lib/fraud";
 import { awardLedgerId, awardPoints, BalanceLimitError, InactiveStoreError, MAX_POINTS } from "../lib/points";
 import { plazaOf, scoped, TenantClient } from "../lib/tenant";
@@ -72,6 +73,7 @@ router.get("/analytics", async (req: AuthedRequest, res) => {
     (profileFields.filter(Boolean).length / profileFields.length) * 100
   );
 
+  const pro = await hasProFeatures(store.plazaId, store.id);
   const activePromotions = await db.promotion.count({ where: { storeId: store.id, active: true, expiresAt: { gt: new Date() } } });
 
   res.json({
@@ -83,12 +85,13 @@ router.get("/analytics", async (req: AuthedRequest, res) => {
     logoUrl: store.logoUrl,
     visits,
     uniqueCustomers: uniqueCustomerIds.size,
-    repeatCustomers,
-    repeatRate,
+    // Solo Plan Pro: null si el plan del local no lo incluye.
+    repeatCustomers: pro ? repeatCustomers : null,
+    repeatRate: pro ? repeatRate : null,
     pointsIssued,
     pointsRedeemed,
     promotionRedemptions,
-    weeklyVisits,
+    weeklyVisits: pro ? weeklyVisits : null,
     profileCompleteness,
     activePromotions,
   });

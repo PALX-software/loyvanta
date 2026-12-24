@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
+import { hasProFeatures } from "../lib/businessBilling";
 import { prisma } from "../lib/prisma";
 import { tenantDb } from "../lib/tenant";
 import { nextTierInfo } from "../lib/tiers";
@@ -185,14 +186,15 @@ const getMyStorePerformance = defineTool({
   name: "get_my_store_performance",
   description:
     "Desempeño de la tienda del locatario que pregunta en un periodo, comparado con el periodo anterior: visitas, " +
-    "clientes únicos y recurrentes, puntos otorgados y visitas por día de la semana.",
+    "clientes únicos y puntos otorgados. Con Plan Pro, también clientes recurrentes y visitas por día de la semana.",
   roles: ["retailer"],
   schema: z.object({ period_days: periodSchema }),
   jsonSchema: { type: "object", properties: { period_days: periodJson }, required: ["period_days"], additionalProperties: false },
   async run(ctx, { period_days }) {
     const store = await retailerStore(ctx);
     const { start, end, prevStart } = periodRange(period_days);
-    const [current, previous, byWeekday] = await Promise.all([
+    const [pro, current, previous, byWeekday] = await Promise.all([
+      hasProFeatures(ctx.plazaId, store.id),
       earnStats(ctx, { storeId: store.id, createdAt: { gte: start, lt: end } }),
       earnStats(ctx, { storeId: store.id, createdAt: { gte: prevStart, lt: start } }),
       prisma.$queryRaw<{ weekday: number; visits: number }[]>`
@@ -203,19 +205,24 @@ const getMyStorePerformance = defineTool({
         GROUP BY 1 ORDER BY 1`,
     ]);
     const days = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+    const visible = ({ repeatCustomers, ...basic }: typeof current) => (pro ? { ...basic, repeatCustomers } : basic);
     return {
       data: {
         store: store.name,
         periodDays: period_days,
-        current,
-        previousPeriod: previous,
+        current: visible(current),
+        previousPeriod: visible(previous),
         changePct: {
           visits: change(current.visits, previous.visits),
           pointsIssued: change(current.pointsIssued, previous.pointsIssued),
           uniqueCustomers: change(current.uniqueCustomers, previous.uniqueCustomers),
         },
-        repeatRatePct: current.uniqueCustomers ? round((current.repeatCustomers / current.uniqueCustomers) * 100) : 0,
-        visitsByWeekday: byWeekday.map((r) => ({ day: days[r.weekday], visits: r.visits })),
+        ...(pro
+          ? {
+              repeatRatePct: current.uniqueCustomers ? round((current.repeatCustomers / current.uniqueCustomers) * 100) : 0,
+              visitsByWeekday: byWeekday.map((r) => ({ day: days[r.weekday], visits: r.visits })),
+            }
+          : { notIncluded: "Los clientes recurrentes y las visitas por día de la semana son del Plan Pro, y este local no lo tiene activo. No los calcules ni los estimes a partir de otros periodos." }),
       },
     };
   },
