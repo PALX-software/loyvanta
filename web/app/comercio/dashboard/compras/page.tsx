@@ -2,7 +2,11 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { CheckIcon } from "../../../components/portal/icons";
+import { card, field, fieldLabel, insetCard, outlineButton, page, primaryButton, sectionTitle, textLink } from "../../../components/portal/styles";
 import { ApiError, apiFetch, getToken, RETAILER_TOKEN_KEY } from "../../../lib/api";
+import { tierName } from "../../../lib/theme";
+import PageHeader from "../PageHeader";
 
 interface AwardResult {
   member: { name: string; memberCode: string; tier: string };
@@ -39,8 +43,6 @@ type Checkout =
 
 const MAX_AMOUNT = 100000;
 const pesos = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" });
-const primary = "rounded-lg bg-black px-6 py-3 text-sm font-bold text-white hover:bg-black/80 disabled:opacity-50";
-const input = "mt-1.5 w-full rounded-lg border border-black/20 bg-white px-3 py-2 text-base focus:border-black";
 
 export default function RegistrarCompraPage() {
   const [memberCode, setMemberCode] = useState("");
@@ -50,6 +52,18 @@ export default function RegistrarCompraPage() {
   const [busy, setBusy] = useState(false);
   const pending = useRef<"review" | "award" | null>(null);
   const session = useRef<string | null>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+
+  const loginRef = useRef<HTMLDivElement>(null);
+  const codeRef = useRef<HTMLInputElement>(null);
+  const previousStep = useRef(checkout.step);
+
+  // Al cambiar de paso, el foco pasa al contenido nuevo: el botón que se pulsó ya no está en pantalla.
+  useEffect(() => {
+    if (previousStep.current === checkout.step) return;
+    previousStep.current = checkout.step;
+    (checkout.step === "edit" ? codeRef : checkout.step === "login" ? loginRef : titleRef).current?.focus();
+  }, [checkout.step]);
 
   const endSession = useCallback((checkAward: boolean) => {
     session.current = null;
@@ -215,95 +229,115 @@ export default function RegistrarCompraPage() {
     }
   }
 
+  // En celular, al revisar el ticket se muestra solo la confirmación.
+  const reviewing = checkout.step === "review";
+  const editing = checkout.step === "edit" || reviewing;
+
   return (
-    <div className="mx-auto max-w-2xl px-4 py-8 sm:px-8 sm:py-10">
-      <h1 className="text-xl font-bold uppercase tracking-wide">Registrar compra</h1>
-      <div className="mt-6 rounded-2xl bg-white p-5 shadow-sm sm:p-6" aria-live="polite" aria-busy={busy}>
-        {checkout.step === "edit" && (
-          <form onSubmit={review} autoComplete="off">
-            <p className="text-sm text-black/70">
-              Pide al cliente el código que aparece junto a su QR. Podrás revisar el ticket antes de acreditar los puntos.
-            </p>
-            <fieldset disabled={busy} className="mt-5 grid gap-4 sm:grid-cols-2">
-              <label className="text-sm font-semibold">
+    <div className={page}>
+      <PageHeader title="Registrar compra" />
+      <div className={`grid items-start gap-6 ${editing ? "lg:grid-cols-[1.4fr_1fr]" : "max-w-3xl"}`} aria-live="polite" aria-busy={busy}>
+        {editing && (
+          <form onSubmit={review} autoComplete="off" className={`flex-col gap-5 p-6 ${card} ${reviewing ? "hidden lg:flex" : "flex"}`}>
+            <div className="flex flex-col gap-1">
+              <h2 className={sectionTitle}>1. Datos del ticket</h2>
+              <p className="text-body-md text-lv-on-surface-variant">
+                Pide al cliente el código que aparece junto a su QR. Podrás revisar el ticket antes de acreditar los puntos.
+              </p>
+            </div>
+            <fieldset disabled={busy || reviewing} className="flex flex-col gap-5">
+              <label className={fieldLabel}>
                 Código de socio
-                <input className={input} placeholder="EV-1234-ABC" required autoCapitalize="characters"
+                <input ref={codeRef} className={`${field} font-mono`} placeholder="EV-1234-ABC" required autoCapitalize="characters"
                   spellCheck={false} value={memberCode} onChange={(e) => setMemberCode(e.target.value)} />
               </label>
-              <label className="text-sm font-semibold">
+              <label className={fieldLabel}>
                 Monto del ticket (MXN)
-                <input className={input} placeholder="150.00" required inputMode="decimal"
+                <input className={field} placeholder="150.00" required inputMode="decimal"
                   value={amount} onChange={(e) => setAmount(e.target.value)} />
               </label>
-              <label className="text-sm font-semibold sm:col-span-2">
+              <label className={fieldLabel}>
                 Folio del ticket (opcional)
-                <input className={input} placeholder="Ej. CAJA1-005127" spellCheck={false}
+                <input className={`${field} font-mono`} placeholder="Ej. CAJA1-005127" spellCheck={false}
                   value={ticketReference} onChange={(e) => setTicketReference(e.target.value)} />
-                <span className="mt-1.5 block text-xs font-normal text-black/70">
+                <span className="mt-2 block text-body-md font-normal text-lv-on-surface-variant">
                   Usa el folio único de tu tienda para evitar acreditar la misma compra dos veces. Máximo 64 caracteres.
                 </span>
               </label>
             </fieldset>
-            {checkout.error && <p role="alert" className="mt-4 text-sm font-semibold text-red-700">{checkout.error}</p>}
-            <button type="submit" disabled={busy} className={`mt-5 ${primary}`}>
-              {busy ? "Consultando tienda…" : "Revisar compra"}
-            </button>
+            {checkout.step === "edit" && checkout.error && <p role="alert" className="text-body-md text-lv-error">{checkout.error}</p>}
+            {!reviewing && (
+              <button type="submit" disabled={busy} className={`self-start ${primaryButton}`}>
+                {busy ? "Consultando tienda…" : "Revisar compra"}
+              </button>
+            )}
           </form>
         )}
 
+        {checkout.step === "edit" && (
+          <section aria-label="Confirmación" className={`hidden flex-col gap-2 p-6 lg:flex ${insetCard}`}>
+            <p className={sectionTitle}>2. Confirmación</p>
+            <p className="text-body-md text-lv-on-surface-variant">Aquí verás el resumen del ticket y los puntos estimados antes de acreditarlos.</p>
+          </section>
+        )}
+
         {checkout.step === "login" && (
-          <div role="alert" className="text-sm">
+          <div ref={loginRef} tabIndex={-1} role="alert" className={`flex flex-col items-start gap-2 p-6 text-body-lg outline-none ${card}`}>
             <p>La sesión cambió o ya no es válida. Vuelve a ingresar con tu cuenta de comercio.</p>
             {checkout.checkAward && (
-              <p className="mt-2">La compra pudo haberse registrado. Verifica los movimientos y evita duplicar el registro.</p>
+              <p>La compra pudo haberse registrado. Verifica los movimientos y evita duplicar el registro.</p>
             )}
-            <Link href="/comercio" className="mt-3 inline-block font-semibold underline">Iniciar sesión</Link>
+            <Link href="/comercio" className={textLink}>Iniciar sesión</Link>
           </div>
         )}
 
         {"purchase" in checkout && (
-          <>
-            <h2 className="text-lg font-bold">
-              {checkout.step === "review" ? "Confirma los datos del ticket" :
-                checkout.step === "rejected" ? "No se acreditaron puntos" :
-                checkout.step === "success" ? "Compra registrada" : "Registro sin confirmar"}
-            </h2>
-            <p className="mt-1 text-sm text-black/70">{checkout.purchase.storeName}</p>
-            <dl className="my-5 grid gap-3 border-y border-black/10 py-4 text-sm sm:grid-cols-2">
+          <section
+            aria-labelledby="ticket"
+            className={`flex flex-col gap-5 p-6 ${checkout.step === "success" ? "rounded-lv-lg border border-lv-primary bg-lv-surface-variant" : card}`}
+          >
+            <div className="flex items-center gap-3">
+              {checkout.step === "success" && (
+                <span className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-lv-full bg-lv-primary text-lv-on-primary">
+                  <CheckIcon className="h-6 w-6" />
+                </span>
+              )}
               <div>
-                <dt className="text-black/60">Socio</dt>
-                <dd className="wrap-anywhere font-semibold">
-                  {checkout.step === "success"
-                    ? `${checkout.result.member.name} · ${checkout.result.member.memberCode}`
-                    : checkout.purchase.memberCode}
-                </dd>
+                <h2 id="ticket" ref={titleRef} tabIndex={-1} className={`outline-none ${sectionTitle}`}>
+                  {checkout.step === "review" ? "2. Confirma los datos del ticket" :
+                    checkout.step === "rejected" ? "No se acreditaron puntos" :
+                    checkout.step === "success" ? "Compra registrada" : "Registro sin confirmar"}
+                </h2>
+                <p className="text-body-md text-lv-on-surface-variant">{checkout.purchase.storeName}</p>
               </div>
-              <div>
-                <dt className="text-black/60">Monto del ticket</dt>
-                <dd className="font-semibold">{pesos.format(checkout.purchase.amountSpent)} MXN</dd>
-              </div>
-              <div className="sm:col-span-2">
-                <dt className="text-black/60">Folio del ticket</dt>
-                <dd className="wrap-anywhere font-semibold">{checkout.purchase.ticketReference ?? "Sin folio"}</dd>
-              </div>
+            </div>
+            <dl className={`grid gap-3 p-4 text-body-md ${insetCard}`}>
+              <Row label="Socio">
+                {checkout.step === "success"
+                  ? `${checkout.result.member.name} · ${checkout.result.member.memberCode}`
+                  : checkout.purchase.memberCode}
+              </Row>
+              <Row label="Monto del ticket">{pesos.format(checkout.purchase.amountSpent)} MXN</Row>
+              <Row label="Folio del ticket">{checkout.purchase.ticketReference ?? "Sin folio"}</Row>
             </dl>
             {checkout.step === "review" && (
               <>
-                <p className="text-2xl font-black">+{checkout.estimated.toLocaleString("es-MX")} pts estimados</p>
-                <p className="mt-1 text-sm text-black/70">Los puntos se calculan con la tasa vigente al confirmar.</p>
-                <div className="mt-5 flex flex-wrap gap-3">
-                  <button disabled={busy} onClick={() => setCheckout({ step: "edit" })}
-                    className="rounded-lg border border-black/20 px-5 py-3 text-sm font-semibold disabled:opacity-50">
-                    Corregir datos
-                  </button>
-                  <button disabled={busy} onClick={confirmPurchase} className={primary}>
+                <div>
+                  <p className="font-display text-headline-md text-lv-primary">+{checkout.estimated.toLocaleString("es-MX")} pts estimados</p>
+                  <p className="mt-1 text-body-md text-lv-on-surface-variant">Los puntos se calculan con la tasa vigente al confirmar.</p>
+                </div>
+                <div className="flex flex-col gap-3">
+                  <button type="button" disabled={busy} onClick={confirmPurchase} className={primaryButton}>
                     {busy ? "Registrando…" : "Confirmar y acreditar puntos"}
+                  </button>
+                  <button type="button" disabled={busy} onClick={() => setCheckout({ step: "edit" })} className={outlineButton}>
+                    Corregir datos
                   </button>
                 </div>
               </>
             )}
             {checkout.step === "rejected" && (
-              <p role="alert" className="rounded-lg bg-amber-50 p-4 text-sm text-amber-950">
+              <p role="alert" className={notice}>
                 {checkout.reason === "limit"
                   ? checkout.message
                   : checkout.reason === "duplicate"
@@ -314,36 +348,51 @@ export default function RegistrarCompraPage() {
               </p>
             )}
             {checkout.step === "uncertain" && (
-              <p role="alert" className="rounded-lg bg-amber-50 p-4 text-sm text-amber-950">
+              <p role="alert" className={notice}>
                 {checkout.purchase.ticketReference
                   ? "No pudimos confirmar el registro. Pide al cliente que revise sus movimientos y evita duplicar el ticket."
                   : "No pudimos confirmar el registro. Puedes reintentar: si la compra ya se registró, no se acreditará dos veces."}
               </p>
             )}
             {checkout.step === "uncertain" && checkout.error && (
-              <p role="alert" className="mt-3 text-sm font-semibold text-red-700">{checkout.error}</p>
-            )}
-            {/* Retrying reuses this attempt's Idempotency-Key. With a folio, a retry after a
-                lost success would read as "Ticket ya registrado", so it is not offered. */}
-            {checkout.step === "uncertain" && !checkout.purchase.ticketReference && (
-              <button disabled={busy} onClick={confirmPurchase} className={`mt-5 mr-3 ${primary}`}>
-                {busy ? "Reintentando…" : "Reintentar registro"}
-              </button>
+              <p role="alert" className="text-body-md text-lv-error">{checkout.error}</p>
             )}
             {checkout.step === "success" && (
               <div role="status">
-                <p className="text-2xl font-black">+{checkout.result.pointsEarned.toLocaleString("es-MX")} pts acreditados</p>
-                <p className="mt-1 text-sm text-black/70">
-                  Saldo total {checkout.result.totalPoints.toLocaleString("es-MX")} pts · Nivel {checkout.result.tier}
+                <p className="font-display text-headline-md text-lv-primary">+{checkout.result.pointsEarned.toLocaleString("es-MX")} pts acreditados</p>
+                <p className="mt-1 text-body-md text-lv-on-surface-variant">
+                  Saldo total {checkout.result.totalPoints.toLocaleString("es-MX")} pts · Nivel {tierName(checkout.result.tier)}
                 </p>
               </div>
             )}
             {checkout.step !== "review" && (
-              <button onClick={reset} disabled={busy} className={`mt-5 ${primary}`}>Nueva compra</button>
+              <div className="flex flex-wrap gap-3">
+                {/* Retrying reuses this attempt's Idempotency-Key. With a folio, a retry after a
+                    lost success would read as "Ticket ya registrado", so it is not offered. */}
+                {checkout.step === "uncertain" && !checkout.purchase.ticketReference && (
+                  <button type="button" disabled={busy} onClick={confirmPurchase} className={primaryButton}>
+                    {busy ? "Reintentando…" : "Reintentar registro"}
+                  </button>
+                )}
+                <button type="button" onClick={reset} disabled={busy} className={checkout.step === "uncertain" ? outlineButton : primaryButton}>
+                  Nueva compra
+                </button>
+              </div>
             )}
-          </>
+          </section>
         )}
       </div>
+    </div>
+  );
+}
+
+const notice = "rounded-lv-md bg-lv-secondary-container p-4 text-body-md text-lv-on-secondary-container";
+
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-wrap justify-between gap-x-4 gap-y-1">
+      <dt className="text-lv-on-surface-variant">{label}</dt>
+      <dd className="font-mono text-mono-md text-lv-on-surface wrap-anywhere">{children}</dd>
     </div>
   );
 }

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { textLink } from "../components/portal/styles";
 import { ApiError, apiFetch } from "./api";
 import { clearSession, loginPath, readSession, tokenKey, type Role } from "./session";
 
@@ -64,17 +65,17 @@ export function useApiResource<T>(role: Role, path: string, view = path): Resour
 export function LoadingState({
   resource,
   label,
-  className = "text-mp-navy",
+  className = "text-lv-on-surface-variant",
 }: {
   resource: Pick<Resource<unknown>, "failed" | "reload">;
   label: string;
   className?: string;
 }) {
-  if (!resource.failed) return <p role="status" className={`text-sm opacity-70 ${className}`}>Cargando {label}…</p>;
+  if (!resource.failed) return <p role="status" className={`text-body-md ${className}`}>Cargando {label}…</p>;
   return (
-    <div role="alert" className={`text-sm ${className}`}>
+    <div role="alert" className={`text-body-md ${className}`}>
       No pudimos cargar {label}.{" "}
-      <button type="button" onClick={resource.reload} className="font-bold underline">Reintentar</button>
+      <button type="button" onClick={resource.reload} className={`${textLink} underline`}>Reintentar</button>
     </div>
   );
 }

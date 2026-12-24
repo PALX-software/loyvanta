@@ -1,8 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { fileUrl } from "../../lib/api";
+import { amberPill, card, outlineButton, page, primaryButton, sectionTitle, textLink } from "../../components/portal/styles";
 import { LoadingState, useApiResource } from "../../lib/resource";
+import PageHeader from "./PageHeader";
+import PromotionStatus from "./PromotionStatus";
+import StoreCard from "./StoreCard";
 
 interface Analytics {
   storeName: string;
@@ -31,152 +34,136 @@ interface Promotion {
   redemptions: number;
 }
 
+const number = (value: number) => value.toLocaleString("es-MX");
+
 export default function ComercioAnalyticsPage() {
   const resource = useApiResource<Analytics>("retailer", "/retailer/analytics");
-  const promotionsResource = useApiResource<Promotion[]>("retailer", "/retailer/promotions");
+  const promotions = useApiResource<Promotion[]>("retailer", "/retailer/promotions");
   const analytics = resource.data;
-  const promotions = promotionsResource.data ?? [];
 
   if (!analytics) {
-    return <div className="p-10"><LoadingState resource={resource} label="tus analíticas" className="text-black" /></div>;
+    return (
+      <div className={page}>
+        <PageHeader title="Analíticas" />
+        <LoadingState resource={resource} label="tus analíticas" />
+      </div>
+    );
   }
 
   const maxWeekly = Math.max(...analytics.weeklyVisits.map((d) => d.visits), 1);
+  const missingProfile = [!analytics.logoUrl && "tu logotipo", !analytics.tagline && "tu lema"].filter(Boolean).join(" y ");
 
   const nextSteps = [
     {
-      icon: "👤",
       title: "Completa tu perfil",
-      description: `Tu perfil está al ${analytics.profileCompleteness}%. Agrega fotos de local para mejorar la conversión.`,
-      show: analytics.profileCompleteness < 100,
+      description: `Agrega ${missingProfile} a los datos de tu marca.`,
+      href: "/comercio/dashboard/perfil",
+      action: "Ir a Perfil de marca",
+      show: missingProfile !== "",
     },
     {
-      icon: "⚡",
-      title: "Lanza tu primera campaña",
-      description: "Aún no tienes promociones activas. Crea una oferta para atraer más canjes.",
+      title: "Lanza una promoción",
+      description: "No tienes promociones activas. Crea una oferta con costo en puntos.",
+      href: "/comercio/dashboard/promotions",
+      action: "Ir a Promociones",
       show: analytics.activePromotions === 0,
     },
     {
-      icon: "👥",
       title: "Analiza tu audiencia",
-      description: `${Math.round(analytics.repeatRate)}% de tus clientes son recurrentes. Lánzales una promoción de lealtad.`,
+      description: `${Math.round(analytics.repeatRate)}% de tus clientes son recurrentes. Pregunta al asistente qué más puedes saber de ellos.`,
+      href: "/comercio/dashboard/asistente",
+      action: "Ir al Asistente",
       show: true,
     },
   ].filter((s) => s.show);
 
   return (
-    <div className="mx-auto max-w-6xl px-8 py-10">
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold uppercase tracking-wide">Resumen de métricas</h1>
-        <span className="text-xs text-black/40">Histórico</span>
-      </div>
+    <div className={page}>
+      <PageHeader title="Analíticas" />
 
-      <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-        <MetricCard label="Puntos canjeados" value={analytics.pointsRedeemed.toLocaleString("es-MX")} progress={Math.min((analytics.pointsRedeemed / Math.max(analytics.pointsIssued, 1)) * 100, 100)} />
-        <MetricCard label="Clientes recurrentes" value={`${analytics.repeatRate.toFixed(1)}%`} progress={analytics.repeatRate} />
-        <MetricCard label="Canjes de promociones" value={analytics.promotionRedemptions.toLocaleString("es-MX")} progress={Math.min(analytics.promotionRedemptions * 10, 100)} />
-      </div>
+      <section aria-labelledby="metricas" className="flex flex-col gap-4">
+        <div className="flex items-center justify-between gap-4">
+          <h2 id="metricas" className={sectionTitle}>Resumen de métricas</h2>
+          <span className={amberPill}>Histórico</span>
+        </div>
+        <div className="grid gap-6 sm:grid-cols-3">
+          <MetricCard label="Puntos canjeados" value={number(analytics.pointsRedeemed)} detail={`Otorgaste ${number(analytics.pointsIssued)} pts`} />
+          <MetricCard label="Clientes recurrentes" value={`${analytics.repeatRate.toFixed(1)}%`} detail={`${number(analytics.repeatCustomers)} de ${number(analytics.uniqueCustomers)} clientes`} />
+          <MetricCard label="Canjes de promociones" value={number(analytics.promotionRedemptions)} detail={`Promociones activas: ${number(analytics.activePromotions)}`} />
+        </div>
+      </section>
 
-      <div className="mt-8 grid gap-6 lg:grid-cols-[1.6fr_1fr]">
-        <div className="rounded-2xl bg-white p-6 shadow-sm">
-          <h2 className="text-sm font-bold uppercase tracking-wide">Hábitos de tu audiencia</h2>
-          <p className="mt-1 text-xs text-black/40">Visitas registradas por día de la semana, de lunes a domingo (hora del centro de México).</p>
-
-          <div className="mt-8 flex items-end justify-between gap-4" style={{ height: 160 }}>
+      <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+        <section aria-labelledby="visitas" className={`flex flex-col gap-6 p-6 ${card}`}>
+          <div className="flex flex-col gap-1">
+            <h2 id="visitas" className={sectionTitle}>Visitas por día de la semana</h2>
+            <p className="text-body-md text-lv-on-surface-variant">Todas las visitas registradas, en hora del centro de México.</p>
+          </div>
+          <ul className="flex h-52 items-stretch justify-between gap-2 sm:gap-4">
             {analytics.weeklyVisits.map((d) => (
-              <div key={d.day} className="flex flex-1 flex-col items-center justify-end gap-2" style={{ height: "100%" }}>
-                <div className="w-full rounded-t-md bg-black" style={{ height: `${Math.max((d.visits / maxWeekly) * 100, 4)}%` }} />
-              </div>
-            ))}
-          </div>
-          <div className="mt-2 flex justify-between text-[11px] text-black/40">
-            {analytics.weeklyVisits.map((d) => (
-              <span key={d.day} className="flex-1 text-center">{d.day}</span>
-            ))}
-          </div>
-          <div className="mt-5 flex items-center gap-2 text-xs text-black/60">
-            <span className="h-2.5 w-2.5 rounded-sm bg-black" /> Visitas
-          </div>
-        </div>
-
-        <div className="rounded-2xl bg-black p-6 text-white shadow-sm">
-          {analytics.logoUrl && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={fileUrl(analytics.logoUrl) ?? undefined} alt="" className="h-16 w-16 rounded-lg object-cover" />
-          )}
-          <p className="mt-4 text-xl font-bold uppercase tracking-wide">{analytics.storeName}</p>
-          <p className="text-xs text-white/50">{analytics.tagline}</p>
-          <div className="mt-4 flex flex-wrap gap-2">
-            {analytics.perks.map((p) => (
-              <span key={p} className="rounded-md bg-white/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide">
-                {p}
-              </span>
-            ))}
-          </div>
-          <Link
-            href="/comercio/dashboard/perfil"
-            className="mt-6 block rounded-lg border border-white/20 py-2.5 text-center text-xs font-bold tracking-wide hover:bg-white/10"
-          >
-            EDITAR PERFIL DE MARCA
-          </Link>
-        </div>
-      </div>
-
-      <div className="mt-8 grid gap-6 lg:grid-cols-[1.6fr_1fr]">
-        <div className="rounded-2xl bg-white p-6 shadow-sm">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold uppercase tracking-wide">Gestión de campañas</h2>
-            <Link
-              href="/comercio/dashboard/promotions"
-              className="rounded-lg bg-black px-4 py-2 text-xs font-bold tracking-wide text-white hover:bg-black/80"
-            >
-              + NUEVA PROMOCIÓN
-            </Link>
-          </div>
-
-          <div className="mt-5 space-y-3">
-            {!promotionsResource.data && <LoadingState resource={promotionsResource} label="tus campañas" className="text-black" />}
-            {promotionsResource.data?.length === 0 && <p className="text-sm text-black/40">Aún no has creado campañas.</p>}
-            {promotions.slice(0, 3).map((p) => (
-              <div key={p.id} className={`border-l-4 ${p.active ? "border-mp-gold" : "border-black"} rounded-r-lg bg-mp-surface p-4`}>
-                <p className="font-semibold">{p.title}</p>
-                <p className="mt-0.5 text-xs text-black/50">
-                  {p.active ? "Activa" : "Pausada"} · {p.redemptions.toLocaleString("es-MX")} canjes
-                </p>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="rounded-2xl bg-mp-surface p-6">
-          <h2 className="text-sm font-bold uppercase tracking-wide">✨ Próximos pasos</h2>
-          <div className="mt-4 space-y-3">
-            {nextSteps.map((s) => (
-              <div key={s.title} className="flex gap-3 rounded-xl bg-white p-4 shadow-sm">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-black text-sm text-white">
-                  {s.icon}
+              <li key={d.day} className="flex flex-1 flex-col items-center gap-2 text-body-sm text-lv-on-surface-variant">
+                <span className="sr-only">{d.day}: {number(d.visits)} visitas</span>
+                <span aria-hidden className="flex min-h-0 w-full flex-1 flex-col items-center justify-end gap-1">
+                  <span className="tabular-nums">{number(d.visits)}</span>
+                  {/* El 85 % deja lugar para el número sobre la barra más alta. */}
+                  <span className="w-full max-w-12 rounded-t-lv-sm bg-lv-primary" style={{ height: `${Math.max((d.visits / maxWeekly) * 85, 1)}%` }} />
                 </span>
-                <div>
-                  <p className="text-sm font-bold">{s.title}</p>
-                  <p className="mt-0.5 text-xs text-black/50">{s.description}</p>
-                </div>
-              </div>
+                <span aria-hidden>{d.day}</span>
+              </li>
             ))}
+          </ul>
+        </section>
+
+        <section aria-label="Tu marca" className={`flex flex-col justify-between gap-6 p-6 ${card}`}>
+          <StoreCard name={analytics.storeName} logoUrl={analytics.logoUrl} tagline={analytics.tagline} perks={analytics.perks} />
+          <Link href="/comercio/dashboard/perfil" className={outlineButton}>Editar perfil de marca</Link>
+        </section>
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+        <section aria-labelledby="promociones" className={`flex flex-col gap-4 p-6 ${card}`}>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 id="promociones" className={sectionTitle}>Tus promociones</h2>
+            <Link href="/comercio/dashboard/promotions" className={primaryButton}>Nueva promoción</Link>
           </div>
-        </div>
+          {!promotions.data && <LoadingState resource={promotions} label="tus promociones" />}
+          {promotions.data?.length === 0 && <p className="text-body-md text-lv-on-surface-variant">Aún no has creado promociones.</p>}
+          <ul className="divide-y divide-lv-outline-variant">
+            {promotions.data?.slice(0, 3).map((p) => (
+              <li key={p.id} className="flex items-center justify-between gap-4 py-3">
+                <div className="min-w-0">
+                  <p className="text-title-sm text-lv-on-surface wrap-anywhere">{p.title}</p>
+                  <p className="text-body-sm text-lv-on-surface-variant">{number(p.redemptions)} {p.redemptions === 1 ? "canje" : "canjes"}</p>
+                </div>
+                <PromotionStatus promotion={p} />
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section aria-labelledby="pasos" className={`flex flex-col gap-4 p-6 ${card}`}>
+          <h2 id="pasos" className={sectionTitle}>Próximos pasos</h2>
+          <ul className="divide-y divide-lv-outline-variant">
+            {nextSteps.map((s) => (
+              <li key={s.title} className="flex flex-col items-start gap-1 py-3 first:pt-0">
+                <p className="text-title-sm text-lv-on-surface">{s.title}</p>
+                <p className="text-body-md text-lv-on-surface-variant">{s.description}</p>
+                <Link href={s.href} className={textLink}>{s.action}</Link>
+              </li>
+            ))}
+          </ul>
+        </section>
       </div>
     </div>
   );
 }
 
-function MetricCard({ label, value, progress }: { label: string; value: string; progress: number }) {
+function MetricCard({ label, value, detail }: { label: string; value: string; detail: string }) {
   return (
-    <div className="rounded-2xl bg-white p-5 shadow-sm">
-      <p className="text-xs font-semibold uppercase tracking-wide text-black/40">{label}</p>
-      <p className="mt-2 text-2xl font-bold">{value}</p>
-      <div className="mt-3 h-1.5 rounded-full bg-black/10">
-        <div className="h-1.5 rounded-full bg-black" style={{ width: `${Math.max(Math.min(progress, 100), 4)}%` }} />
-      </div>
+    <div className={`flex flex-col gap-1 p-6 ${card}`}>
+      <p className="text-body-md text-lv-on-surface-variant">{label}</p>
+      <p className="font-display text-headline-lg tabular-nums text-lv-on-surface">{value}</p>
+      <p className="text-body-md text-lv-on-surface-variant">{detail}</p>
     </div>
   );
 }

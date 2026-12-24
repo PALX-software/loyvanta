@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import AuthFrame from "./portal/AuthFrame";
+import { card, field, fieldLabel, primaryButton, textLink } from "./portal/styles";
 import { ApiError, apiFetch } from "../lib/api";
 import { clearSession, replaceToken, tokenKey, useRoleSession } from "../lib/session";
 
@@ -51,11 +53,10 @@ function Form({ role, next }: { role: "admin" | "retailer"; next: string }) {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-mp-navy px-6">
-      <form onSubmit={handleSubmit} className="w-full max-w-sm rounded-2xl bg-white p-8 shadow-xl">
-        <p className="text-xs font-bold tracking-wide text-mp-navy/70">LOYVANTA</p>
-        <h1 className="mt-1 text-xl font-bold text-mp-navy">Crea tu contraseña</h1>
-        <p className="mt-1 text-sm text-mp-navy/70">
+    <AuthFrame headline="Protege tu cuenta">
+      <form onSubmit={handleSubmit} className={`p-6 sm:p-8 ${card}`}>
+        <h1 className="font-display text-headline-md text-lv-on-surface">Crea tu contraseña</h1>
+        <p className="mt-1 text-body-md text-lv-on-surface-variant">
           Entraste con una contraseña temporal. Elige una nueva que solo tú conozcas para continuar.
         </p>
 
@@ -64,21 +65,21 @@ function Form({ role, next }: { role: "admin" | "retailer"; next: string }) {
           <PasswordField id="new-password" label={`Contraseña nueva (mínimo ${MIN_LENGTH} caracteres)`} value={newPassword} onChange={setNewPassword} autoComplete="new-password" invalid={error?.field === "new"} />
           <PasswordField id="confirm-password" label="Confirma la contraseña nueva" value={confirm} onChange={setConfirm} autoComplete="new-password" invalid={error?.field === "confirm"} />
 
-          {error && <p id={ERROR_ID} role="alert" className="text-xs font-semibold text-red-600">{error.message}</p>}
+          {error && <p id={ERROR_ID} role="alert" className="text-body-md text-lv-error">{error.message}</p>}
 
           <button
             type="submit"
             disabled={saving}
-            className="w-full rounded-lg bg-mp-navy py-3 text-sm font-bold text-white transition hover:bg-mp-navy-light disabled:opacity-60"
+            className={`w-full ${primaryButton}`}
           >
             {saving ? "Guardando..." : "Guardar contraseña"}
           </button>
-          <button type="button" onClick={() => clearSession(role)} className="w-full text-xs font-semibold text-mp-navy/70 hover:text-mp-navy">
+          <button type="button" onClick={() => clearSession(role)} className={`w-full justify-center ${textLink}`}>
             Cerrar sesión
           </button>
         </div>
       </form>
-    </div>
+    </AuthFrame>
   );
 }
 
@@ -94,7 +95,7 @@ function PasswordField({ id, label, value, onChange, autoComplete, invalid }: {
 }) {
   return (
     <div>
-      <label htmlFor={id} className="text-xs font-semibold text-mp-navy/70">{label}</label>
+      <label htmlFor={id} className={fieldLabel}>{label}</label>
       <input
         id={id}
         type="password"
@@ -103,7 +104,7 @@ function PasswordField({ id, label, value, onChange, autoComplete, invalid }: {
         aria-invalid={invalid || undefined}
         aria-describedby={invalid ? ERROR_ID : undefined}
         onChange={(e) => onChange(e.target.value)}
-        className="mt-1 w-full rounded-lg border border-black/10 px-3.5 py-2.5 text-sm outline-none focus:border-mp-navy"
+        className={field}
       />
     </div>
   );

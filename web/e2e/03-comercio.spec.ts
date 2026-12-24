@@ -32,6 +32,7 @@ test.describe("Panel de comercio: registrar compra", () => {
     await expect(page.getByText(/Saldo total 2,400 pts/)).toBeVisible();
 
     await page.getByRole("button", { name: "Nueva compra" }).click();
+    await expect(page.getByLabel("Código de socio")).toBeFocused();
     await registerPurchase(page, FOLIO.toLowerCase());
     await expect(page.getByRole("heading", { name: "No se acreditaron puntos" })).toBeVisible();
     await expect(page.getByRole("alert").filter({ hasText: "Ticket ya registrado" })).toBeVisible();
@@ -44,6 +45,22 @@ test.describe("Panel de comercio: registrar compra", () => {
     await page.getByRole("button", { name: "Confirmar y acreditar puntos" }).click();
     await expect(page.getByRole("alert").filter({ hasText: "No encontramos al socio" })).toBeVisible();
   });
+});
+
+test("publica una promoción vigente hasta el final del día elegido y la pausa", async ({ page }) => {
+  await login(page, "comercio");
+  await page.getByRole("link", { name: "Promociones", exact: true }).click();
+  await page.getByRole("button", { name: "Nueva promoción" }).click();
+  await page.getByLabel("Título de la oferta").fill("Té de cortesía E2E");
+  await page.getByLabel("Costo en puntos").fill("90000");
+  await page.getByLabel("Descripción").fill("En la compra de un pan.");
+  await page.getByLabel("Vigencia hasta").fill("2031-05-20");
+  await page.getByRole("button", { name: "Publicar oferta" }).click();
+  const row = page.getByRole("row").filter({ hasText: "Té de cortesía E2E" });
+  await expect(row).toContainText("20 may 2031");
+  await expect(page.getByRole("button", { name: "Nueva promoción" })).toBeFocused();
+  await row.getByRole("button", { name: "Pausar" }).click();
+  await expect(row.getByRole("button", { name: "Reactivar" })).toBeVisible();
 });
 
 test("un comercio desactivado cierra la sesión del locatario y muestra el motivo", async ({ page, request }) => {

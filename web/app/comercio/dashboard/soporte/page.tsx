@@ -1,18 +1,28 @@
+import { ClockIcon, HeadsetIcon } from "../../../components/portal/icons";
+import { card, page } from "../../../components/portal/styles";
+import PageHeader from "../PageHeader";
+
+const items = [
+  { icon: HeadsetIcon, title: "Contacto de soporte", text: "Contacta a la administración de tu plaza." },
+  { icon: ClockIcon, title: "Horario de atención", text: "Lunes a viernes, 9:00 a 18:00" },
+];
+
 export default function SupportPage() {
   return (
-    <div className="mx-auto max-w-2xl px-8 py-10">
-      <h1 className="text-xl font-bold uppercase tracking-wide">Soporte</h1>
-      <p className="mt-2 text-sm text-black/50">¿Necesitas ayuda con tu cuenta de comercio en Loyvanta?</p>
-
-      <div className="mt-8 space-y-4">
-        <div className="rounded-2xl bg-white p-6 shadow-sm">
-          <p className="font-semibold">Contacto de soporte</p>
-          <p className="mt-1 text-sm text-black/50">Contacta a la administración de tu plaza.</p>
-        </div>
-        <div className="rounded-2xl bg-white p-6 shadow-sm">
-          <p className="font-semibold">Horario de atención</p>
-          <p className="mt-1 text-sm text-black/50">Lunes a viernes, 9:00 a 18:00</p>
-        </div>
+    <div className={page}>
+      <PageHeader title="Soporte" description="¿Necesitas ayuda con tu cuenta de comercio en Loyvanta?" />
+      <div className="grid gap-6 lg:grid-cols-2">
+        {items.map(({ icon: Icon, title, text }) => (
+          <section key={title} className={`flex items-start gap-4 p-6 ${card}`}>
+            <span className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-lv-md bg-lv-surface-variant text-lv-primary">
+              <Icon className="h-6 w-6" />
+            </span>
+            <div className="flex flex-col gap-1">
+              <h2 className="font-display text-headline-sm text-lv-on-surface">{title}</h2>
+              <p className="text-body-md text-lv-on-surface-variant">{text}</p>
+            </div>
+          </section>
+        ))}
       </div>
     </div>
   );

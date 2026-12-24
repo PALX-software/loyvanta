@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef } from "react";
 import { StorefrontIcon } from "../../components/portal/icons";
 import { focusRing } from "../../components/portal/styles";
+import { useNavScroll } from "../../components/portal/useNavScroll";
 import { useRoleSession } from "../../lib/session";
 import { initials, useMemberResource, WalletContext, type WalletData } from "./memberData";
 
@@ -33,14 +33,7 @@ function MemberDashboard({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const wallet = useMemberResource<WalletData>("/wallet", pathname);
   const profile = wallet.data;
-  const navRef = useRef<HTMLElement>(null);
-
-  // En pantallas angostas la navegación se desliza: la sección actual queda siempre a la vista.
-  useEffect(() => {
-    const nav = navRef.current;
-    const current = nav?.querySelector<HTMLElement>('[aria-current="page"]');
-    if (nav && current) nav.scrollLeft = current.offsetLeft - nav.offsetLeft - (nav.clientWidth - current.offsetWidth) / 2;
-  }, [pathname]);
+  const navRef = useNavScroll(pathname);
 
   return (
     <div className="flex min-h-screen flex-col bg-lv-background">

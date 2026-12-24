@@ -2,16 +2,22 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import PlazaName from "../../components/PlazaName";
-import { clearSession, RETAILER_TOKEN_KEY, useRoleSession } from "../../lib/session";
+import { ChartIcon, ChatIcon, HelpIcon, LogoutIcon, ReceiptIcon, StorefrontIcon, TagIcon } from "../../components/portal/icons";
+import { focusRing } from "../../components/portal/styles";
+import { useNavScroll } from "../../components/portal/useNavScroll";
+import { RETAILER_TOKEN_KEY } from "../../lib/api";
+import { useSessionPlaza } from "../../lib/plaza";
+import { useApiResource } from "../../lib/resource";
+import { clearSession, useRoleSession } from "../../lib/session";
+import { StoreContext } from "./PageHeader";
 
 const navItems = [
-  { href: "/comercio/dashboard", icon: "📊", label: "Analíticas" },
-  { href: "/comercio/dashboard/compras", icon: "🧾", label: "Registrar compra" },
-  { href: "/comercio/dashboard/promotions", icon: "📣", label: "Promociones" },
-  { href: "/comercio/dashboard/perfil", icon: "🏬", label: "Perfil de marca" },
-  { href: "/comercio/dashboard/asistente", icon: "✦", label: "Asistente" },
-  { href: "/comercio/dashboard/soporte", icon: "🎧", label: "Soporte" },
+  { href: "/comercio/dashboard", icon: ChartIcon, label: "Analíticas" },
+  { href: "/comercio/dashboard/compras", icon: ReceiptIcon, label: "Registrar compra" },
+  { href: "/comercio/dashboard/promotions", icon: TagIcon, label: "Promociones" },
+  { href: "/comercio/dashboard/perfil", icon: StorefrontIcon, label: "Perfil de marca" },
+  { href: "/comercio/dashboard/asistente", icon: ChatIcon, label: "Asistente" },
+  { href: "/comercio/dashboard/soporte", icon: HelpIcon, label: "Soporte" },
 ];
 
 function isActive(pathname: string, href: string, root = "/comercio/dashboard") {
@@ -25,88 +31,83 @@ export default function ComercioShell({ children }: { children: React.ReactNode 
   return <ComercioDashboard>{children}</ComercioDashboard>;
 }
 
+function logout() {
+  clearSession("retailer");
+}
+
+function Brand() {
+  return (
+    <Link href="/comercio/dashboard" className={`flex items-center gap-2 rounded-lv-md ${focusRing}`}>
+      <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lv-md bg-lv-primary text-lv-on-primary">
+        <StorefrontIcon className="h-5 w-5" />
+      </span>
+      <span className="flex flex-col">
+        <span className="font-display text-title-lg text-lv-on-surface">Loyvanta</span>
+        <span className="text-body-sm text-lv-on-surface-variant">Panel de comercio</span>
+      </span>
+    </Link>
+  );
+}
+
 function ComercioDashboard({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-
-  function logout() {
-    clearSession("retailer");
-  }
+  const navRef = useNavScroll(pathname);
+  const plaza = useSessionPlaza(RETAILER_TOKEN_KEY);
+  const store = useApiResource<{ store: { name: string } }>("retailer", "/retailer/me").data?.store.name ?? null;
 
   return (
-    <div className="flex min-h-screen bg-mp-surface text-black">
-      <aside className="hidden w-64 shrink-0 flex-col border-r border-black/5 bg-white px-6 py-8 md:flex">
-        <div>
-          <p className="text-xl font-black tracking-tight">LOYVANTA</p>
-          <p className="text-[11px] text-black/40">Panel de marca</p>
-        </div>
-
-        <nav className="mt-10 space-y-1">
-          {navItems.map((item) => {
-            const active = isActive(pathname, item.href);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold uppercase tracking-wide transition ${
-                  active ? "bg-mp-surface text-black" : "text-black/40 hover:text-black"
-                }`}
-                style={{ fontSize: 12 }}
-              >
-                <span className="text-base">{item.icon}</span>
-                {item.label}
-              </Link>
-            );
-          })}
-        </nav>
-
-        <div className="mt-auto space-y-4 pt-10">
-          <button onClick={logout} className="flex items-center gap-2 text-sm font-semibold text-black/40 hover:text-black">
-            ↪ Cerrar sesión
+    <div className="flex min-h-screen flex-col bg-lv-background text-lv-on-surface md:flex-row">
+      <aside className="sticky top-0 z-30 flex flex-col border-b border-lv-outline-variant bg-lv-surface-container-lowest md:h-screen md:w-64 md:shrink-0 md:overflow-y-auto md:border-b-0 md:border-r md:px-5 md:py-6">
+        <div className="flex items-center justify-between gap-4 px-4 py-2 md:p-0">
+          <Brand />
+          <button
+            type="button"
+            onClick={logout}
+            aria-label="Cerrar sesión"
+            className={`inline-flex h-11 w-11 items-center justify-center rounded-lv-md text-lv-on-surface-variant hover:bg-lv-surface-container-low md:hidden ${focusRing}`}
+          >
+            <LogoutIcon className="h-5 w-5" />
           </button>
         </div>
-      </aside>
 
-      <div className="min-w-0 flex-1">
-        <header className="flex items-center justify-between gap-4 border-b border-black/5 bg-white px-4 py-5 md:px-8">
-          <p className="text-base font-bold tracking-wide md:text-lg">
-            PANEL DEL LOCATARIO
-            <PlazaName tokenKey={RETAILER_TOKEN_KEY} className="ml-3 text-sm font-semibold tracking-normal text-black/60" />
-          </p>
-          <div className="flex items-center gap-3 text-black/50 md:gap-5">
-            <span>🔔</span>
-            <span>⚙️</span>
-            <Link href="/comercio/dashboard/soporte" className="hidden text-sm font-semibold hover:text-black sm:inline">Ayuda</Link>
-            <button
-              onClick={logout}
-              title="Cerrar sesión"
-              aria-label="Cerrar sesión (RT)"
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-black text-xs font-bold text-white"
-            >
-              RT
-            </button>
-          </div>
-        </header>
-
-        <nav className="flex gap-1 overflow-x-auto border-b border-black/5 bg-white px-4 py-2 md:hidden">
-          {navItems.map((item) => {
-            const active = isActive(pathname, item.href);
+        <nav
+          ref={navRef}
+          aria-label="Navegación principal"
+          className="flex gap-1 overflow-x-auto border-t border-lv-outline-variant px-4 py-2 md:mt-8 md:flex-col md:overflow-visible md:border-0 md:p-0"
+        >
+          {navItems.map(({ href, icon: Icon, label }) => {
+            const active = isActive(pathname, href);
             return (
               <Link
-                key={item.href}
-                href={item.href}
-                className={`flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition uppercase tracking-wide ${
-                  active ? "bg-mp-surface text-black" : "text-black/40 hover:text-black"
+                key={href}
+                href={href}
+                aria-current={active ? "page" : undefined}
+                className={`flex min-h-11 shrink-0 items-center gap-2 rounded-lv-md px-3 text-label-lg transition-colors duration-150 ease-state-change md:gap-3 ${focusRing} ${
+                  active
+                    ? "bg-lv-surface-variant text-lv-primary"
+                    : "text-lv-on-surface-variant hover:bg-lv-surface-container-low hover:text-lv-on-surface"
                 }`}
               >
-                <span>{item.icon}</span>
-                {item.label}
+                <Icon className="h-5 w-5 shrink-0" />
+                {label}
               </Link>
             );
           })}
         </nav>
 
-        <main>{children}</main>
-      </div>
+        <button
+          type="button"
+          onClick={logout}
+          className={`mt-auto hidden min-h-11 items-center gap-3 rounded-lv-md px-3 text-label-lg text-lv-on-surface-variant hover:bg-lv-surface-container-low hover:text-lv-on-surface md:flex ${focusRing}`}
+        >
+          <LogoutIcon className="h-5 w-5" />
+          Cerrar sesión
+        </button>
+      </aside>
+
+      <main className="min-w-0 flex-1">
+        <StoreContext.Provider value={{ store, plaza: plaza?.name ?? null }}>{children}</StoreContext.Provider>
+      </main>
     </div>
   );
 }

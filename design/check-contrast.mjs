@@ -61,6 +61,7 @@ const pairs = [
   ["primary", "surfaceContainerLowest", 4.5, "enlaces y puntos ganados"],
   ["success", "surfaceContainerLowest", 4.5, "canje confirmado en el diálogo de cupones"],
   ["onErrorContainer", "errorContainer", 4.5, "aviso de error del asistente"],
+  ["onSurfaceVariant", "surfaceVariant", 4.5, "saldo y nivel en la tarjeta de compra registrada"],
   ["secondaryContainer", "primaryContainer", 3, "barra de progreso de nivel"],
   ["primary", "surfaceContainerHighest", 3, "barra de progreso de recompensas"],
 ];

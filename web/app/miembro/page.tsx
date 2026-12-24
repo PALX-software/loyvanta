@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { StorefrontIcon } from "../components/portal/icons";
+import AuthFrame from "../components/portal/AuthFrame";
 import { card, field, fieldLabel, primaryButton, textLink } from "../components/portal/styles";
 import SessionNotice from "../components/SessionNotice";
 import { loginErrorMessage } from "../lib/loginError";
@@ -57,95 +57,82 @@ export default function MemberLoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-lv-background">
-      <header className="bg-lv-primary px-8 pb-24 pt-8 text-lv-on-primary sm:pt-12">
-        <div className="mx-auto w-full max-w-sm">
-          <p className="flex items-center gap-2 font-display text-title-lg">
-            <span className="inline-flex h-9 w-9 items-center justify-center rounded-lv-md bg-lv-primary-container text-lv-on-primary-container">
-              <StorefrontIcon className="h-5 w-5" />
-            </span>
-            Loyvanta
-          </p>
-          <p className="mt-6 font-display text-headline-lg-mobile sm:text-headline-lg">Suma puntos en los locales participantes</p>
-        </div>
-      </header>
-      <main className="mx-auto -mt-16 w-full max-w-md px-4 pb-12">
-        <form onSubmit={handleSubmit} className={`p-6 sm:p-8 ${card}`}>
-          <h1 className="font-display text-headline-md text-lv-on-surface">Mi membresía</h1>
-          <p className="mt-1 text-body-md text-lv-on-surface-variant">Accede a tus puntos, beneficios y recompensas.</p>
+    <AuthFrame headline="Suma puntos en los locales participantes">
+      <form onSubmit={handleSubmit} className={`p-6 sm:p-8 ${card}`}>
+        <h1 className="font-display text-headline-md text-lv-on-surface">Mi membresía</h1>
+        <p className="mt-1 text-body-md text-lv-on-surface-variant">Accede a tus puntos, beneficios y recompensas.</p>
 
-          <SessionNotice />
+        <SessionNotice />
 
-          <div className="mt-6 space-y-4">
-            <div>
-              <label htmlFor="login-plaza" className={fieldLabel}>Plaza</label>
-              <select
-                id="login-plaza"
-                value={plazaSlug}
-                onChange={(e) => {
-                  setPlazaSlug(e.target.value);
-                  if (e.target.value) setUnavailable(false);
-                }}
-                disabled={!plazas.plazas || plazas.plazas.length === 0}
-                aria-describedby={unavailable ? "login-plaza-unavailable" : undefined}
-                className={field}
-              >
-                <option value="">{plazas.plazas ? "Elige tu plaza" : "Cargando plazas…"}</option>
-                {plazas.plazas?.map((p) => (
-                  <option key={p.slug} value={p.slug}>
-                    {p.city ? `${p.name} · ${p.city}` : p.name}
-                  </option>
-                ))}
-              </select>
-              {unavailable && (
-                <p id="login-plaza-unavailable" role="status" className="mt-1 text-body-md text-lv-error">
-                  La plaza que elegiste ya no está disponible. Elige otra o comunícate con la administración de tu plaza.
-                </p>
-              )}
-              {plazas.plazas?.length === 0 && (
-                <p role="status" className="mt-1 text-body-md text-lv-on-surface-variant">Todavía no hay plazas disponibles.</p>
-              )}
-              {plazas.failed && (
-                <p role="alert" className="mt-1 text-body-md text-lv-error">
-                  No pudimos cargar las plazas.{" "}
-                  <button type="button" onClick={plazas.reload} className={`${textLink} underline`}>Reintentar</button>
-                </p>
-              )}
-              <p className="mt-1 text-body-md text-lv-on-surface-variant">Tu cuenta y tus puntos son de la plaza donde te registraste.</p>
-            </div>
-            <div>
-              <label htmlFor="login-email" className={fieldLabel}>Correo</label>
-              <input
-                id="login-email"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className={field}
-              />
-            </div>
-            <div>
-              <label htmlFor="login-password" className={fieldLabel}>Contraseña</label>
-              <input
-                id="login-password"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className={field}
-              />
-            </div>
-
-            {error && <p role="alert" className="text-body-md text-lv-error">{error}</p>}
-
-            <button
-              type="submit"
-              disabled={loading}
-              className={`w-full ${primaryButton}`}
+        <div className="mt-6 space-y-4">
+          <div>
+            <label htmlFor="login-plaza" className={fieldLabel}>Plaza</label>
+            <select
+              id="login-plaza"
+              value={plazaSlug}
+              onChange={(e) => {
+                setPlazaSlug(e.target.value);
+                if (e.target.value) setUnavailable(false);
+              }}
+              disabled={!plazas.plazas || plazas.plazas.length === 0}
+              aria-describedby={unavailable ? "login-plaza-unavailable" : undefined}
+              className={field}
             >
-              {loading ? "Ingresando..." : "Ingresar"}
-            </button>
+              <option value="">{plazas.plazas ? "Elige tu plaza" : "Cargando plazas…"}</option>
+              {plazas.plazas?.map((p) => (
+                <option key={p.slug} value={p.slug}>
+                  {p.city ? `${p.name} · ${p.city}` : p.name}
+                </option>
+              ))}
+            </select>
+            {unavailable && (
+              <p id="login-plaza-unavailable" role="status" className="mt-1 text-body-md text-lv-error">
+                La plaza que elegiste ya no está disponible. Elige otra o comunícate con la administración de tu plaza.
+              </p>
+            )}
+            {plazas.plazas?.length === 0 && (
+              <p role="status" className="mt-1 text-body-md text-lv-on-surface-variant">Todavía no hay plazas disponibles.</p>
+            )}
+            {plazas.failed && (
+              <p role="alert" className="mt-1 text-body-md text-lv-error">
+                No pudimos cargar las plazas.{" "}
+                <button type="button" onClick={plazas.reload} className={`${textLink} underline`}>Reintentar</button>
+              </p>
+            )}
+            <p className="mt-1 text-body-md text-lv-on-surface-variant">Tu cuenta y tus puntos son de la plaza donde te registraste.</p>
           </div>
-        </form>
-      </main>
-    </div>
+          <div>
+            <label htmlFor="login-email" className={fieldLabel}>Correo</label>
+            <input
+              id="login-email"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className={field}
+            />
+          </div>
+          <div>
+            <label htmlFor="login-password" className={fieldLabel}>Contraseña</label>
+            <input
+              id="login-password"
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className={field}
+            />
+          </div>
+
+          {error && <p role="alert" className="text-body-md text-lv-error">{error}</p>}
+
+          <button
+            type="submit"
+            disabled={loading}
+            className={`w-full ${primaryButton}`}
+          >
+            {loading ? "Ingresando..." : "Ingresar"}
+          </button>
+        </div>
+      </form>
+    </AuthFrame>
   );
 }
