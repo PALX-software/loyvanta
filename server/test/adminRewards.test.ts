@@ -30,7 +30,7 @@ describe("recompensas del catálogo", () => {
     expect(ofStore.store).toMatchObject({ id: store.id });
 
     const token = await member(100);
-    expect(await catalog(token)).toMatchObject([{ id: general.id, unlocked: true }, { id: ofStore.id, pointsToUnlock: 100 }]);
+    expect(await catalog(token)).toMatchObject([{ id: general.id, unlocked: true, value: "1 café" }, { id: ofStore.id, pointsToUnlock: 100 }]);
     await claim(token, general.id).expect(201);
     expect((await list(admin)).find((r: { id: string }) => r.id === general.id)).toMatchObject({ claimed: 1 });
   });
@@ -50,11 +50,35 @@ describe("recompensas del catálogo", () => {
     await api().post(`/admin/rewards/${id}/withdraw`).set(bearer(admin)).expect(404);
   });
 
+  it("un reintento no duplica la recompensa y se puede repetir después de retirarla", async () => {
+    const admin = await createAdmin();
+    const same = { expiresAt: inDays(5) };
+    const statuses = (await Promise.all([create(admin, same), create(admin, same)])).map((r) => r.status).sort();
+    expect(statuses).toEqual([201, 409]);
+    const [published] = await list(admin);
+    await api().post(`/admin/rewards/${published.id}/withdraw`).set(bearer(admin)).expect(200);
+    await create(admin, same).expect(201);
+  });
+
+  it("no publica más recompensas de las que ve el socio", async () => {
+    const admin = await createAdmin();
+    const { id, ...first } = (await create(admin).expect(201)).body;
+    const { plazaId } = await prisma.coupon.findUniqueOrThrow({ where: { id } });
+    const { title, description, type, value, expiresAt } = first;
+    await prisma.coupon.createMany({
+      data: Array.from({ length: 49 }, (_, i) => ({ title: `${title} ${i}`, description, type, value, expiresAt, pointsCost: 200, plazaId })),
+    });
+    expect((await create(admin, { title: "Otra" }).expect(409)).body.error).toMatch(/50 recompensas/);
+    await api().post(`/admin/rewards/${id}/withdraw`).set(bearer(admin)).expect(200);
+    await create(admin, { title: "Otra" }).expect(201);
+    expect(await catalog(await member(0))).toHaveLength(50);
+  });
+
   it("rechaza datos inválidos y campos ajenos", async () => {
     const admin = await createAdmin();
     for (const bad of [
       { title: " " }, { description: "" }, { type: "OTRO" }, { value: "" }, { pointsCost: 0 }, { pointsCost: 1.5 },
-      { pointsCost: 1_000_001 }, { expiresAt: inDays(-3) }, { expiresAt: "ayer" }, { plazaId: "otra" }, { id: "promo_x" },
+      { pointsCost: 1_000_001 }, { expiresAt: inDays(-3) }, { expiresAt: "ayer" }, { expiresAt: "+020000-01-01T00:00:00Z" }, { plazaId: "otra" }, { id: "promo_x" },
     ]) await create(admin, bad).expect(400);
     expect(await prisma.coupon.count()).toBe(0);
   });

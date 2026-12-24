@@ -5,7 +5,7 @@ import { flushSync } from "react-dom";
 import PageHeader from "../../../components/portal/PageHeader";
 import TextField from "../../../components/portal/TextField";
 import { amberPill, card, dangerButton, field, fieldLabel, greenPill, outlineButton, outlinePill, page, primaryButton, sectionTitle } from "../../../components/portal/styles";
-import { ADMIN_TOKEN_KEY, apiFetch } from "../../../lib/api";
+import { ADMIN_TOKEN_KEY, ApiError, apiFetch, errorText } from "../../../lib/api";
 import { LoadingState, useApiResource } from "../../../lib/resource";
 
 interface Reward {
@@ -13,7 +13,7 @@ interface Reward {
   title: string;
   description: string;
   value: string;
-  /** null: retirada del catálogo. */
+  /** null: no se ofrece por puntos (retirada, o cupón que nunca tuvo costo). */
   pointsCost: number | null;
   expiresAt: string;
   store: { id: string; name: string; active: boolean } | null;
@@ -36,7 +36,7 @@ function localToday() {
 const isExpired = (r: Reward) => new Date(r.expiresAt) < new Date();
 
 function RewardStatus({ reward }: { reward: Reward }) {
-  if (reward.pointsCost === null) return <span className={outlinePill}>Retirada</span>;
+  if (reward.pointsCost === null) return <span className={outlinePill}>Fuera del catálogo</span>;
   if (isExpired(reward)) return <span className={amberPill}>Vencida</span>;
   if (reward.store && !reward.store.active) return <span className={outlinePill}>Local inactivo</span>;
   return <span className={greenPill}>En el catálogo</span>;
@@ -61,7 +61,7 @@ export default function RecompensasPage() {
     newButton.current?.focus();
   }
 
-  async function run(action: () => Promise<unknown>, success: string, failure: string) {
+  async function run(action: () => Promise<unknown>, success: string) {
     setError(null);
     setDone(null);
     setSaving(true);
@@ -71,7 +71,9 @@ export default function RecompensasPage() {
       resource.reload();
       return true;
     } catch (err) {
-      setError(err instanceof Error ? err.message : failure);
+      setError(errorText(err));
+      // Sin respuesta, pudo haberse aplicado: la lista muestra lo que quedó.
+      if (!(err instanceof ApiError)) resource.reload();
       return false;
     } finally {
       setSaving(false);
@@ -92,8 +94,7 @@ export default function RecompensasPage() {
             expiresAt: new Date(`${form.expiresAt}T23:59:59`).toISOString(),
           }),
         }),
-      `«${form.title}» ya está en el catálogo.`,
-      "No se pudo publicar la recompensa."
+      `«${form.title}» ya está en el catálogo.`
     );
     if (!created) return;
     setForm(emptyForm);
@@ -103,10 +104,16 @@ export default function RecompensasPage() {
   async function withdraw(reward: Reward) {
     await run(
       () => apiFetch(`/admin/rewards/${reward.id}/withdraw`, ADMIN_TOKEN_KEY, { method: "POST" }),
-      `«${reward.title}» se retiró del catálogo.`,
-      "No se pudo retirar la recompensa."
+      `«${reward.title}» se retiró del catálogo.`
     );
-    setConfirming(null);
+    // La lista se recarga: el foco va al aviso con el resultado, que permanece.
+    stopConfirming("aviso-recompensas");
+  }
+
+  function stopConfirming(focusId: string) {
+    // La confirmación desaparece con el foco dentro: se lleva a un elemento que sigue en la página.
+    flushSync(() => setConfirming(null));
+    document.getElementById(focusId)?.focus();
   }
 
   return (
@@ -146,7 +153,7 @@ export default function RecompensasPage() {
           </label>
           <TextField label="Qué recibe el socio" placeholder={TYPES.find((t) => t.value === form.type)?.example} value={form.value} onChange={set("value")} maxLength={40} required />
           <TextField label="Costo en puntos" type="number" min="1" max="1000000" value={form.pointsCost} onChange={set("pointsCost")} required />
-          <TextField label="Vigencia hasta" type="date" min={localToday()} value={form.expiresAt} onChange={set("expiresAt")} required />
+          <TextField label="Vigencia hasta" type="date" min={localToday()} max="9999-12-31" value={form.expiresAt} onChange={set("expiresAt")} required />
           <div className="flex flex-wrap gap-3 sm:col-span-2">
             <button type="submit" disabled={saving} className={primaryButton}>{saving ? "Publicando…" : "Publicar recompensa"}</button>
             <button type="button" onClick={closeForm} className={outlineButton}>Cancelar</button>
@@ -154,8 +161,10 @@ export default function RecompensasPage() {
         </form>
       )}
 
-      {error && <p role="alert" className="text-body-md text-lv-error">{error}</p>}
-      <p role="status" className="text-body-md text-lv-primary empty:hidden">{done}</p>
+      <div id="aviso-recompensas" tabIndex={-1} className="text-body-md outline-none">
+        {error && <p role="alert" className="text-lv-error">{error}</p>}
+        <p role="status" className="text-lv-primary empty:hidden">{done}</p>
+      </div>
 
       {!rewards ? (
         <div className={`p-6 ${card}`}><LoadingState resource={resource} label="las recompensas" /></div>
@@ -183,12 +192,12 @@ export default function RecompensasPage() {
                   <div role="group" aria-label={`Retirar ${r.title}`} className="mt-auto flex flex-col gap-3">
                     <p className="text-body-md text-lv-on-surface">No podrás volver a publicarla. Los cupones ya entregados siguen vigentes.</p>
                     <div className="flex flex-wrap justify-end gap-3">
-                      <button type="button" autoFocus onClick={() => setConfirming(null)} className={outlineButton}>Conservar</button>
+                      <button type="button" autoFocus onClick={() => stopConfirming(`retirar-${r.id}`)} className={outlineButton}>Conservar</button>
                       <button type="button" disabled={saving} onClick={() => withdraw(r)} className={dangerButton}>Sí, retirar</button>
                     </div>
                   </div>
                 ) : (
-                  <button type="button" onClick={() => setConfirming(r.id)} aria-label={`Retirar ${r.title}`} className={`mt-auto self-end ${outlineButton}`}>Retirar</button>
+                  <button id={`retirar-${r.id}`} type="button" onClick={() => setConfirming(r.id)} aria-label={`Retirar ${r.title}`} className={`mt-auto self-end ${outlineButton}`}>Retirar</button>
                 )
               )}
             </li>

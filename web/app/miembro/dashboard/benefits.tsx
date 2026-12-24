@@ -20,6 +20,7 @@ export function RewardCard({ reward, points, refreshList }: { reward: Reward; po
           </span>
         </div>
         <h3 className="font-display text-headline-sm text-lv-on-surface">{reward.title}</h3>
+        {reward.value && <span className={`self-start ${amberPill}`}>{reward.value}</span>}
         <p className="text-body-md text-lv-on-surface-variant">{reward.description}</p>
         <p className="text-body-sm text-lv-on-surface-variant">Vence el {shortDate(reward.expiresAt)}</p>
       </div>

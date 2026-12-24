@@ -25,9 +25,16 @@ test("la plaza publica una recompensa, el socio la ve y la plaza la retira", asy
   await member.getByRole("link", { name: "Campañas" }).click();
   await expect(member.getByText("Taza de colección").first()).toBeVisible();
 
-  await item.getByRole("button", { name: "Retirar Taza de colección" }).click();
+  await expect(member.getByText("1 taza").first()).toBeVisible();
+
+  const withdraw = item.getByRole("button", { name: "Retirar Taza de colección" });
+  await withdraw.click();
+  await item.getByRole("button", { name: "Conservar" }).click();
+  await expect(withdraw).toBeFocused();
+  await withdraw.click();
   await item.getByRole("button", { name: "Sí, retirar" }).click();
-  await expect(item).toContainText("Retirada");
+  await expect(item).toContainText("Fuera del catálogo");
+  await expect(page.locator("#aviso-recompensas")).toBeFocused();
   await member.reload();
   await expect(member.getByRole("heading", { level: 1 })).toBeVisible();
   await member.waitForLoadState("networkidle");
@@ -46,6 +53,8 @@ test("la plaza cambia la ubicación de un local", async ({ page }) => {
   await coordinates.fill("19.0414, -98.2063");
   await page.getByRole("button", { name: "Guardar ubicación" }).click();
   await expect(coordinates).toHaveCount(0);
-  await page.getByRole("button", { name: "Cambiar ubicación de Óptica Clara" }).click();
+  const change = page.getByRole("button", { name: "Cambiar ubicación de Óptica Clara" });
+  await expect(change).toBeFocused();
+  await change.click();
   await expect(coordinates).toHaveValue("19.041400, -98.206300");
 });

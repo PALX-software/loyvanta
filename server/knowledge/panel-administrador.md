@@ -16,7 +16,7 @@ El administrador da de alta locatarios, con su categoría, ubicación y factor d
 Para que los socios puedan hacer check-in en un local, la administración captura sus coordenadas al darlo de alta o después, en Locatarios, con «Agregar ubicación».
 
 # Recompensas del catálogo
-En /admin/dashboard/recompensas la administración publica lo que los socios pueden obtener con puntos: título, descripción, tipo, qué recibe el socio, costo en puntos, vigencia y si se usa en un local o en toda la plaza. Una recompensa publicada no se edita; se puede retirar, y los cupones ya entregados siguen vigentes. Las promociones las crean los locatarios y se ven en Campañas.
+En /admin/dashboard/recompensas la administración publica lo que los socios pueden obtener con puntos: título, descripción, tipo, qué recibe el socio, costo en puntos, vigencia y si se usa en un local o en toda la plaza. Una recompensa publicada no se edita; se puede retirar, y los cupones ya entregados siguen vigentes. Puede haber hasta 50 vigentes a la vez. Las promociones las crean los locatarios y se ven en Campañas.
 
 # Alertas de actividad y límites diarios
 En /admin/dashboard/alertas se revisan las compras que alcanzaron un límite diario, los registros repetidos en poco tiempo y los tickets de monto alto. Los límites diarios se miden en pesos gastados por socio (sin importar la tasa de puntos del local): por defecto $150,000 MXN por local, $300,000 MXN en toda la plaza y 10 compras por local al día; operaciones puede ajustarlos. Al locatario solo se le muestra un mensaje genérico. Al marcar una alerta como revisada o reabrirla queda registrado qué administrador lo hizo y cuándo.

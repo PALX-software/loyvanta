@@ -8,6 +8,7 @@ import { plazaWeekdayAndHour } from "../lib/fraud";
 import { AuthedRequest, requireRole } from "../middleware/auth";
 import { plazaOf, scoped } from "../lib/tenant";
 import { expiresAtSchema } from "../lib/expiry";
+import { COUPON_REWARDS_LIMIT } from "./wallet";
 import { imageUrlSchema } from "../lib/imageStorage";
 
 const router = Router();
@@ -265,11 +266,23 @@ router.post("/rewards", async (req: AuthedRequest, res) => {
     const store = await db.store.findFirst({ where: { id: storeId, active: true }, select: { id: true } });
     if (!store) return res.status(404).json({ error: "Elige un local activo de tu plaza." });
   }
-  const reward = await db.coupon.create({
-    data: { ...data, plazaId: plazaOf(req), storeId: storeId ?? null, expiresAt: new Date(expiresAt) },
-    include: REWARD_INCLUDE,
+  const plazaId = plazaOf(req);
+  const row = { ...data, storeId: storeId ?? null, expiresAt: new Date(expiresAt) };
+  const result = await db.$transaction(async (tx) => {
+    // One publication at a time per plaza, so a retry or a double click cannot skip these checks.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('catalog'), hashtext(${plazaId}))`;
+    if (await tx.coupon.findFirst({ where: { ...row, ...OWN_REWARD }, select: { id: true } })) {
+      return { error: "Ya publicaste una recompensa igual. Revisa tu catálogo." };
+    }
+    // Members see at most this many rewards: more would be published but never shown.
+    const live = await tx.coupon.count({ where: { ...OWN_REWARD, pointsCost: { gt: 0 }, expiresAt: { gt: new Date() } } });
+    if (live >= COUPON_REWARDS_LIMIT) {
+      return { error: `Ya tienes ${COUPON_REWARDS_LIMIT} recompensas vigentes, el máximo. Retira una para publicar otra.` };
+    }
+    return { reward: await tx.coupon.create({ data: { ...row, plazaId }, include: REWARD_INCLUDE }) };
   });
-  res.status(201).json(rewardBody(reward));
+  if (!result.reward) return res.status(409).json({ error: result.error });
+  res.status(201).json(rewardBody(result.reward));
 });
 
 router.post("/rewards/:id/withdraw", async (req: AuthedRequest, res) => {
