@@ -190,6 +190,23 @@ describe("aviso de renovación", () => {
     expect((await run()).body).toMatchObject({ sent: 2, failed: 0 });
   });
 
+  it("un plan con el último pago rechazado también se avisa antes del siguiente cobro", async () => {
+    const sub = await plan(6);
+    await prisma.businessSubscription.update({ where: { id: sub.id }, data: { status: "PAST_DUE", currentPeriodEnd: inDays(-25) } });
+    // El último cobro aprobado fue hace casi dos meses: sigue atrasado después de leerlo.
+    preapprovals.pre1 = { ...preapprovals.pre1, summarized: { charged_quantity: 1, last_charged_date: inDays(-56).toISOString() } };
+    expect((await run()).body).toMatchObject({ sent: 1, failed: 0 });
+    expect((await prisma.businessSubscription.findUniqueOrThrow({ where: { id: sub.id } })).status).toBe("PAST_DUE");
+    expect((await run()).body).toMatchObject({ sent: 0, failed: 0 });
+  });
+
+  it("la plataforma no ofrece enviar lo que aún no toca ni enseña cobros lejanos", async () => {
+    const sub = await plan(9);
+    expect((await list()).renewals).toMatchObject([{ due: false, late: false }]);
+    await prisma.businessSubscription.update({ where: { id: sub.id }, data: { status: "PAST_DUE", currentPeriodEnd: inDays(-5), nextChargeAt: inDays(20) } });
+    expect((await list()).renewals).toEqual([]);
+  });
+
   it("avisa la fecha del cobro que informa Mercado Pago, aunque no sea el fin del plan", async () => {
     await plan(9);
     const soon = inDays(6);

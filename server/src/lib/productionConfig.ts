@@ -65,7 +65,8 @@ export function assertProductionEnvironment(env: NodeJS.ProcessEnv = process.env
     throw new Error("BUSINESS_BILLING=on needs the published terms: BUSINESS_TERMS_VERSION and BUSINESS_TERMS_URL (https).");
   }
   // Every renewal must be announced by e-mail; a daily job sends the notices.
-  if (env.JOBS_SECRET && env.JOBS_SECRET.length < 32) throw new Error("JOBS_SECRET needs at least 32 characters.");
+  // Un salto de línea guardado con el secreto haría que la tarea recibiera siempre 401.
+  if (env.JOBS_SECRET && !/^\S{32,}$/.test(env.JOBS_SECRET)) throw new Error("JOBS_SECRET needs at least 32 characters, without spaces or line breaks.");
   if ((env.SMTP_URL || env.MAIL_FROM) && !isMailConfigured(env)) {
     throw new Error("Set both SMTP_URL (smtp:// or smtps://, with special characters escaped as %XX) and MAIL_FROM (an e-mail address) to send mail.");
   }

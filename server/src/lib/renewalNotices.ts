@@ -25,6 +25,9 @@ const OVERDUE_DAYS = 35;
 
 const after = (date: Date, ms: number) => new Date(date.getTime() + ms);
 
+/** Un plan con un pago rechazado también se vuelve a cobrar: Mercado Pago no lo cancela solo. */
+const RENEWING_STATUS = ["ACTIVE", "PAST_DUE"];
+
 /**
  * Lo que puede renovarse pronto según lo último que se supo. Incluye fechas ya vencidas: si se
  * perdió el aviso del último cobro, la fecha guardada es la del periodo anterior.
@@ -32,7 +35,7 @@ const after = (date: Date, ms: number) => new Date(date.getTime() + ms);
 function renewing(now: Date, days: number): Prisma.BusinessSubscriptionWhereInput {
   const range = { gt: after(now, -OVERDUE_DAYS * DAY_MS), lte: after(now, days * DAY_MS) };
   return {
-    status: { in: ["ACTIVE", "PAST_DUE"] },
+    status: { in: RENEWING_STATUS },
     cancelAtPeriodEnd: false,
     providerSubscriptionId: { not: null },
     OR: [{ nextChargeAt: range }, { currentPeriodEnd: range }, { nextChargeAt: null, currentPeriodEnd: null }],
@@ -57,7 +60,7 @@ async function claim(sub: BusinessSubscription, renewsAt: Date, recipients: stri
     await tx.$queryRaw`SELECT id FROM "BusinessSubscription" WHERE id = ${sub.id} FOR UPDATE`;
     const now = new Date();
     // Se pudo cancelar mientras tanto.
-    if (!(await tx.businessSubscription.count({ where: { id: sub.id, status: "ACTIVE", cancelAtPeriodEnd: false } }))) return null;
+    if (!(await tx.businessSubscription.count({ where: { id: sub.id, status: { in: RENEWING_STATUS }, cancelAtPeriodEnd: false } }))) return null;
     const last = await tx.businessRenewalNotice.findFirst({
       where: { subscriptionId: sub.id, renewsAt: sameRenewal(renewsAt) },
       orderBy: { claimedAt: "desc" },
@@ -75,14 +78,14 @@ const longDate = (date: Date) =>
 const pesos = (cents: number) =>
   `$${(cents / 100).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MXN`;
 
-export function renewalMail(input: { plan: string; period: string; amountCents: number; renewsAt: Date; keptUntil: Date; name: string; isStore: boolean }): Omit<Mail, "to"> {
+export function renewalMail(input: { plan: string; period: string; amountCents: number; renewsAt: Date; keptUntil: Date | null; name: string; isStore: boolean }): Omit<Mail, "to"> {
   const plan = PLAN_NAMES[input.plan as BusinessPlanId];
   const date = longDate(input.renewsAt);
   const url = `${process.env.CLIENT_URL || "http://localhost:3000"}/${input.isStore ? "comercio" : "admin"}/dashboard/elite`;
   const lines = [
     `El ${plan} de ${input.name} se renueva el ${date}.`,
     `Ese día Mercado Pago cobrará ${pesos(input.amountCents)}, IVA incluido, por ${input.period === "ANNUAL" ? "un año" : "un mes"} más. Si quieres continuar, no tienes que hacer nada.`,
-    `Si no quieres renovar, cancela antes de esa fecha desde tu portal, sin penalización. Conservas el plan hasta el ${longDate(input.keptUntil)}.`,
+    `Si no quieres renovar, cancela antes de esa fecha desde tu portal, sin penalización.${input.keptUntil ? ` Conservas el plan hasta el ${longDate(input.keptUntil)}.` : ""}`,
   ];
   const help = "¿Tienes dudas? Escríbenos a hola@loyvanta.com.mx.";
   return {
@@ -109,7 +112,7 @@ async function notify(id: string, now: Date): Promise<boolean> {
   const { row, ignored } = await syncBusinessSubscription(id, { mustExist: true }).catch(() => { throw new NoticeError("MERCADOPAGO"); });
   if (ignored) throw new NoticeError("MERCADOPAGO");
   const renewsAt = chargeDate(row);
-  if (row.status !== "ACTIVE" || row.cancelAtPeriodEnd || !renewsAt || renewsAt <= now || renewsAt > after(now, NOTICE_DAYS * DAY_MS)) return false;
+  if (!RENEWING_STATUS.includes(row.status) || row.cancelAtPeriodEnd || !renewsAt || renewsAt <= now || renewsAt > after(now, NOTICE_DAYS * DAY_MS)) return false;
   const recipients = await recipientsOf(row);
   if (!recipients.length) throw new NoticeError("NO_ACCOUNT");
   const owner = await prisma.plaza.findUniqueOrThrow({
@@ -118,7 +121,9 @@ async function notify(id: string, now: Date): Promise<boolean> {
   });
   const notice = await claim(row, renewsAt, recipients);
   if (!notice) return false;
-  const keptUntil = row.currentPeriodEnd ?? renewsAt;
+  // Con un pago atrasado el periodo pagado ya terminó: no hay plan que conservar.
+  const periodEnd = row.currentPeriodEnd ?? renewsAt;
+  const keptUntil = periodEnd > now ? periodEnd : null;
   const mail = renewalMail({ ...row, renewsAt, keptUntil, name: owner.stores[0]?.name ?? owner.name, isStore: Boolean(row.storeId) });
   let accepted: string[];
   try {
@@ -186,7 +191,8 @@ export async function upcomingRenewals(now = new Date()) {
     orderBy: [{ currentPeriodEnd: "asc" }, { id: "asc" }],
     take: 200,
   });
-  return rows.map((r) => {
+  // Un plan atrasado puede tener vencido el periodo y el próximo cobro todavía lejos.
+  return rows.filter((r) => (chargeDate(r) ?? now) <= after(now, UPCOMING_DAYS * DAY_MS)).map((r) => {
     const renewsAt = chargeDate(r) ?? now;
     const last = r.notices[0];
     const sentAt = last && isSame(last.renewsAt, renewsAt) ? last.sentAt : null;
@@ -198,6 +204,8 @@ export async function upcomingRenewals(now = new Date()) {
       total: r.amountCents / 100,
       renewsAt,
       sentAt,
+      // Ya toca avisar: antes, enviar a mano no haría nada.
+      due: !sentAt && renewsAt <= after(now, NOTICE_DAYS * DAY_MS),
       // Sin aviso, o avisada con menos días de los que pide la ley.
       late: (sentAt ?? now) > after(renewsAt, -LEGAL_DAYS * DAY_MS),
     };

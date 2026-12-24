@@ -15,6 +15,7 @@ interface Renewal {
   total: number;
   renewsAt: string;
   sentAt: string | null;
+  due: boolean;
   /** Sin aviso, o avisada con menos de cinco días. */
   late: boolean;
 }
@@ -86,7 +87,7 @@ export default function RenewalNotices() {
               </li>
             ))}
           </ul>
-          {data.mailReady && data.renewals.some((r) => !r.sentAt) && (
+          {data.mailReady && data.renewals.some((r) => r.due) && (
             <button type="button" disabled={sending} onClick={send} className={`self-start ${outlineButton}`}>{sending ? "Enviando…" : "Enviar avisos pendientes"}</button>
           )}
         </>

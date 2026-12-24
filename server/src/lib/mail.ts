@@ -27,9 +27,9 @@ function settings(env: NodeJS.ProcessEnv) {
     // Fuera de la propia máquina, la contraseña y el correo solo viajan cifrados.
     requireTLS: !secure && !isLocal(url.hostname),
     ...(auth ? { auth } : {}),
-    connectionTimeout: 10_000,
-    greetingTimeout: 10_000,
-    socketTimeout: 20_000,
+    connectionTimeout: 5_000,
+    greetingTimeout: 5_000,
+    socketTimeout: 10_000,
   };
   return { options, from: env.MAIL_FROM };
 }
