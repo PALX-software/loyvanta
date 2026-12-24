@@ -222,7 +222,7 @@ const getMyStorePerformance = defineTool({
               repeatRatePct: current.uniqueCustomers ? round((current.repeatCustomers / current.uniqueCustomers) * 100) : 0,
               visitsByWeekday: byWeekday.map((r) => ({ day: days[r.weekday], visits: r.visits })),
             }
-          : { notIncluded: "Los clientes recurrentes y las visitas por día de la semana son del Plan Pro; el plan de este local no los incluye. No los calcules ni los estimes a partir de otros periodos." }),
+          : { notIncluded: "Los clientes recurrentes y las visitas por día de la semana son del Plan Pro, y este local no lo tiene activo. No los calcules ni los estimes a partir de otros periodos." }),
       },
     };
   },
