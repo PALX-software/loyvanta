@@ -133,7 +133,7 @@ export default function HomeScreen() {
       </Card>
 
       <View style={styles.section}>
-        <SectionHeader title="Recompensas con puntos" action={<TextLink label="Ver todas" accessibilityLabel="Ver todas las recompensas" onPress={() => navigation.navigate("Billetera")} />} />
+        <SectionHeader title="Recompensas" action={<TextLink label="Ver todas" accessibilityLabel="Ver todas las recompensas" onPress={() => navigation.navigate("Billetera")} />} />
         {rewards === null ? (
           <SectionError message="No pudimos cargar las recompensas." onRetry={retry} />
         ) : rewards.length === 0 ? (

@@ -89,7 +89,6 @@ export default function AssistantScreen() {
       <View style={styles.header}>
         <PageHeader
           title="Asistente"
-          subtitle={empty ? "Pregunta por tus puntos, tu nivel, tus cupones o el programa." : null}
           action={empty ? null : <TextLink label="Nueva conversación" onPress={reset} disabled={loading} />}
         />
       </View>
@@ -108,7 +107,7 @@ export default function AssistantScreen() {
             </View>
             <Text style={styles.emptyTitle}>¿En qué te ayudo hoy?</Text>
             <Text style={styles.emptyText}>
-              Pregunta sobre tus puntos o sobre el programa de lealtad Loyvanta. Prueba con alguna de estas:
+              Pregunta sobre tus puntos, tu nivel, tus cupones o el programa. Prueba con alguna de estas:
             </Text>
             <View style={styles.suggestions}>
               {SUGGESTIONS.map((s) => (
@@ -273,6 +272,7 @@ const styles = StyleSheet.create({
   inputRow: { flexDirection: "row", alignItems: "flex-end", gap: spacing.sm },
   input: {
     flex: 1,
+    minWidth: 0,
     minHeight: 48,
     maxHeight: 120,
     borderWidth: 1,

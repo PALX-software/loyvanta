@@ -254,7 +254,7 @@ const styles = StyleSheet.create({
   },
   inputFocused: { borderColor: colors.primary, borderWidth: 2 },
   // Sin lineHeight: en iOS desalinea el texto de los campos.
-  input: { flex: 1, minHeight: 44, paddingHorizontal: spacing.md, fontFamily: text.bodyLg.fontFamily, fontSize: text.bodyLg.fontSize, color: colors.onSurface },
+  input: { flex: 1, minWidth: 0, minHeight: 44, paddingHorizontal: spacing.md, fontFamily: text.bodyLg.fontFamily, fontSize: text.bodyLg.fontSize, color: colors.onSurface },
   eye: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   hint: { ...text.bodySm, color: colors.onSurfaceVariant },
   notice: { ...text.bodyMd, color: colors.onErrorContainer, backgroundColor: colors.errorContainer, borderRadius: radius.md, padding: spacing.md, overflow: "hidden" },
