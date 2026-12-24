@@ -152,7 +152,7 @@ router.post("/stores", async (req: AuthedRequest, res) => {
     });
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
-      return res.status(409).json({ error: "Ya existe un comercio con ese correo" });
+      return res.status(409).json({ error: "Ya existe un locatario con ese correo" });
     }
     throw err;
   }

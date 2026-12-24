@@ -230,7 +230,7 @@ test("el nivel se explica por el saldo actual y los puntos no se anuncian con ve
 
 test("textos de bienvenida, directorio y paneles acordados", () => {
   assert.match(read("../../marketing/emails/01-bienvenida.html"), /Te damos la bienvenida a Loyvanta en tu plaza favorita/);
-  // Insignia «★ GANA {n}x» una sola vez por tienda, solo si n > 1 y con un decimal como máximo (helper compartido).
+  // Insignia «Gana {n}x» una sola vez por tienda, solo si n > 1 y con un decimal como máximo (helper compartido).
   const directory = read("../../mobile/src/screens/DirectoryScreen.tsx");
   assert.equal(directory.match(/multiplierBadge\(item\.pointsPerUnit\) && \(/g)?.length, 1);
   assert.doesNotMatch(directory, /en puntos|GANA \{|styles\.gana/);
@@ -240,7 +240,7 @@ test("textos de bienvenida, directorio y paneles acordados", () => {
   for (const page of ["../app/miembro/dashboard/directorio/page.tsx", "../app/admin/dashboard/locatarios/page.tsx"]) {
     const text = read(page);
     assert.match(text, /\{multiplierBadge\(s\.pointsPerUnit\) && \([\s\S]{0,200}\{multiplierBadge\(s\.pointsPerUnit\)\}/, page);
-    assert.doesNotMatch(text, /GANAS|GANA \{s\.pointsPerUnit\}x/, page);
+    assert.doesNotMatch(text, /GANAS|G[Aa][Nn][Aa] \{s\.pointsPerUnit\}x/, page);
   }
   const admin = read("../app/admin/dashboard/page.tsx");
   // Los locales desactivados no «solicitaron» nada y las visitas son compras y check-ins registrados, no tráfico medido.

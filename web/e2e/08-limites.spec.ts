@@ -12,7 +12,7 @@ const MEMBER = { email: "ana@demo.com", code: "EV-4471-QW2" };
 const AWARD = "**/retailer/points/award";
 const LIMIT_MESSAGE =
   "Este socio alcanzó el límite diario de compras con puntos. Si es un error, contacta a la administración de la plaza.";
-const LIMIT_KIND = "Límite diario de compras en tienda";
+const LIMIT_KIND = "Límite diario de compras en un local";
 
 async function memberPoints(request: APIRequestContext) {
   const auth = await request.post(`${E2E_API_URL}/auth/login`, { data: { plazaSlug: DEMO_PLAZA, email: MEMBER.email, password: PASSWORD } });

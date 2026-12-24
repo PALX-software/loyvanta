@@ -44,12 +44,12 @@ const STATUSES = [
 type Status = (typeof STATUSES)[number]["key"];
 
 const KIND_LABELS: Record<string, string> = {
-  STORE_DAILY_MXN: "Límite diario de compras en tienda",
+  STORE_DAILY_MXN: "Límite diario de compras en un local",
   PLAZA_DAILY_MXN: "Límite diario de compras en la plaza",
   // Alertas anteriores, cuando el límite se medía en puntos.
-  STORE_DAILY_POINTS: "Límite diario de puntos en tienda",
+  STORE_DAILY_POINTS: "Límite diario de puntos en un local",
   PLAZA_DAILY_POINTS: "Límite diario de puntos en la plaza",
-  STORE_DAILY_PURCHASES: "Máximo de compras diarias en tienda",
+  STORE_DAILY_PURCHASES: "Máximo de compras diarias en un local",
   BURST: "Compras repetidas en poco tiempo",
   LARGE_TICKET: "Ticket de monto alto",
 };

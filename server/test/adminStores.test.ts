@@ -31,7 +31,7 @@ describe("PATCH /admin/stores/:id", () => {
     // The deactivated store's retailer has no session (open or new) until it is reactivated.
     const me = await api().get("/retailer/me").set(bearer(retailerToken));
     expect(me.status).toBe(403);
-    expect(me.body).toEqual({ error: "Tu comercio está desactivado. Comunícate con la administración de tu plaza.", code: "STORE_INACTIVE" });
+    expect(me.body).toEqual({ error: "Tu local está desactivado. Comunícate con la administración de tu plaza.", code: "STORE_INACTIVE" });
     const relogin = await api().post("/retailer/auth/login").send({ email: "shop@test.com", password: "secret123" });
     expect(relogin.status).toBe(403);
     expect(relogin.body.code).toBe("STORE_INACTIVE");

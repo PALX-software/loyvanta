@@ -13,7 +13,7 @@ export const accounts = {
 
 export const loginHeadings = {
   miembro: "Mi membresía",
-  comercio: "Panel de comercio",
+  comercio: "Portal del locatario",
   admin: "Portal de administración de la plaza",
 } as const;
 

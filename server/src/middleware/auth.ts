@@ -36,7 +36,7 @@ export const STAFF_PLAZA_SUSPENDED_BODY = {
   code: "PLAZA_SUSPENDED",
 };
 export const STORE_INACTIVE_BODY = {
-  error: "Tu comercio está desactivado. Comunícate con la administración de tu plaza.",
+  error: "Tu local está desactivado. Comunícate con la administración de tu plaza.",
   code: "STORE_INACTIVE",
 };
 export const PLAZA_INACTIVE_BODY = { error: "Esta plaza todavía no está activa.", code: "PLAZA_INACTIVE" };

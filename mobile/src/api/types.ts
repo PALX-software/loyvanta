@@ -95,6 +95,8 @@ export interface Reward {
   description: string;
   expiresAt: string;
   store: string | null;
+  /** Lo que se recibe («20%», «1 café»); null en promociones de locatarios y ausente en API anteriores. */
+  value?: string | null;
   pointsCost: number;
   pointsToUnlock: number;
   unlocked: boolean;

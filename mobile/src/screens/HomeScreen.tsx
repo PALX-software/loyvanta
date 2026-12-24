@@ -1,321 +1,224 @@
+import { Ionicons } from "@expo/vector-icons";
+import { BottomTabNavigationProp } from "@react-navigation/bottom-tabs";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
-import { LinearGradient } from "expo-linear-gradient";
-import React, { useCallback, useState } from "react";
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import React, { useCallback, useRef, useState } from "react";
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { api } from "../api/client";
-import { Store, WalletData } from "../api/types";
-import { typeLabel } from "../components/CouponCard";
+import { Reward, Store, WalletData } from "../api/types";
+import { Button, Card, EmptyText, Initial, PageHeader, Pill, ProgressBar, ScreenState, SectionError, SectionHeader, TextLink } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { performCheckin } from "../lib/checkin";
+import { notify } from "../lib/dialogs";
+import { pts } from "../lib/format";
 import { formatMultiplier, hasMultiplier } from "../lib/multiplier";
-import { colors, radius, spacing, tierName, typography } from "../theme";
-
-const CARD_GRADIENTS: [string, string][] = [
-  [colors.primary, colors.primaryDark],
-  ["#78350F", "#451A03"],
-  ["#312E81", "#1E1B4B"],
-];
+import { TabParamList } from "../navigation/types";
+import { colors, radius, spacing, text, tierLabels, tierName } from "../theme";
 
 export default function HomeScreen() {
   const { user } = useAuth();
-  const navigation = useNavigation<any>();
+  const navigation = useNavigation<BottomTabNavigationProp<TabParamList>>();
   const [wallet, setWallet] = useState<WalletData | null>(null);
-  const [stores, setStores] = useState<Store[]>([]);
-  const [loading, setLoading] = useState(true);
+  // null: no se pudieron cargar; lo demás de la pantalla sigue disponible.
+  const [rewards, setRewards] = useState<Reward[] | null>([]);
+  const [stores, setStores] = useState<Store[] | null>([]);
+  const [refreshing, setRefreshing] = useState(false);
   const [checkingIn, setCheckingIn] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Las recargas pueden encimarse: solo la última escribe.
+  const loadSeq = useRef(0);
+
   const load = useCallback(async () => {
+    const seq = ++loadSeq.current;
+    const optional = <T,>(path: string) => api.get<T>(path).then((res) => res.data, () => null);
     try {
-      const [walletRes, storesRes] = await Promise.all([api.get<WalletData>("/wallet"), api.get<Store[]>("/stores")]);
+      const [walletRes, rewardsData, storesData] = await Promise.all([
+        api.get<WalletData>("/wallet"),
+        optional<Reward[]>("/wallet/rewards"),
+        optional<Store[]>("/stores"),
+      ]);
+      if (seq !== loadSeq.current) return;
       setWallet(walletRes.data);
-      setStores(storesRes.data.slice(0, 2));
+      setRewards(rewardsData);
+      setStores(storesData);
       setError(null);
     } catch {
-      setError("No se pudo cargar tu información. Verifica tu conexión.");
+      if (seq === loadSeq.current) setError("No se pudo cargar tu información. Verifica tu conexión.");
+    } finally {
+      if (seq === loadSeq.current) setRefreshing(false);
     }
   }, []);
 
-  const retry = useCallback(() => {
-    setLoading(true);
-    load().finally(() => setLoading(false));
-  }, [load]);
-
   useFocusEffect(
     useCallback(() => {
-      let active = true;
-      setLoading(true);
-      load().finally(() => active && setLoading(false));
-      return () => {
-        active = false;
-      };
+      void load();
     }, [load])
   );
+
+  function retry() {
+    setError(null);
+    void load();
+  }
 
   async function handleCheckin() {
     setCheckingIn(true);
     try {
       const outcome = await performCheckin();
       if (outcome.status === "success") {
-        Alert.alert(
-          `+${outcome.result.pointsEarned} pts en ${outcome.result.store?.name}`,
-          "¡Visita confirmada! Tus puntos ya se acreditaron."
-        );
+        notify(`+${pts(outcome.result.pointsEarned ?? 0)} en ${outcome.result.store?.name}`, "¡Visita confirmada! Tus puntos ya se acreditaron.");
         await load();
       } else if (outcome.status === "no_result" && outcome.result.reason === "COOLDOWN") {
-        Alert.alert("Ya registramos tu visita", `Vuelve a intentarlo más tarde en ${outcome.result.nearestStore?.name}.`);
+        notify("Ya registramos tu visita", `Puedes volver a sumar puntos por visita en ${outcome.result.nearestStore?.name} 30 minutos después de la última.`);
       } else if (outcome.status === "no_result" && outcome.result.nearestStore) {
-        Alert.alert(
+        notify(
           "Fuera de rango",
           `Acércate a ${outcome.result.nearestStore.name} (a ${outcome.result.nearestStore.distanceMeters} m) para ganar puntos.`
         );
       } else if (outcome.status === "permission_denied") {
-        Alert.alert("Permiso de ubicación necesario", "Activa el acceso a tu ubicación para acreditar puntos por visita.");
+        notify("Permiso de ubicación necesario", "Activa el acceso a tu ubicación para acreditar puntos por visita.");
       } else if (outcome.status === "error") {
-        Alert.alert("No se pudo verificar tu ubicación", outcome.message);
+        notify("No se pudo registrar tu visita", outcome.message);
       } else {
-        Alert.alert("Sin locales cercanos", "No hay tiendas con ubicación registrada por ahora.");
+        notify("Sin locales cercanos", "No hay locales con ubicación registrada por ahora.");
       }
     } finally {
       setCheckingIn(false);
     }
   }
 
-  if (!loading && !wallet) {
-    return (
-      <View style={styles.center}>
-        <Text style={styles.errorText}>{error ?? "Sin datos"}</Text>
-        <Pressable style={styles.retryButton} onPress={retry} accessibilityRole="button">
-          <Text style={styles.retryText}>Reintentar</Text>
-        </Pressable>
-      </View>
-    );
-  }
+  if (!wallet) return <ScreenState error={error} onRetry={retry} />;
 
-  if (loading || !wallet) {
-    return (
-      <View style={styles.center}>
-        <ActivityIndicator color={colors.primary} size="large" />
-      </View>
-    );
-  }
-
-  const perks = wallet.activeCoupons.filter((c) => c.type === "PERK" && !c.store);
-  const campaigns = wallet.activeCoupons.filter((c) => !(c.type === "PERK" && !c.store));
-  const progress = wallet.nextTier ? wallet.points / (wallet.points + wallet.pointsToNext) : 1;
+  const nextTierAt = wallet.points + wallet.pointsToNext;
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-        <View style={styles.header}>
-          <View style={styles.avatar}>
-            <Text style={styles.avatarText}>{user?.name.charAt(0)}</Text>
+    <ScrollView
+      style={styles.screen}
+      contentContainerStyle={styles.content}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void load(); }} tintColor={colors.primary} />}
+    >
+      <PageHeader title={`Hola, ${wallet.name.split(" ")[0]}`} subtitle={user?.plaza?.name} />
+
+      {error ? <SectionError message="No pudimos actualizar tu información. Ves los últimos datos." onRetry={retry} /> : null}
+
+      <View style={styles.tierCard}>
+        <View style={styles.tierTop}>
+          <View style={styles.flex}>
+            <Pill label={tierLabels[wallet.tier] ?? wallet.tier} />
+            <Text style={styles.points}>{pts(wallet.points)}</Text>
           </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.welcomeLabel}>BIENVENIDO</Text>
-            <Text style={styles.welcomeName}>{user?.name.split(" ")[0]}</Text>
+          <View style={styles.medal}>
+            <Ionicons name="ribbon-outline" size={24} color={colors.onPrimaryContainer} />
           </View>
-          <Text style={styles.logo}>LOYVANTA</Text>
-          <Text style={styles.bell}>🔔</Text>
         </View>
-
-        <View style={styles.tierCard}>
-          <View style={styles.tierCardTop}>
-            <View>
-              <Text style={styles.tierCardLabel}>NIVEL {tierName(wallet.tier).toUpperCase()}</Text>
-              <Text style={styles.tierPoints}>{wallet.points.toLocaleString("es-MX")}</Text>
-              <Text style={styles.tierCaption}>Puntos Loyvanta</Text>
+        {wallet.nextTier ? (
+          <View style={styles.progress}>
+            <View style={styles.progressLabels}>
+              <Text style={styles.nextTier}>{tierLabels[wallet.nextTier] ?? wallet.nextTier}</Text>
+              <Text style={styles.missing}>Te faltan {pts(wallet.pointsToNext)}</Text>
             </View>
-            <View style={styles.medal}>
-              <Text style={{ fontSize: 20 }}>🏅</Text>
-            </View>
+            <ProgressBar label={`Progreso al nivel ${tierName(wallet.nextTier)}`} value={wallet.points} max={nextTierAt} onPrimary />
           </View>
-
-          {wallet.nextTier && (
-            <>
-              <Text style={styles.nextLevelLabel}>PRÓXIMO NIVEL: {wallet.nextTier}</Text>
-              <View style={styles.progressTrack}>
-                <View style={[styles.progressFill, { width: `${Math.min(progress * 100, 100)}%` }]} />
-              </View>
-            </>
-          )}
-          <Pressable style={styles.redeemButton} onPress={() => navigation.navigate("Billetera")}>
-            <Text style={styles.redeemButtonText}>Canjear</Text>
-          </Pressable>
-        </View>
-
-        <View style={styles.sectionHeaderRow}>
-          <Text style={styles.sectionTitle}>Campañas destacadas</Text>
-          <Text style={styles.sectionLink}>Ver todas</Text>
-        </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
-          {campaigns.slice(0, 3).map((c, i) => (
-            <LinearGradient
-              key={c.id}
-              colors={CARD_GRADIENTS[i % CARD_GRADIENTS.length]}
-              style={styles.campaignCard}
-            >
-              <Text style={styles.campaignTag}>{(c.store ?? typeLabel[c.type]).toUpperCase()}</Text>
-              <Text style={styles.campaignTitle}>{c.title}</Text>
-              <Text style={styles.campaignSubtitle}>{c.description}</Text>
-            </LinearGradient>
-          ))}
-        </ScrollView>
-
-        <Text style={styles.sectionTitle}>Locales cercanos</Text>
-        {stores.map((s) => (
-          <Pressable key={s.id} style={styles.storeRow} onPress={() => navigation.navigate("Directorio")}>
-            <View style={styles.storeIcon}>
-              <Text style={{ fontSize: 16 }}>🏬</Text>
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.storeName}>{s.name}</Text>
-              <Text style={styles.storeMeta}>
-                {s.category}
-                {s.location ? ` · ${s.location}` : ""}
-              </Text>
-            </View>
-            {hasMultiplier(s.pointsPerUnit) && (
-              <Text style={styles.storePoints}>Gana {formatMultiplier(s.pointsPerUnit)}x puntos</Text>
-            )}
-            <Text style={styles.chevron}>›</Text>
-          </Pressable>
-        ))}
-
-        {perks.length > 0 && (
-          <>
-            <Text style={styles.sectionTitle}>
-              Tus beneficios
-            </Text>
-            <View style={styles.perksRow}>
-              {perks.slice(0, 2).map((p) => (
-                <View key={p.id} style={styles.perkCard}>
-                  <Text style={{ fontSize: 18 }}>✦</Text>
-                  <Text style={styles.perkTitle}>{p.title}</Text>
-                  <Text style={styles.perkDescription}>{p.description}</Text>
-                </View>
-              ))}
-            </View>
-          </>
-        )}
-      </ScrollView>
-
-      <Pressable style={styles.fab} onPress={handleCheckin} disabled={checkingIn}>
-        {checkingIn ? (
-          <ActivityIndicator color={colors.textOnPrimary} />
         ) : (
-          <Text style={{ fontSize: 20 }}>📍</Text>
+          <Text style={styles.nextTier}>Ya estás en el nivel más alto.</Text>
         )}
-      </Pressable>
-    </View>
+        <Button label="Canjear" accessibilityLabel="Canjear puntos en la billetera" variant="inverse" onPress={() => navigation.navigate("Billetera", { section: "recompensas" })} />
+      </View>
+
+      <Card style={styles.checkin}>
+        <Text style={styles.cardTitle}>¿Estás en la plaza?</Text>
+        <Text style={styles.cardText}>Registra tu visita cerca de un local participante y suma puntos.</Text>
+        <Button label="Registrar mi visita" icon="location-outline" variant="outline" onPress={handleCheckin} loading={checkingIn} />
+      </Card>
+
+      <View style={styles.section}>
+        <SectionHeader title="Recompensas" action={<TextLink label="Ver todas" accessibilityLabel="Ver todas las recompensas" onPress={() => navigation.navigate("Billetera", { section: "recompensas" })} />} />
+        {rewards === null ? (
+          <SectionError message="No pudimos cargar las recompensas." onRetry={retry} />
+        ) : rewards.length === 0 ? (
+          <EmptyText>No hay nuevas recompensas por ahora.</EmptyText>
+        ) : (
+          rewards.slice(0, 3).map((r) => {
+            const missing = r.pointsCost - wallet.points;
+            return (
+              <Pressable
+                key={r.id}
+                onPress={() => navigation.navigate("Billetera", { section: "recompensas" })}
+                accessibilityRole="button"
+                accessibilityLabel={`${r.title}, ${r.store ?? "toda la plaza"}, ${pts(r.pointsCost)}${missing > 0 ? `, te faltan ${pts(missing)}` : ""}`}
+                style={({ pressed }) => pressed && styles.pressed}
+              >
+                <Card style={styles.row}>
+                  <View style={styles.icon}>
+                    <Ionicons name="gift-outline" size={20} color={colors.primary} />
+                  </View>
+                  <View style={styles.flex}>
+                    <Text style={styles.rowTitle}>{r.title}</Text>
+                    <Text style={styles.rowMeta}>{r.store ?? "Toda la plaza"}</Text>
+                  </View>
+                  <View style={styles.costRow}>
+                    {missing > 0 ? <Ionicons name="lock-closed-outline" size={16} color={colors.onSurfaceVariant} /> : null}
+                    <Text style={[styles.cost, missing > 0 && styles.costLocked]}>{pts(r.pointsCost)}</Text>
+                  </View>
+                </Card>
+              </Pressable>
+            );
+          })
+        )}
+      </View>
+
+      <View style={styles.section}>
+        <SectionHeader title="Locales participantes" action={<TextLink label="Ver directorio" onPress={() => navigation.navigate("Directorio")} />} />
+        {stores === null ? (
+          <SectionError message="No pudimos cargar los locales." onRetry={retry} />
+        ) : stores.length === 0 ? (
+          <EmptyText>Todavía no hay locales participantes.</EmptyText>
+        ) : (
+          <Card style={styles.list}>
+            {stores.slice(0, 3).map((s, i) => (
+              <View key={s.id} style={[styles.storeRow, i > 0 && styles.divider]}>
+                <Initial name={s.name} />
+                <View style={styles.flex}>
+                  <Text style={styles.rowTitle}>{s.name}</Text>
+                  <Text style={styles.rowMeta}>{[s.category, s.location].filter(Boolean).join(" · ")}</Text>
+                  {hasMultiplier(s.pointsPerUnit) && (
+                    <Text style={styles.multiplier}>Gana {formatMultiplier(s.pointsPerUnit)}x puntos</Text>
+                  )}
+                </View>
+              </View>
+            ))}
+          </Card>
+        )}
+      </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
-  content: { padding: spacing.md, paddingBottom: spacing.xl * 2 },
-  center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.background, padding: spacing.lg },
-  errorText: { color: colors.textSecondary, textAlign: "center", marginBottom: spacing.md },
-  retryButton: { backgroundColor: colors.primary, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, borderRadius: radius.sm },
-  retryText: { color: colors.textOnPrimary, fontWeight: "700" },
-  header: { flexDirection: "row", alignItems: "center", marginBottom: spacing.lg, gap: spacing.sm },
-  avatar: {
-    width: 40,
-    height: 40,
-    borderRadius: radius.full,
-    backgroundColor: colors.primary,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  avatarText: { color: colors.secondary, fontWeight: "700" },
-  welcomeLabel: { fontSize: 10, fontWeight: "700", color: colors.textMuted, letterSpacing: 0.5 },
-  welcomeName: { fontSize: 14, fontWeight: "700", color: colors.textPrimary },
-  logo: { fontSize: 16, fontWeight: "800", color: colors.textPrimary, letterSpacing: 1 },
-  bell: { marginLeft: spacing.sm },
-  tierCard: {
-    backgroundColor: colors.primaryDark,
-    borderRadius: radius.lg,
-    padding: spacing.lg,
-    marginBottom: spacing.lg,
-  },
-  tierCardTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" },
-  tierCardLabel: { color: colors.textMuted, fontSize: 11, fontWeight: "700", letterSpacing: 0.5 },
-  tierPoints: { color: colors.textOnPrimary, fontSize: 34, fontWeight: "800", marginTop: 4 },
-  tierCaption: { color: colors.textMuted, fontSize: 12 },
-  medal: {
-    width: 40,
-    height: 40,
-    borderRadius: radius.sm,
-    backgroundColor: colors.secondaryDark,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  nextLevelLabel: { color: colors.textMuted, fontSize: 10, fontWeight: "700", marginTop: spacing.md, letterSpacing: 0.5 },
-  progressTrack: { height: 5, borderRadius: radius.full, backgroundColor: "rgba(255,255,255,0.15)", marginTop: 6 },
-  progressFill: { height: 5, borderRadius: radius.full, backgroundColor: colors.secondary },
-  redeemButton: {
-    marginTop: spacing.md,
-    backgroundColor: colors.textOnPrimary,
-    borderRadius: radius.sm,
-    paddingVertical: 10,
-    alignItems: "center",
-  },
-  redeemButtonText: { color: colors.primary, fontWeight: "700", fontSize: 13 },
-  sectionHeaderRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  sectionTitle: { ...typography.h2, color: colors.textPrimary, marginBottom: spacing.sm, marginTop: spacing.md },
-  sectionLink: { fontSize: 12, fontWeight: "700", color: colors.tertiary },
-  campaignCard: { width: 220, borderRadius: radius.md, padding: spacing.md, justifyContent: "flex-end", minHeight: 120 },
-  campaignTag: { color: colors.secondary, fontSize: 10, fontWeight: "700", letterSpacing: 0.5, marginBottom: 4 },
-  campaignTitle: { color: colors.textOnPrimary, fontSize: 15, fontWeight: "700" },
-  campaignSubtitle: { color: colors.textMuted, fontSize: 11, marginTop: 2 },
-  storeRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: colors.surface,
-    borderRadius: radius.md,
-    padding: spacing.sm,
-    marginBottom: spacing.sm,
-    gap: spacing.sm,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  storeIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: radius.sm,
-    backgroundColor: colors.background,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  storeName: { fontWeight: "700", fontSize: 13, color: colors.textPrimary },
-  storeMeta: { fontSize: 11, color: colors.textSecondary, marginTop: 1 },
-  storePoints: { fontSize: 12, fontWeight: "700", color: colors.secondaryDark },
-  chevron: { fontSize: 18, color: colors.textMuted, marginLeft: 2 },
-  perksRow: { flexDirection: "row", gap: spacing.sm },
-  perkCard: {
-    flex: 1,
-    backgroundColor: colors.surface,
-    borderRadius: radius.md,
-    padding: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  perkTitle: { fontWeight: "700", fontSize: 13, color: colors.textPrimary, marginTop: 6 },
-  perkDescription: { fontSize: 11, color: colors.textSecondary, marginTop: 2 },
-  fab: {
-    position: "absolute",
-    right: spacing.lg,
-    bottom: spacing.lg,
-    width: 54,
-    height: 54,
-    borderRadius: radius.full,
-    backgroundColor: colors.primary,
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: "#000",
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 4,
-  },
+  flex: { flex: 1 },
+  screen: { flex: 1, backgroundColor: colors.background },
+  content: { width: "100%", maxWidth: 640, alignSelf: "center", padding: spacing.md, paddingBottom: spacing.xl, gap: spacing.lg },
+  tierCard: { backgroundColor: colors.primary, borderRadius: radius.lg, padding: spacing.lg, gap: spacing.md },
+  tierTop: { flexDirection: "row", alignItems: "flex-start", gap: spacing.md },
+  points: { ...text.displayLgMobile, color: colors.onPrimary, marginTop: spacing.sm },
+  medal: { width: 44, height: 44, borderRadius: radius.md, backgroundColor: colors.primaryContainer, alignItems: "center", justifyContent: "center" },
+  progress: { gap: spacing.sm },
+  progressLabels: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", columnGap: spacing.md },
+  nextTier: { ...text.labelLg, color: colors.onPrimary },
+  missing: { ...text.bodyMd, color: colors.onPrimaryContainer },
+  checkin: { gap: spacing.sm },
+  cardTitle: { ...text.titleMd, color: colors.onSurface },
+  cardText: { ...text.bodyMd, color: colors.onSurfaceVariant, marginBottom: spacing.xs },
+  section: { gap: spacing.sm },
+  costRow: { flexDirection: "row", alignItems: "center", gap: spacing.xs },
+  row: { flexDirection: "row", alignItems: "center", gap: spacing.gutterMd },
+  icon: { width: 44, height: 44, borderRadius: radius.md, borderWidth: 1, borderColor: colors.outlineVariant, backgroundColor: colors.surfaceContainerLow, alignItems: "center", justifyContent: "center" },
+  rowTitle: { ...text.titleSm, color: colors.onSurface },
+  rowMeta: { ...text.bodySm, color: colors.onSurfaceVariant, marginTop: 2 },
+  cost: { ...text.monoMd, color: colors.primary },
+  costLocked: { color: colors.onSurfaceVariant },
+  list: { paddingVertical: 0 },
+  storeRow: { flexDirection: "row", alignItems: "center", gap: spacing.gutterMd, paddingVertical: spacing.gutterMd },
+  divider: { borderTopWidth: 1, borderTopColor: colors.outlineVariant },
+  multiplier: { ...text.labelMd, color: colors.onSecondaryContainer, marginTop: 2 },
+  pressed: { opacity: 0.7 },
 });

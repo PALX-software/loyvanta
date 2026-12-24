@@ -34,7 +34,7 @@ export default function AdminLoginPage() {
   }
 
   return (
-    <AuthFrame headline="Administra el programa de lealtad de tu plaza">
+    <AuthFrame headline="Administra el programa de lealtad de tu plaza" profile="plaza">
       <form onSubmit={handleSubmit} className={`p-6 sm:p-8 ${card}`}>
         <h1 className="font-display text-headline-md text-lv-on-surface">Portal de administración de la plaza</h1>
 

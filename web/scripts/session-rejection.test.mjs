@@ -21,7 +21,7 @@ test("403 por plaza suspendida o inactiva cierra la sesión", () => {
 });
 
 test("403 por comercio desactivado cierra la sesión del locatario y muestra el motivo", () => {
-  assert.equal(isSessionRejected(403, "STORE_INACTIVE", "Tu comercio está desactivado. Comunícate con la administración de tu plaza."), true);
+  assert.equal(isSessionRejected(403, "STORE_INACTIVE", "Tu local está desactivado. Comunícate con la administración de tu plaza."), true);
   assert.equal(hasClosedReason("STORE_INACTIVE"), true);
   assert.equal(hasClosedReason("PLAZA_SUSPENDED"), true);
   assert.equal(isPlazaClosed("STORE_INACTIVE"), false);

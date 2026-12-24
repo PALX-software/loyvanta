@@ -67,7 +67,7 @@ export async function createStoreWithRetailer(
     });
     return { store, retailer, temporaryPassword: password };
   } catch (err) {
-    if (isUniqueViolation(err)) throw new PlatformConflictError("Ya existe un comercio con ese correo.");
+    if (isUniqueViolation(err)) throw new PlatformConflictError("Ya existe un locatario con ese correo.");
     throw err;
   }
 }

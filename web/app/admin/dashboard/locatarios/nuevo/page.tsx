@@ -85,7 +85,7 @@ export default function NuevoLocatarioPage() {
         <section aria-label="Credenciales del locatario" className={`flex max-w-2xl flex-col gap-5 p-6 ${card}`}>
           <p role="status" className="text-body-lg text-lv-on-surface">
             Entrega estas credenciales al locatario por un medio seguro. La contraseña temporal solo se muestra ahora;
-            al entrar al Panel de comercio se le pedirá cambiarla por una de al menos 8 caracteres.
+            al entrar al Portal del locatario se le pedirá cambiarla por una de al menos 8 caracteres.
           </p>
           <dl className={`flex flex-col gap-3 p-4 ${insetCard}`}>
             <div>

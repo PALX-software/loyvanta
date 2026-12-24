@@ -13,7 +13,7 @@ export function hasMultiplier(pointsPerUnit: number): boolean {
   return Number.isFinite(pointsPerUnit) && Math.round(pointsPerUnit * 10) / 10 > 1;
 }
 
-// Insignia «★ GANA 2x», o null si la tienda no tiene multiplicador.
+// Insignia «Gana 2x», o null si la tienda no tiene multiplicador.
 export function multiplierBadge(pointsPerUnit: number): string | null {
-  return hasMultiplier(pointsPerUnit) ? `★ GANA ${formatMultiplier(pointsPerUnit)}x` : null;
+  return hasMultiplier(pointsPerUnit) ? `Gana ${formatMultiplier(pointsPerUnit)}x` : null;
 }

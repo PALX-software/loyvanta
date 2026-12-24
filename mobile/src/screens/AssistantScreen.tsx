@@ -22,7 +22,8 @@ import {
   sendAssistantChat,
   toChatError,
 } from "../lib/assistant";
-import { colors, radius, spacing, typography } from "../theme";
+import { Button, Card, PageHeader, TextLink } from "../components/ui";
+import { colors, radius, spacing, text as type } from "../theme";
 
 const SUGGESTIONS = [
   "¿Cuántos puntos me faltan para el siguiente nivel?",
@@ -82,14 +83,16 @@ export default function AssistantScreen() {
 
   return (
     <KeyboardAvoidingView
-      style={[styles.screen, { paddingTop: insets.top }]}
+      style={styles.screen}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
+      // The navigator already leaves the top inset above this view; without it iOS pads short.
+      keyboardVerticalOffset={insets.top}
     >
       <View style={styles.header}>
-        <View style={styles.headerText}>
-          <Text style={styles.title}>Asistente Loyvanta</Text>
-          <Text style={styles.subtitle}>Pregunta por tus puntos, tu nivel, tus cupones o el programa.</Text>
-        </View>
+        <PageHeader
+          title="Asistente"
+          action={empty ? null : <TextLink label="Nueva conversación" onPress={reset} disabled={loading} />}
+        />
       </View>
 
       <ScrollView
@@ -102,11 +105,11 @@ export default function AssistantScreen() {
         {empty && !error && (
           <View style={styles.emptyState}>
             <View style={styles.emptyIcon}>
-              <Ionicons name="sparkles" size={22} color={colors.secondary} />
+              <Ionicons name="chatbubble-ellipses-outline" size={22} color={colors.primary} />
             </View>
             <Text style={styles.emptyTitle}>¿En qué te ayudo hoy?</Text>
             <Text style={styles.emptyText}>
-              Pregunta sobre tus puntos o sobre el programa de lealtad Loyvanta. Prueba con alguna de estas:
+              Pregunta sobre tus puntos, tu nivel, tus cupones o el programa. Prueba con alguna de estas:
             </Text>
             <View style={styles.suggestions}>
               {SUGGESTIONS.map((s) => (
@@ -144,7 +147,7 @@ export default function AssistantScreen() {
           <View style={styles.assistantRow}>
             <View style={[styles.bubble, styles.assistantBubble, styles.loadingBubble]}>
               <ActivityIndicator size="small" color={colors.textSecondary} />
-              <Text style={styles.loadingText}>Consultando datos...</Text>
+              <Text style={styles.loadingText}>Consultando datos…</Text>
             </View>
           </View>
         )}
@@ -157,8 +160,8 @@ export default function AssistantScreen() {
           <TextInput
             value={input}
             onChangeText={setInput}
-            placeholder="Escribe tu pregunta..."
-            placeholderTextColor={colors.textMuted}
+            placeholder="Escribe tu pregunta…"
+            placeholderTextColor={colors.onSurfaceVariant}
             multiline
             maxLength={MAX_MESSAGE_LENGTH}
             style={styles.input}
@@ -174,20 +177,7 @@ export default function AssistantScreen() {
             <Ionicons name="send" size={18} color={colors.textOnPrimary} />
           </Pressable>
         </View>
-        <View style={styles.footerRow}>
-          <Text style={styles.disclaimer}>Las respuestas pueden contener errores.</Text>
-          {!empty && (
-            <Pressable
-              onPress={reset}
-              disabled={loading}
-              style={({ pressed }) => [styles.newButton, (pressed || loading) && styles.dimmed]}
-              accessibilityRole="button"
-            >
-              <Ionicons name="refresh" size={14} color={colors.textPrimary} />
-              <Text style={styles.newButtonText}>Nueva conversación</Text>
-            </Pressable>
-          )}
-        </View>
+        <Text style={styles.disclaimer}>Las respuestas pueden contener errores.</Text>
       </View>
     </KeyboardAvoidingView>
   );
@@ -196,41 +186,31 @@ export default function AssistantScreen() {
 function ErrorNotice({ error, onRetry, onDismiss }: { error: ChatError; onRetry: () => void; onDismiss: () => void }) {
   if (error.kind === "unavailable") {
     return (
-      <View style={styles.unavailable}>
-        <Ionicons name="construct-outline" size={28} color={colors.textSecondary} />
-        <Text style={styles.unavailableTitle}>El asistente aún no está disponible</Text>
+      <Card style={styles.unavailable}>
+        <Text style={styles.unavailableTitle} accessibilityRole="alert">El asistente aún no está disponible</Text>
         <Text style={styles.unavailableText}>
           Estamos terminando de configurarlo. Mientras tanto puedes consultar tus puntos y cupones en las demás secciones de
           la app.
         </Text>
-        <View style={styles.unavailableActions}>
-          <Pressable onPress={onRetry} style={styles.primaryButton} accessibilityRole="button">
-            <Text style={styles.primaryButtonText}>Reintentar</Text>
-          </Pressable>
-          <Pressable onPress={onDismiss} style={styles.outlineButton} accessibilityRole="button">
-            <Text style={styles.outlineButtonText}>Cerrar</Text>
-          </Pressable>
-        </View>
-      </View>
+        <Button label="Reintentar" onPress={onRetry} />
+        <Button label="Cerrar" variant="outline" onPress={onDismiss} />
+      </Card>
     );
   }
 
   const rate = error.kind === "rate_limited";
   return (
-    <View style={[styles.banner, rate ? styles.bannerWarning : styles.bannerDanger]} accessibilityRole="alert">
-      <Ionicons
-        name={rate ? "time-outline" : "alert-circle-outline"}
-        size={18}
-        color={rate ? colors.secondaryDark : colors.danger}
-      />
-      <Text style={[styles.bannerText, { color: rate ? colors.secondaryDark : colors.danger }]}>{error.message}</Text>
+    <View style={[styles.banner, rate ? styles.bannerWarning : styles.bannerDanger]}>
+      <Text
+        style={[styles.bannerText, { color: rate ? colors.onSecondaryContainer : colors.onErrorContainer }]}
+        accessibilityRole="alert"
+        accessibilityLiveRegion="polite"
+      >
+        {error.message}
+      </Text>
       <View style={styles.bannerActions}>
-        <Pressable onPress={onRetry} accessibilityRole="button">
-          <Text style={[styles.bannerAction, { color: rate ? colors.secondaryDark : colors.danger }]}>Reintentar</Text>
-        </Pressable>
-        <Pressable onPress={onDismiss} accessibilityRole="button">
-          <Text style={[styles.bannerAction, styles.bannerDismiss]}>Cerrar</Text>
-        </Pressable>
+        <TextLink label="Reintentar" onPress={onRetry} />
+        <TextLink label="Cerrar" accessibilityLabel="Cerrar aviso" onPress={onDismiss} />
       </View>
     </View>
   );
@@ -238,154 +218,75 @@ function ErrorNotice({ error, onRetry, onDismiss }: { error: ChatError; onRetry:
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
-  header: {
-    paddingHorizontal: spacing.md,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.sm,
-  },
-  headerText: { flex: 1 },
-  title: { ...typography.h1, color: colors.textPrimary },
-  subtitle: { ...typography.caption, color: colors.textSecondary, marginTop: spacing.xs },
-  newButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.xs,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-    borderRadius: radius.full,
-    paddingHorizontal: spacing.sm + spacing.xs,
-    paddingVertical: spacing.xs,
-  },
-  newButtonText: { ...typography.label, color: colors.textPrimary },
+  header: { width: "100%", maxWidth: 640, alignSelf: "center", paddingHorizontal: spacing.md, paddingTop: spacing.md, paddingBottom: spacing.sm },
   dimmed: { opacity: 0.5 },
 
   messages: { flex: 1 },
-  messagesContent: { padding: spacing.md, gap: spacing.md },
+  messagesContent: { width: "100%", maxWidth: 640, alignSelf: "center", padding: spacing.md, gap: spacing.md },
   messagesContentEmpty: { flexGrow: 1, justifyContent: "center" },
 
-  emptyState: { alignItems: "center", paddingHorizontal: spacing.sm },
-  emptyIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: radius.full,
-    backgroundColor: colors.primary,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  emptyTitle: { ...typography.h2, color: colors.textPrimary, marginTop: spacing.md },
-  emptyText: { ...typography.caption, color: colors.textSecondary, textAlign: "center", marginTop: spacing.xs },
+  emptyState: { alignItems: "center" },
+  emptyIcon: { width: 48, height: 48, borderRadius: radius.full, backgroundColor: colors.surfaceVariant, alignItems: "center", justifyContent: "center" },
+  emptyTitle: { ...type.headlineMd, color: colors.onSurface, marginTop: spacing.md, textAlign: "center" },
+  emptyText: { ...type.bodyMd, color: colors.onSurfaceVariant, textAlign: "center", marginTop: spacing.xs },
   suggestions: { width: "100%", gap: spacing.sm, marginTop: spacing.lg },
   suggestion: {
+    minHeight: 48,
+    justifyContent: "center",
     borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
+    borderColor: colors.outlineVariant,
+    backgroundColor: colors.surfaceContainerLowest,
+    borderRadius: radius.md,
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm + spacing.xs,
+    paddingVertical: spacing.gutterMd,
   },
-  suggestionText: { ...typography.caption, fontWeight: "600", color: colors.textPrimary },
+  suggestionText: { ...type.labelLg, color: colors.onSurface },
 
   userRow: { alignItems: "flex-end" },
   assistantRow: { alignItems: "flex-start" },
-  bubble: { borderRadius: radius.lg, paddingHorizontal: spacing.md, paddingVertical: spacing.sm + 2 },
-  userBubble: { maxWidth: "85%", backgroundColor: colors.primary, borderBottomRightRadius: radius.sm / 2 },
-  userText: { ...typography.body, color: colors.textOnPrimary },
-  assistantBubble: {
-    maxWidth: "92%",
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderBottomLeftRadius: radius.sm / 2,
-  },
-  assistantText: { ...typography.body, color: colors.textPrimary, lineHeight: 22 },
-  meta: { ...typography.caption, fontSize: 11, color: colors.textMuted, marginTop: spacing.xs, paddingHorizontal: spacing.xs },
+  bubble: { borderRadius: radius.lg, paddingHorizontal: spacing.md, paddingVertical: spacing.gutterMd },
+  userBubble: { maxWidth: "85%", backgroundColor: colors.primary },
+  userText: { ...type.bodyLg, color: colors.onPrimary },
+  assistantBubble: { maxWidth: "92%", backgroundColor: colors.surfaceContainerLowest, borderWidth: 1, borderColor: colors.outlineVariant },
+  assistantText: { ...type.bodyLg, color: colors.onSurface },
+  meta: { ...type.bodySm, color: colors.onSurfaceVariant, marginTop: spacing.xs, paddingHorizontal: spacing.xs },
   loadingBubble: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
-  loadingText: { ...typography.caption, color: colors.textSecondary },
+  loadingText: { ...type.bodyMd, color: colors.onSurfaceVariant },
 
-  unavailable: {
-    alignItems: "center",
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.lg,
-    padding: spacing.lg,
-  },
-  unavailableTitle: { ...typography.h2, fontSize: 16, color: colors.textPrimary, marginTop: spacing.sm, textAlign: "center" },
-  unavailableText: { ...typography.caption, color: colors.textSecondary, marginTop: spacing.xs, textAlign: "center" },
-  unavailableActions: { flexDirection: "row", gap: spacing.sm, marginTop: spacing.md },
-  primaryButton: {
-    backgroundColor: colors.primary,
-    borderRadius: radius.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-  },
-  primaryButtonText: { ...typography.label, color: colors.textOnPrimary },
-  outlineButton: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-  },
-  outlineButtonText: { ...typography.label, color: colors.textPrimary },
+  unavailable: { gap: spacing.gutterMd },
+  unavailableTitle: { ...type.titleMd, color: colors.onSurface },
+  unavailableText: { ...type.bodyMd, color: colors.onSurfaceVariant },
 
-  banner: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    gap: spacing.sm,
-    borderWidth: 1,
-    borderRadius: radius.md,
-    backgroundColor: colors.surface,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm + spacing.xs,
-  },
-  bannerWarning: { borderColor: colors.secondary },
-  bannerDanger: { borderColor: colors.danger },
-  bannerText: { ...typography.caption, flex: 1, minWidth: 160 },
-  bannerActions: { flexDirection: "row", gap: spacing.md },
-  bannerAction: { ...typography.label },
-  bannerDismiss: { color: colors.textSecondary },
+  banner: { borderRadius: radius.md, paddingHorizontal: spacing.md, paddingTop: spacing.gutterMd },
+  bannerWarning: { backgroundColor: colors.secondaryContainer },
+  bannerDanger: { backgroundColor: colors.errorContainer },
+  bannerText: { ...type.bodyMd },
+  bannerActions: { flexDirection: "row", gap: spacing.lg },
 
   composer: {
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    backgroundColor: colors.surface,
+    width: "100%",
+    maxWidth: 640,
+    alignSelf: "center",
     paddingHorizontal: spacing.md,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.sm,
+    paddingVertical: spacing.sm,
+    gap: spacing.xs,
   },
   inputRow: { flexDirection: "row", alignItems: "flex-end", gap: spacing.sm },
   input: {
-    ...typography.body,
     flex: 1,
-    minHeight: 44,
+    minWidth: 0,
+    minHeight: 48,
     maxHeight: 120,
     borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.background,
+    borderColor: colors.outline,
+    backgroundColor: colors.surfaceContainerLowest,
     borderRadius: radius.md,
     paddingHorizontal: spacing.md,
-    paddingTop: spacing.sm + 4,
-    paddingBottom: spacing.sm + 4,
-    color: colors.textPrimary,
+    paddingVertical: spacing.gutterMd,
+    fontFamily: type.bodyLg.fontFamily,
+    fontSize: type.bodyLg.fontSize,
+    color: colors.onSurface,
   },
-  sendButton: {
-    width: 44,
-    height: 44,
-    borderRadius: radius.md,
-    backgroundColor: colors.primary,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  footerRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: spacing.sm,
-    marginTop: spacing.xs,
-    minHeight: 28,
-  },
-  disclaimer: { ...typography.caption, fontSize: 11, color: colors.textMuted, flexShrink: 1 },
+  sendButton: { width: 48, height: 48, borderRadius: radius.md, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" },
+  disclaimer: { ...type.bodySm, color: colors.onSurfaceVariant, textAlign: "center" },
 });
