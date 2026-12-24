@@ -5,6 +5,7 @@ import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View }
 import { api, isNoResponse, isUnauthorized, serverMessage } from "../api/client";
 import { ClaimRewardResult, HistoryItem, Reward, WalletCoupon, WalletData } from "../api/types";
 import CouponCard from "../components/CouponCard";
+import CouponCodeModal from "../components/CouponCodeModal";
 import MembershipCard from "../components/MembershipCard";
 import MovementList from "../components/MovementList";
 import RewardCard from "../components/RewardCard";
@@ -42,7 +43,7 @@ export default function WalletScreen({ navigation, route }: BottomTabScreenProps
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [redeemingId, setRedeemingId] = useState<string | null>(null);
+  const [showing, setShowing] = useState<WalletCoupon | null>(null);
   const [rewards, setRewards] = useState<Reward[] | null>(null);
   const [rewardsError, setRewardsError] = useState(false);
   const [allRewards, setAllRewards] = useState(false);
@@ -108,7 +109,7 @@ export default function WalletScreen({ navigation, route }: BottomTabScreenProps
     }, [load])
   );
 
-  // Ref-based guard shared by redeem and claim: React state updates are async, so a fast
+  // Ref-based guard of the claim: React state updates are async, so a fast
   // double tap could otherwise open two confirmations or send two requests.
   const actionInFlight = useRef(false);
 
@@ -130,50 +131,6 @@ export default function WalletScreen({ navigation, route }: BottomTabScreenProps
       await load();
     } finally {
       retrying.current = false;
-    }
-  }
-
-  async function handleRedeem(coupon: WalletCoupon) {
-    if (actionInFlight.current) return;
-    actionInFlight.current = true;
-    try {
-      const confirmed = await confirmAsync({
-        title: `¿Usar "${coupon.title}"?`,
-        message:
-          "Confirma solo cuando estés en caja. Al continuar, el cupón quedará usado y no podrás volver a utilizarlo.",
-        confirmText: "Confirmar uso",
-      });
-      if (!confirmed) return;
-
-      setRedeemingId(coupon.id);
-      try {
-        await api.post(`/coupons/${coupon.id}/redeem`);
-        const time = new Date().toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" });
-        notify("Cupón utilizado", `${coupon.title} (${coupon.value}) · ${time} · Muestra este mensaje en caja.`);
-      } catch (err) {
-        if (isUnauthorized(err)) return; // Session expired: the interceptor already returns to login.
-        if (isNoResponse(err)) {
-          const updated = await reloadUncertain();
-          notify(
-            "No pudimos confirmar el uso del cupón",
-            `${updated}: si el cupón ya no aparece, sí se usó.`
-          );
-          return;
-        } else {
-          const status = (err as { response?: { status?: number } }).response?.status;
-          notify(
-            "No se pudo usar el cupón",
-            status === 400 || status === 404
-              ? "Este cupón ya se usó o venció."
-              : "Ocurrió un problema al usar el cupón. Intenta de nuevo en un momento."
-          );
-        }
-      }
-      // Refresh after success, failure or an uncertain result so the list reflects the server.
-      await load();
-    } finally {
-      setRedeemingId(null);
-      actionInFlight.current = false;
     }
   }
 
@@ -226,9 +183,10 @@ export default function WalletScreen({ navigation, route }: BottomTabScreenProps
     return <ScreenState error={error} onRetry={retryLoad} />;
   }
 
-  const busy = redeemingId !== null || claimingId !== null;
+  const busy = claimingId !== null;
 
   return (
+    <>
     <ScrollView
       ref={scrollRef}
       style={styles.screen}
@@ -253,7 +211,7 @@ export default function WalletScreen({ navigation, route }: BottomTabScreenProps
         <SectionHeader title="Cupones activos" />
         {wallet.activeCoupons.length === 0 ? <EmptyText>No tienes cupones activos por ahora.</EmptyText> : null}
         {wallet.activeCoupons.map((c) => (
-          <CouponCard key={c.id} coupon={c} onUse={() => handleRedeem(c)} using={redeemingId === c.id} disabled={busy} />
+          <CouponCard key={c.id} coupon={c} onUse={() => setShowing(c)} disabled={busy} />
         ))}
       </View>
 
@@ -297,6 +255,8 @@ export default function WalletScreen({ navigation, route }: BottomTabScreenProps
         {history.length === 0 ? <EmptyText>Todavía no tienes movimientos.</EmptyText> : <MovementList items={history} />}
       </View>
     </ScrollView>
+    {showing ? <CouponCodeModal coupon={showing} onClose={() => { setShowing(null); void load(); }} /> : null}
+    </>
   );
 }
 

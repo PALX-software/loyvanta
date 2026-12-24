@@ -48,6 +48,7 @@ Loyvanta
 | Sumar puntos por visita (check-in en la app) | Sí, si el local tiene coordenadas | No | No | No |
 | Eliminar su propia cuenta, con su contraseña | Sí | No | No | No |
 | Registrar una compra con el código del socio | No | Sí, en su local | No | No |
+| Validar el cupón de un socio con su código de un solo uso | No | Sí, los de su local o de toda la plaza | No | No |
 | Publicar promociones | No | Sí, de su local | No | No |
 | Editar logotipo, lema y servicios del local | No | Sí, del suyo | No | No |
 | Dar de alta locatarios | No | No | Sí | Sí |
@@ -56,6 +57,7 @@ Loyvanta
 | Capturar las coordenadas del local para el check-in | No | No | Sí | No |
 | Activar o desactivar un local | No | No | Sí | Sí |
 | Ver métricas | No | Solo de su local | De toda la plaza | Solo conteos |
+| Leer lo que otras personas preguntan al Asistente | No | No | No | No |
 | Revisar alertas de compras atípicas | No | No | Sí | No |
 | Crear, suspender y reactivar plazas | No | No | No | Sí |
 

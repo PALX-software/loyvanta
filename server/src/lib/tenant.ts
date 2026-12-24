@@ -18,7 +18,7 @@ import { prisma } from "./prisma";
 
 // Models with their own plazaId column.
 const DIRECT = new Set<string>([
-  "User", "Admin", "Store", "Coupon", "UserCoupon", "PointsTransaction", "Promotion",
+  "User", "Admin", "Store", "Coupon", "UserCoupon", "CouponCode", "PointsTransaction", "Promotion",
   "PromotionRedemption", "FraudAlert", "FraudAlertEvent", "AssistantRun",
   "BusinessSubscription", "BusinessTaxProfile", "BusinessPayment", "BusinessRenewalNotice",
 ]);

@@ -2,7 +2,7 @@ import { BusinessPayment, BusinessSubscription, BusinessTaxProfile, Prisma } fro
 import { z } from "zod";
 import { BusinessPlanId, PLAN_NAMES } from "./businessPlans";
 import { ELITE_IVA_PERCENT } from "./elitePrice";
-import { isMercadoPagoConfigured, listPreapprovalCharges, MpCharge } from "./mercadopago";
+import { isMercadoPagoConfigured, listPreapprovalCharges, MpCharge, cancelPreapproval, getPreapproval } from "./mercadopago";
 import { prisma } from "./prisma";
 
 // Facturación de Loyvanta Elite: datos fiscales de quien paga y qué cobros ya tienen factura.
@@ -85,7 +85,7 @@ const PAYMENT_STATUS: Record<string, string> = { approved: "APPROVED", refunded:
 /**
  * Registra los cobros de una suscripción tal como los informa Mercado Pago, y los devuelve. Se puede
  * repetir: un cobro ya registrado solo cambia de estado. `approvedPaymentId` es el del aviso que se
- * atiende, por si la búsqueda de Mercado Pago todavía no lo incluye.
+ * atiende, por si la búsqueda de Mercado Pago todavía no lo incluye. Un contracargo termina el plan.
  */
 export async function recordBusinessPayments(sub: BusinessSubscription, approvedPaymentId?: string): Promise<MpCharge[]> {
   if (!sub.providerSubscriptionId) return [];
@@ -115,7 +115,25 @@ export async function recordBusinessPayments(sub: BusinessSubscription, approved
       data: { status },
     });
   }
+  // Una mediación abierta (in_mediation) todavía no lo es.
+  if (charges.some((c) => c.status === "charged_back")) await endForChargeback(sub.id);
   return charges;
+}
+
+/** Quien desconoce un cobro ante su banco pierde el plan de inmediato y no se le vuelve a cobrar. */
+async function endForChargeback(id: string) {
+  const row = await prisma.businessSubscription.findUniqueOrThrow({ where: { id } });
+  if (row.status === "CANCELED") return;
+  // Primero en Mercado Pago: si no responde, la fila sigue abierta y se reintenta con el aviso.
+  if (!row.cancelAtPeriodEnd && row.providerSubscriptionId) {
+    const preapproval = await getPreapproval(row.providerSubscriptionId);
+    if (preapproval && preapproval.status !== "cancelled") await cancelPreapproval(row.providerSubscriptionId);
+  }
+  const { count } = await prisma.businessSubscription.updateMany({
+    where: { id, status: { not: "CANCELED" } },
+    data: { status: "CANCELED", cancelAtPeriodEnd: false, nextChargeAt: null, endReason: "CHARGEBACK" },
+  });
+  if (count) console.warn("[elite-negocios] Plan terminado por un contracargo", { subscription: id });
 }
 
 /** El total cobrado, separado en subtotal e IVA. */

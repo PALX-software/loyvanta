@@ -32,7 +32,6 @@ interface RecentRun {
   id: string;
   createdAt: string;
   role: string;
-  question: string;
   latencyMs: number;
   costUsd: number;
   toolCalls: string[];
@@ -107,7 +106,7 @@ export default function AsistenteMetricasPage() {
         <Link href="/admin/dashboard/asistente" className={textLink}>Volver al asistente</Link>
         <PageHeader
           title="Métricas del asistente"
-          description="Uso, latencia, costo y herramientas del Asistente Loyvanta."
+          description="Uso, latencia, costo y herramientas del Asistente Loyvanta. Por privacidad, no se muestra lo que cada persona pregunta."
           action={
             <div className="flex gap-2" role="group" aria-label="Periodo">
               {PERIODS.map((p) => (
@@ -239,7 +238,6 @@ function MetricsView({ m }: { m: AssistantMetrics }) {
                   <tr className="text-left text-label-md text-lv-on-surface-variant">
                     <th scope="col" className="pb-2">Fecha</th>
                     <th scope="col" className="pb-2">Rol</th>
-                    <th scope="col" className="pb-2">Pregunta</th>
                     <th scope="col" className="pb-2">Herramientas</th>
                     <th scope="col" className="pb-2 pl-4 text-right">Latencia</th>
                     <th scope="col" className="pb-2 pl-4 text-right">Costo</th>
@@ -251,11 +249,6 @@ function MetricsView({ m }: { m: AssistantMetrics }) {
                     <tr key={r.id} className="border-t border-lv-outline-variant align-top text-lv-on-surface">
                       <td className="whitespace-nowrap py-3 pr-3 text-lv-on-surface-variant">{dateTime(r.createdAt)}</td>
                       <td className="whitespace-nowrap py-3 pr-3">{roleLabels[r.role] ?? r.role}</td>
-                      <td className="max-w-xs py-3 pr-3">
-                        <p className="line-clamp-2" title={r.question}>
-                          {r.question}
-                        </p>
-                      </td>
                       <td className="py-3 pr-3 text-lv-on-surface-variant">
                         {r.toolCalls.length ? r.toolCalls.map(toolLabel).join(", ") : "—"}
                       </td>

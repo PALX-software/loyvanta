@@ -30,6 +30,7 @@ async function fakeFetch(input: string | URL | Request, init: RequestInit = {}) 
     for (const p of Object.values(mp.payments)) if (String(p.payment.id) === refund[1]) p.payment.status = "refunded";
     return json(201, { id: 1 });
   }
+  if (url.pathname === "/v1/chargebacks/caso1") return json(200, { payments: ["pay-pre1-1"] });
   const [, resource, id] = url.pathname.split("/");
   if (resource === "preapproval" && method === "POST") {
     const pid = `pre${Object.keys(mp.preapprovals).length + 1}`;
@@ -262,6 +263,47 @@ describe("cobros y avisos", () => {
     expect((await notify("pay-pre1-1", "payment")).status).toBe(200);
     expect(await prisma.businessPayment.findMany()).toMatchObject([{ status: "REFUNDED" }]);
     expect((await notify("ajeno", "payment")).body).toEqual({ received: true, ignored: true });
+  });
+
+  it("un contracargo quita el plan de inmediato y detiene los cobros", async () => {
+    for (const [i, topic] of ["payment", "chargebacks", "topic_chargebacks_wh"].entries()) {
+      await prisma.businessPayment.deleteMany();
+      await prisma.businessSubscription.deleteMany();
+      Object.assign(mp, { preapprovals: {}, payments: {} });
+      await subscribe();
+      mp.payments["pre1-1"].payment.status = "charged_back";
+      expect((await notify(i ? "caso1" : "pay-pre1-1", topic)).status, topic).toBe(200);
+      expect(mp.preapprovals.pre1.status).toBe("cancelled");
+      expect((await rows())[0]).toMatchObject({ status: "CANCELED", cancelAtPeriodEnd: false, nextChargeAt: null, endReason: "CHARGEBACK" });
+    }
+    expect((await get()).body.subscription).toMatchObject({ status: "CANCELED", endedByChargeback: true });
+    // Otro aviso no cambia nada, y se puede contratar de nuevo.
+    expect((await notify("pay-pre1-1", "payment")).status).toBe(200);
+    expect((await checkout()).status).toBe(200);
+  });
+
+  it("también lo quita si ya se había cancelado, y no por una mediación abierta", async () => {
+    await subscribe();
+    mp.payments["pre1-1"].payment.status = "in_mediation";
+    await notify("pay-pre1-1", "payment");
+    expect((await rows())[0].status).toBe("ACTIVE");
+    await cancel();
+    expect((await rows())[0]).toMatchObject({ status: "ACTIVE", cancelAtPeriodEnd: true });
+    mp.payments["pre1-1"].payment.status = "charged_back";
+    expect((await notify("pay-pre1-1", "payment")).status).toBe(200);
+    expect((await rows())[0]).toMatchObject({ status: "CANCELED", endReason: "CHARGEBACK" });
+  });
+
+  it("si Mercado Pago no detiene los cobros, el aviso del contracargo se repite", async () => {
+    await subscribe();
+    mp.payments["pre1-1"].payment.status = "charged_back";
+    mp.putDown = true;
+    expect((await notify("pay-pre1-1", "payment")).status).toBe(500);
+    expect((await rows())[0].status).toBe("ACTIVE");
+    mp.putDown = false;
+    // Cancelar encuentra el contracargo.
+    expect((await cancel()).status).toBe(200);
+    expect((await rows())[0]).toMatchObject({ status: "CANCELED", endReason: "CHARGEBACK" });
   });
 
   it("rechaza un aviso con firma ajena", async () => {

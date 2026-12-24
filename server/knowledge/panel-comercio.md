@@ -6,8 +6,12 @@ roles: retailer, admin
 # Para qué sirve el portal del locatario
 Es el portal web del locatario en /comercio. Permite:
 - Ver analíticas del local: visitas, clientes únicos, clientes recurrentes y tasa de recurrencia, puntos otorgados y canjeados, y visitas por día de la semana.
+- Validar los cupones de los socios en /comercio/dashboard/cupones.
 - Crear, pausar y reactivar promociones.
 - Editar el perfil del local: logo, lema y servicios destacados (por ejemplo, envío a domicilio). El porcentaje de perfil completo sube al llenar logo, portada, lema y ubicación.
+
+# Cómo valido un cupón
+En «Validar cupón» escanea el QR que muestra el socio o escribe su código de seis caracteres. Verás qué beneficio es; al confirmar, el cupón queda usado y no se puede deshacer. El portal avisa si el código venció, si el cupón ya se usó o si es de otro local. No aceptes capturas de pantalla: solo cuenta lo que confirma el portal.
 
 # Definiciones de métricas
 - Visita: cada vez que un socio gana puntos en el local (compra o check-in).

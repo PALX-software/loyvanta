@@ -240,7 +240,12 @@ async function releaseOpen(open: BusinessSubscription): Promise<Result | null> {
 
   if (row.status === "ACTIVE") {
     // Pudo activarse apenas en esta consulta.
-    if (row.providerSubscriptionId) await recordBusinessPayments(row).catch(logUnrecorded(row.id));
+    if (row.providerSubscriptionId) {
+      await recordBusinessPayments(row).catch(logUnrecorded(row.id));
+      // Un contracargo termina el plan.
+      row = await prisma.businessSubscription.findUniqueOrThrow({ where: { id: row.id } });
+      if (row.status === "CANCELED") return null;
+    }
     return row.cancelAtPeriodEnd
       ? conflict("Tu plan sigue activo hasta el fin del periodo pagado. Podrás contratar otro cuando termine.", "PLAN_CANCEL_PENDING")
       : conflict("Ya tienes un plan activo. Para cambiarlo, cancélalo y contrata otro cuando termine el periodo pagado.", "PLAN_ACTIVE");
@@ -339,7 +344,10 @@ export async function cancelBusinessSubscription(owner: Owner, now = new Date())
       // Antes se lee Mercado Pago: puede haber una renovación ya pagada que conservar, o estar
       // cancelada desde allá.
       open = (await syncBusinessSubscription(id)).row;
-      if (open.status !== "PENDING") await recordBusinessPayments(open).catch(logUnrecorded(id));
+      if (open.status !== "PENDING") {
+        await recordBusinessPayments(open).catch(logUnrecorded(id));
+        open = await prisma.businessSubscription.findUniqueOrThrow({ where: { id } });
+      }
       if (open.status !== "CANCELED" && !open.cancelAtPeriodEnd) await cancelPreapproval(open.providerSubscriptionId as string);
     } catch {
       return { status: 503, body: mercadoPagoUnavailableBody() };
@@ -397,6 +405,7 @@ export function businessSubscriptionView(row: BusinessSubscription | null, now =
     status: overdue ? "PAST_DUE" : row.status,
     currentPeriodEnd: row.currentPeriodEnd,
     cancelAtPeriodEnd: row.cancelAtPeriodEnd,
+    endedByChargeback: row.status === "CANCELED" && row.endReason === "CHARGEBACK",
     checkoutUrl: payable ? row.checkoutUrl : null,
   };
 }

@@ -14,12 +14,11 @@ const typeLabel: Record<CouponType, string> = {
 interface Props {
   coupon: WalletCoupon;
   onUse: () => void;
-  using: boolean;
   disabled: boolean;
 }
 
 /** Cupón guardado en la billetera, listo para usarse en caja. */
-export default function CouponCard({ coupon, onUse, using, disabled }: Props) {
+export default function CouponCard({ coupon, onUse, disabled }: Props) {
   return (
     <Card style={styles.card}>
       <Pill label={coupon.value || typeLabel[coupon.type]} />
@@ -28,7 +27,7 @@ export default function CouponCard({ coupon, onUse, using, disabled }: Props) {
       <Text style={styles.meta}>
         {coupon.store ?? "Toda la plaza"} · Vence el {longDate(coupon.expiresAt)}
       </Text>
-      <Button label="Usar cupón" accessibilityLabel={`Usar cupón ${coupon.title}`} onPress={onUse} loading={using} disabled={disabled} style={styles.button} />
+      <Button label="Usar cupón" accessibilityLabel={`Usar cupón ${coupon.title}`} onPress={onUse} disabled={disabled} style={styles.button} />
     </Card>
   );
 }

@@ -1,6 +1,6 @@
 import { Request, Response } from "express";
 import { prisma } from "../lib/prisma";
-import { getAuthorizedPayment, isMercadoPagoConfigured, isSafeMercadoPagoId, verifyMercadoPagoSignature } from "../lib/mercadopago";
+import { getAuthorizedPayment, getChargebackPayments, isMercadoPagoConfigured, isSafeMercadoPagoId, verifyMercadoPagoSignature } from "../lib/mercadopago";
 import { syncBusinessSubscription, SyncOptions } from "../lib/businessBilling";
 import { recordBusinessPayments } from "../lib/businessInvoicing";
 import { syncMercadoPagoSubscription } from "../lib/subscriptions";
@@ -39,6 +39,9 @@ async function syncPreapproval(preapprovalId: string, opts: SyncOptions = {}): P
   });
   return member && syncMercadoPagoSubscription(member.id, opts);
 }
+
+// The documentation names the chargeback topic in more than one way.
+const CHARGEBACK_TOPICS = new Set(["chargebacks", "topic_chargebacks_wh"]);
 
 // POST /webhooks/mercadopago. Only a correctly signed, recent notification is acted on,
 // and its payload is just a pointer: the preapproval (or authorized payment) is re-read
@@ -91,10 +94,11 @@ export async function handleMercadoPagoWebhook(req: Request, res: Response) {
   }
 
   // Una devolución o un contracargo de un cobro ya registrado.
-  if (type === "payment") {
-    const payment = await prisma.businessPayment.findUnique({ where: { providerPaymentId: id }, include: { subscription: true } });
-    if (!payment) return res.json({ received: true, ignored: true });
-    await recordBusinessPayments(payment.subscription);
+  if (type === "payment" || (type && CHARGEBACK_TOPICS.has(type))) {
+    const ids = type === "payment" ? [id] : await getChargebackPayments(id);
+    const subscriptions = await prisma.businessSubscription.findMany({ where: { payments: { some: { providerPaymentId: { in: ids } } } } });
+    if (!subscriptions.length) return res.json({ received: true, ignored: true });
+    for (const subscription of subscriptions) await recordBusinessPayments(subscription);
     return res.json({ received: true });
   }
 

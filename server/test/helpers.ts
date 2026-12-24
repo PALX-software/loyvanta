@@ -47,6 +47,12 @@ export async function createRetailer(storeId: string, email = "shop@test.com") {
   return res.body.token as string;
 }
 
+/** The member shows the coupon's code and the store reads it. Returns the store's answer. */
+export async function redeemCoupon(memberToken: string, userCouponId: string, retailerToken: string) {
+  const { body } = await api().post(`/coupons/${userCouponId}/code`).set(bearer(memberToken)).expect(200);
+  return api().post("/retailer/coupons/redeem").set(bearer(retailerToken)).send({ code: body.code });
+}
+
 export async function createAdmin(email = "admin@test.com", plazaId = TEST_PLAZA_ID) {
   await prisma.admin.create({ data: { plazaId, name: "Admin", email, passwordHash: await bcrypt.hash("secret123", 4) } });
   const res = await api().post("/admin/auth/login").send({ email, password: "secret123" });

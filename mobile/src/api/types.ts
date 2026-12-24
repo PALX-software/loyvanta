@@ -88,6 +88,19 @@ export interface CatalogCoupon {
   expiresAt: string;
 }
 
+/** POST /coupons/:id/code: the one-time code the store reads. */
+export interface CouponCode {
+  code: string;
+  expiresInSeconds: number;
+}
+
+/** GET /coupons/:id: asked while the code is on screen. */
+export interface CouponState {
+  status: string;
+  /** Store that read the code. */
+  store: string | null;
+}
+
 /** Coupon or retailer promotion offered for points by GET /wallet/rewards (only rewards the member has not claimed). */
 export interface Reward {
   id: string;

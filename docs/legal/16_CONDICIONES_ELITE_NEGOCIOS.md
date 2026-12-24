@@ -42,6 +42,8 @@ Si tu local se desactiva, o tu plaza se suspende o vuelve a preparación, detene
 
 Devolvemos los cobros duplicados, no autorizados o posteriores a una cancelación. Si pagas un enlace que ya habías reemplazado o cancelado, el sistema solicita la devolución. En los demás casos la revisa una persona: escríbenos a hola@loyvanta.com.mx. El tiempo en que se refleja depende de Mercado Pago y de tu banco.
 
+Si desconoces un cobro ante tu banco y se abre un contracargo, el plan termina de inmediato y no se hacen más cobros. Puedes contratar de nuevo cuando quieras. Si no reconoces un cobro, escríbenos antes: lo revisamos contigo.
+
 [DECIDIR 4: devolución del periodo no usado cuando se cancela por voluntad propia, sobre todo en planes anuales]
 
 ## 7. Factura

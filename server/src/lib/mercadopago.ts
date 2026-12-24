@@ -147,6 +147,12 @@ export function getAuthorizedPayment(id: string) {
   return mpRequest<MpAuthorizedPayment>("GET", `/authorized_payments/${safeId(id)}`);
 }
 
+/** Payments disputed in a chargeback case; empty if Mercado Pago does not know it. */
+export async function getChargebackPayments(id: string): Promise<string[]> {
+  const found = await mpRequest<{ payments?: unknown[] | null }>("GET", `/v1/chargebacks/${safeId(id)}`);
+  return (found?.payments ?? []).map(String).filter(isSafeMercadoPagoId);
+}
+
 type MpAuthorizedPaymentSearch = {
   results?: (MpAuthorizedPayment & {
     date_created?: string | null;
