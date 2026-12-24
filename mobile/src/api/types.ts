@@ -40,27 +40,7 @@ export interface WalletData {
   // La membresía no vence: se muestra memberSince; validUntil ya no se muestra.
   memberSince?: string | null;
   validUntil: string;
-  isElite: boolean;
   activeCoupons: WalletCoupon[];
-}
-
-export type PaymentProvider = "mercadopago" | "stripe";
-
-// GET /member/elite
-export interface SubscriptionData {
-  status: "NONE" | "ACTIVE" | "CANCELED" | "PAST_DUE";
-  isElite: boolean;
-  renewsAt: string | null;
-  cancelAtPeriodEnd: boolean;
-  canResume: boolean;
-  provider: PaymentProvider | null;
-  pendingCheckout: { provider: PaymentProvider; url: string } | null;
-  /** Total mensual que se cobra, con IVA incluido. */
-  priceMxn: number;
-  /** Precio antes de IVA (solo para el desglose). */
-  priceBaseMxn?: number;
-  providers: Record<PaymentProvider, boolean>;
-  defaultProvider: PaymentProvider;
 }
 
 export interface HistoryItem {

@@ -1,6 +1,6 @@
 # Política de cancelación, renovación y reembolso
 
-**Borrador 0.2 para clientes comerciales que pagan por la plataforma Loyvanta.** Para miembros que pagan Elite, utilizar el [anexo específico](13_CONDICIONES_ELITE.md). Las devoluciones de compras realizadas en comercios se rigen por la relación correspondiente y el reglamento de puntos.
+**Borrador 0.2 para clientes comerciales que pagan por la plataforma Loyvanta.** Los socios no pagan, así que no les aplica. Las devoluciones de compras realizadas en comercios se rigen por la relación correspondiente y el reglamento de puntos.
 
 ## Baja del servicio
 

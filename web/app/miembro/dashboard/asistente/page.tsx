@@ -5,7 +5,7 @@ import { MEMBER_TOKEN_KEY } from "../../../lib/api";
 
 const suggestions = [
   "¿Cuántos puntos me faltan para el siguiente nivel?",
-  "¿Cómo funciona Loyvanta Elite?",
+  "¿Cómo gano y canjeo puntos?",
   "¿Qué cupones tengo activos y cuándo vencen?",
   "¿Cómo gano puntos más rápido?",
 ];

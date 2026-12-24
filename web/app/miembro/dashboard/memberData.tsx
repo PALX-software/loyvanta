@@ -39,7 +39,6 @@ export interface WalletData {
   validUntil: string;
   nextTier: string | null;
   pointsToNext: number;
-  isElite: boolean;
   activeCoupons: WalletCoupon[];
 }
 

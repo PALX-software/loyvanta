@@ -13,7 +13,6 @@ const navItems = [
   { href: "/miembro/dashboard/billetera", icon: "💳", label: "Billetera" },
   { href: "/miembro/dashboard/campanas", icon: "🏷️", label: "Campañas" },
   { href: "/miembro/dashboard/asistente", icon: "✦", label: "Asistente" },
-  { href: "/miembro/dashboard/elite", icon: "★", label: "Loyvanta Elite" },
 ];
 
 function isActive(pathname: string, href: string, root = "/miembro/dashboard") {

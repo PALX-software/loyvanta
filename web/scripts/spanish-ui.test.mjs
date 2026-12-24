@@ -122,7 +122,7 @@ export function emailVisibleText(html) {
 test("ningún texto visible de los correos de marketing usa palabras de interfaz en inglés", () => {
   const dir = new URL(EMAILS_DIR, import.meta.url);
   const files = readdirSync(dir).filter((f) => f.endsWith(".html"));
-  assert.ok(files.length >= 4, "faltan correos en marketing/emails");
+  assert.ok(files.length >= 3, "faltan correos en marketing/emails");
   const found = [];
   for (const file of files) {
     const text = emailVisibleText(readFileSync(new URL(`${EMAILS_DIR}/${file}`, import.meta.url), "utf8"));

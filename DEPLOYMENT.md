@@ -276,13 +276,15 @@ El Dockerfile está fuera del directorio raíz (`../../server/Dockerfile`). Si W
 | Web | `LOYVANTA_PUBLIC_RELEASE=1` | Opcional: marca como producción un build fuera de Cloudflare Pages (en Pages, `master` ya lo es). Con datos pendientes en el Aviso de privacidad, la publicación falla. |
 | Web | `LOYVANTA_ALLOW_PENDING_PRIVACY` | No definir. `1` desactiva el bloqueo del Aviso de privacidad incompleto. |
 | Móvil | `EXPO_PUBLIC_API_URL` | URL HTTPS pública del API. |
-| API | `MERCADOPAGO_ACCESS_TOKEN` | Access token de producción de Mercado Pago (opcional; activa Mercado Pago). Secreto. |
+| API | `MERCADOPAGO_ACCESS_TOKEN` | Access token de producción de Mercado Pago (no configurar todavía: el cobro a socios está cerrado). Secreto. |
 | API | `MERCADOPAGO_WEBHOOK_SECRET` | Clave secreta de las notificaciones (webhooks) de Mercado Pago; obligatoria si hay access token. Secreto. |
-| API | `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | Opcionales; activan Stripe. El webhook necesita los tres eventos de la sección de Stripe. Secretos. |
+| API | `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | No configurar todavía (el cobro a socios está cerrado). El webhook necesita los tres eventos de la sección de Stripe. Secretos. |
 
 Stripe y el asistente permanecen deshabilitados mientras no existan claves configuradas de forma segura. Los proveedores de imágenes local y Supabase están implementados. Antes de usar el proveedor Supabase, completa la configuración y las pruebas reales de [Storage privado](infra/supabase/storage-setup.md). El frontend mantiene las URLs `/uploads/<nombre>` y nunca recibe credenciales de Storage.
 
 ## Membresía Elite: Mercado Pago (predeterminado) y Stripe
+
+> **Cobro a socios cerrado.** Los socios no pagan nada; Loyvanta la pagan los locatarios y las plazas. La API rechaza con 410 cualquier pago nuevo de un socio (`server/src/lib/memberBilling.ts`), aunque existan credenciales. No configures Mercado Pago ni Stripe en producción hasta que exista el cobro a locatarios y plazas. Lo que sigue describe la integración que se conserva como base; su precio de $230.84 MXN ya no está vigente.
 
 Diseño y decisiones en [docs/adr-suscripciones-elite.md](docs/adr-suscripciones-elite.md).
 
@@ -336,4 +338,4 @@ El resultado debe ser `0`. Si no lo es, resincronizar a esos miembros antes de d
 4. Compilar y desplegar el API en un ambiente privado de prueba; comprobar `/health` y `/ready`.
 5. Configurar y compilar el portal y app móvil apuntando a la URL HTTPS del API.
 6. Crear el primer superadministrador con `npm run superadmin:create -- … --production` y, desde `/superadmin`, las plazas y sus cuentas de administración con credenciales únicas (no ejecutar el seed demo en la nube).
-7. Probar sesiones, segregación de roles, registro de compras, puntos, cupones, carga de imágenes y checkout de prueba antes de abrir al público.
+7. Probar sesiones, segregación de roles, registro de compras, puntos, cupones, carga de imágenes y que el pago de un socio responda 410 antes de abrir al público.

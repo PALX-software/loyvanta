@@ -6,7 +6,7 @@ Estado: borrador preparado; implementación y revisión independiente pendientes
 |---|---|---|---|
 | Alta | Aviso integral de aplicación | Inventario validado, destinatarios y retención definidos, versión publicada y accesible en puntos de captura | Contratos, configuración y revisión jurídica |
 | Alta | Evidencia de términos y privacidad | Versión, fecha, alcance y acción afirmativa vinculados a la cuenta; clientes web/móvil y API coherentes; pruebas de rechazo y compatibilidad | Texto final y migración |
-| Alta | Autorización Elite | Precio total, periodicidad y cancelación visibles; constancia de autorización ligada a versión contractual antes de iniciar checkout | Texto final y revisión de clientes/API |
+| Alta (al cobrar a locatarios y plazas) | Autorización Elite | Precio total, periodicidad y cancelación visibles; constancia de autorización ligada a versión contractual antes de iniciar checkout | Texto final y revisión de clientes/API |
 | Alta | Aviso previo de renovación | Entrega comprobable al menos cinco días naturales antes, sin duplicados ni avisos de suscripciones canceladas; pruebas de fechas y fallos | Proveedor de mensajería o capacidad verificada de pagos |
 | Alta | Baja y derechos sobre datos | Canal probado, verificación proporcional, clasificación de solicitud, decisión, ejecución y evidencia; distinguir baja de suscripción y eliminación de cuenta | Política de retención y responsable operativo |
 | Alta | Recompensas y salida de comercio | Oferente identificado, reglas aceptadas y procedimiento de beneficios pendientes | Acuerdo de plaza y comercios |

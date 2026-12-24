@@ -1,6 +1,6 @@
 # ADR: Suscripciones Elite con Mercado Pago y Stripe
 
-- Estado: aceptado (23 de diciembre de 2026)
+- Estado: sustituido en parte (23 de diciembre de 2026). Los socios ya no pagan: Elite nombra los planes de locatarios y plazas. El cobro a socios está cerrado en `server/src/lib/memberBilling.ts` y esta integración queda como base para cobrar a locatarios y plazas, con otros precios. Al reutilizarla hay que cambiar la página de regreso (`/miembro/dashboard/elite`), que ya no existe.
 - Alcance: membresía Loyvanta Elite para miembros ($230.84 MXN al mes, IVA incluido: $199 + 16 % de IVA)
 
 ## Contexto

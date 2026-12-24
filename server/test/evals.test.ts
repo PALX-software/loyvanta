@@ -53,13 +53,13 @@ describe("eval fixture matches the expected answers", () => {
     expect(restaurants.ranking.map((r: any) => [r.store, r.uniqueCustomers])).toEqual([["Café Brújula", 5], ["Fonda del Portal", 2]]);
 
     const overview = (await runTool(admin, "get_plaza_overview", { period_days: 30 })).data as any;
-    expect(overview).toMatchObject({ visits: 26, pointsIssued: 11950, pointsIssuedValueMxn: 1195, pointsRedeemed: 2000, conversionRatePct: 16.7, eliteSubscribers: 2 });
+    expect(overview).toMatchObject({ visits: 26, pointsIssued: 11950, pointsIssuedValueMxn: 1195, pointsRedeemed: 2000, conversionRatePct: 16.7 });
     expect(overview.visitsChangePct).toBeGreaterThan(0);
     const week = (await runTool(admin, "get_plaza_overview", { period_days: 7 })).data as any;
     expect(week.newMembers).toBe(1);
 
     const tiers = (await runTool(admin, "get_tier_distribution", {})).data as any;
-    expect(tiers).toMatchObject({ totalMembers: 6, eliteSubscribers: 2 });
+    expect(tiers).toMatchObject({ totalMembers: 6 });
     expect(tiers.tiers.find((t: any) => t.tier === "SILVER").members).toBe(3);
 
     const promos = (await runTool(admin, "get_promotion_performance", { limit: 1, only_active: false })).data as any;

@@ -6,7 +6,7 @@
 
 Loyvanta es una aplicación de lealtad operada por JOSE LUIS PALILLERO HUERTA, con domicilio en Calle 30 número 19, Col. Zona Cementos Atoyac, C.P. 72023, Puebla, Puebla y contacto [PENDIENTE: soporte]. Permite participar en los programas que identifiquen expresamente sus comercios y recompensas. El proveedor obligado a entregar cada beneficio se mostrará antes del canje.
 
-La cuenta básica no cobra una cuota de alta en el flujo revisado; confirmar comercialmente esa condición antes de publicar. Elite es una membresía opcional de pago descrita en el [anexo de Elite](13_CONDICIONES_ELITE.md). El alcance territorial y la edad mínima son [PENDIENTE]. No se presume que una persona puede aceptar por otra sin representación.
+La cuenta de socio no tiene costo: no hay cuota de alta, mensualidad ni membresía de pago para socios. El alcance territorial y la edad mínima son [PENDIENTE]. No se presume que una persona puede aceptar por otra sin representación.
 
 ## Cuenta y uso
 

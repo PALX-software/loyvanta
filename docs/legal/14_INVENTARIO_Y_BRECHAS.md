@@ -19,7 +19,7 @@ Revisión estática sobre `c63e1e9`. No acredita despliegue, contratación con p
 
 ## Proveedores y alcance contractual
 
-- Mercado Pago y Stripe: flujos presentes para Elite, disponibilidad por configuración. No se acreditó cobro B2B por ese mismo flujo.
+- Mercado Pago y Stripe: flujos construidos para cobrar a socios, hoy cerrados en la API. No se acreditó cobro B2B por ese mismo flujo.
 - Anthropic: procesamiento externo de consultas. Documentar destinatario, finalidad, condiciones, región, retención y acceso.
 - Alojamiento y base: existe configuración para Cloudflare, Google Cloud y Supabase. No asumir que todos están activos ni una región por defecto; capturar evidencia del entorno real y contratos.
 - Permisos y almacenamiento local: distinguir almacenamiento necesario de cookies y rastreo de terceros. La falta de una librería de analítica no prueba ausencia de tráfico adicional en producción.
@@ -28,12 +28,12 @@ Revisión estática sobre `c63e1e9`. No acredita despliegue, contratación con p
 
 1. El aviso en `web/app/aviso-de-privacidad/page.tsx` es para el formulario de demo. No cubre integralmente cuentas, movimientos, ubicación, suscripciones ni consultas.
 2. El registro revisado acepta plaza, nombre, correo y contraseña, sin evidencia de términos o versión de aviso en User. Lead registra fecha de aceptación, pero no versión.
-3. El checkout Elite revisado no guarda versión contractual ni autorización separada en el esquema local. No confundir autenticación con aceptación de condiciones.
-4. No se identificó un mecanismo local de aviso previo a la renovación. Verificar los servicios de los proveedores antes de concluir que ningún aviso existe.
+3. Al construir el cobro a locatarios y plazas: el checkout existente, hoy cerrado, no guarda versión contractual ni autorización separada en el esquema local. No confundir autenticación con aceptación de condiciones.
+4. También para ese cobro: no se identificó un mecanismo local de aviso previo a la renovación. Verificar los servicios de los proveedores antes de concluir que ningún aviso existe.
 5. No se localizaron rutas de baja/eliminación de cuenta ni una política ejecutable de conservación para todos los modelos. Cancelar Elite solo atiende la suscripción.
 6. `docs/operacion/leads.md` establece purga mensual y 12 meses, pero requiere operador y bitácora; el código por sí solo no prueba que se ejecute. No generalizar 12 meses a todo el producto.
 7. La asignación de responsabilidad plaza/comercio/operador, la entrega de recompensas y las reglas de salida requieren contrato; no se deducen de los nombres de roles técnicos.
-8. El código confirma reglas de puntos y precio Elite, pero no resuelve por sí mismo RFC, contratos de clientes, gratuidad contractual de cuenta básica, elegibilidad de menores o precio comercial B2B.
+8. El código confirma reglas de puntos. El titular decidió que los socios no pagan nada. El código no resuelve por sí mismo RFC, contratos de clientes, elegibilidad de menores o precio comercial B2B.
 
 El [plan de cierre](15_PLAN_DE_CIERRE.md) convierte estas brechas en tareas comprobables. Ninguna se marca resuelta por añadir documentación.
 

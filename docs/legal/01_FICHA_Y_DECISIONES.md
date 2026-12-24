@@ -11,7 +11,7 @@ Estado: documento interno de trabajo, versión 0.1.
 | Servicio | Aplicación de lealtad |
 | Clientes de pago | Plazas comerciales, personas físicas y morales |
 | Medio de cobro comercial declarado | Mercado Pago; flujo B2B por verificar |
-| Membresía de usuarios existente | Elite: Mercado Pago y Stripe, $230.84 MXN mensuales con IVA; ver anexo 13 |
+| Costo para los socios | Ninguno. Elite nombra los planes de locatarios y plazas; el cobro a socios está cerrado (anexo 13 sin vigencia) |
 | RFC, régimen y facturación | [PENDIENTE: datos fiscales y proceso CFDI] |
 | Domicilio para contratos y privacidad | Calle 30 número 19, Col. Zona Cementos Atoyac, C.P. 72023, Puebla, Puebla (dato existente en el aviso del repositorio; confirmar vigencia antes de firmar) |
 | Correo de soporte y privacidad | hola@loyvanta.com.mx (publicado en el repositorio; recepción y responsable de atención por verificar) |
@@ -37,4 +37,4 @@ No incluir aquí credenciales, secretos de pago o identificaciones de clientes. 
 
 ## Datos recuperados del repositorio
 
-Base revisada: `c63e1e9`. Domicilio y correo proceden de `web/app/aviso-de-privacidad/pending.ts`, no de otro producto. No se ha probado el buzón. El cobro Elite a miembros no prueba la existencia de facturación automática a plazas o comercios. Los precios comerciales requieren una orden propia.
+Base revisada: `c63e1e9`. Domicilio y correo proceden de `web/app/aviso-de-privacidad/pending.ts`, no de otro producto. No se ha probado el buzón. La integración de pagos que se construyó para miembros no prueba la existencia de facturación automática a plazas o comercios. Los precios comerciales requieren una orden propia.

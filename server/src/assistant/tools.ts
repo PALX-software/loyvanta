@@ -1,5 +1,4 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { eliteWhere, isEliteNow } from "../lib/elite";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
@@ -87,7 +86,7 @@ const searchKnowledgeBase = defineTool({
   name: "search_knowledge_base",
   description:
     "Busca en la documentación oficial del programa Loyvanta: niveles, cómo se ganan y se canjean los puntos, check-in, " +
-    "Loyvanta Elite (precio y beneficios), cupones, promociones, guías de los paneles y preguntas frecuentes. " +
+    "planes Loyvanta Elite para locatarios y plazas, cupones, promociones, guías de los paneles y preguntas frecuentes. " +
     "Úsala para cualquier pregunta sobre reglas o funcionamiento del programa. Devuelve pasajes con su fuente.",
   roles: ["user", "admin", "retailer"],
   schema: z.object({ query: z.string().min(2).max(300) }),
@@ -113,7 +112,7 @@ const searchKnowledgeBase = defineTool({
 const getMyWalletSummary = defineTool({
   name: "get_my_wallet_summary",
   description:
-    "Resumen de la cuenta del socio que pregunta: puntos, nivel, puntos para el siguiente nivel, si tiene Elite " +
+    "Resumen de la cuenta del socio que pregunta: puntos, nivel, puntos para el siguiente nivel " +
     "y cupones activos.",
   roles: ["user"],
   schema: z.object({}),
@@ -134,7 +133,6 @@ const getMyWalletSummary = defineTool({
         tier: user.tier,
         nextTier,
         pointsToNextTier: Math.max(pointsToNext, 0),
-        isElite: isEliteNow(user),
         memberSince: user.memberSince.toISOString().slice(0, 10),
         activeCoupons: coupons.map((c) => ({
           title: c.coupon.title,
@@ -253,7 +251,7 @@ const getPlazaOverview = defineTool({
   name: "get_plaza_overview",
   description:
     "KPIs de toda la plaza en un periodo, comparados con el periodo anterior: socios totales y nuevos, tiendas " +
-    "activas, visitas, puntos emitidos y canjeados, tasa de conversión, valor en MXN y suscriptores Elite.",
+    "activas, visitas, puntos emitidos y canjeados, tasa de conversión y valor en MXN.",
   roles: ["admin"],
   schema: z.object({ period_days: periodSchema }),
   jsonSchema: { type: "object", properties: { period_days: periodJson }, required: ["period_days"], additionalProperties: false },
@@ -262,14 +260,13 @@ const getPlazaOverview = defineTool({
     const { start, end, prevStart } = periodRange(period_days);
     const redeemed = (gte: Date, lt: Date) =>
       db.pointsTransaction.aggregate({ where: { type: "REDEEM", createdAt: { gte, lt } }, _sum: { amount: true } });
-    const [members, newMembers, prevNewMembers, stores, activeStores, elite, current, previous, red, prevRed] =
+    const [members, newMembers, prevNewMembers, stores, activeStores, current, previous, red, prevRed] =
       await Promise.all([
         db.user.count(),
         db.user.count({ where: { createdAt: { gte: start, lt: end } } }),
         db.user.count({ where: { createdAt: { gte: prevStart, lt: start } } }),
         db.store.count(),
         db.store.count({ where: { active: true } }),
-        db.user.count({ where: eliteWhere() }),
         earnStats(ctx, { createdAt: { gte: start, lt: end } }),
         earnStats(ctx, { createdAt: { gte: prevStart, lt: start } }),
         redeemed(start, end),
@@ -283,7 +280,6 @@ const getPlazaOverview = defineTool({
         newMembers,
         newMembersChangePct: change(newMembers, prevNewMembers),
         stores: { total: stores, active: activeStores },
-        eliteSubscribers: elite,
         visits: current.visits,
         visitsChangePct: change(current.visits, previous.visits),
         activeMembers: current.uniqueCustomers,
@@ -358,15 +354,14 @@ const getStoreRanking = defineTool({
 
 const getTierDistribution = defineTool({
   name: "get_tier_distribution",
-  description: "Cuántos socios hay en cada nivel (Silver, Gold, Platinum) y cuántos tienen Elite activo.",
+  description: "Cuántos socios hay en cada nivel (Silver, Gold, Platinum).",
   roles: ["admin"],
   schema: z.object({}),
   jsonSchema: { type: "object", properties: {}, required: [], additionalProperties: false },
   async run(ctx) {
     const db = tenantDb(ctx.plazaId);
-    const [groups, elite, total] = await Promise.all([
+    const [groups, total] = await Promise.all([
       db.user.groupBy({ by: ["tier"], _count: true }),
-      db.user.count({ where: eliteWhere() }),
       db.user.count(),
     ]);
     const counts = Object.fromEntries(groups.map((g) => [g.tier, g._count]));
@@ -375,7 +370,7 @@ const getTierDistribution = defineTool({
       members: counts[tier] ?? 0,
       pct: total ? round(((counts[tier] ?? 0) / total) * 100) : 0,
     }));
-    return { data: { totalMembers: total, tiers, eliteSubscribers: elite } };
+    return { data: { totalMembers: total, tiers } };
   },
 });
 

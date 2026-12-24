@@ -1,5 +1,7 @@
 # Condiciones de Loyvanta Elite
 
+**No usar ni publicar.** El titular decidió que los socios no pagan nada: Elite es el nombre de los planes de locatarios y plazas, que se rigen por el [contrato comercial](04_CONTRATO_COMERCIAL.md) y la [orden de servicio](05_ORDEN_SERVICIO.md). La API ya no acepta pagos de socios. Este borrador se conserva solo como antecedente.
+
 **Borrador 0.2 para revisión; no publicado ni incorporado todavía al checkout.** Describe la implementación de `c63e1e9`. No sustituye los contratos de plazas o comercios.
 
 ## Servicio y precio
@@ -32,4 +34,4 @@ Domicilio actualmente documentado: Calle 30 número 19, Col. Zona Cementos Atoya
 
 Las modificaciones de precio se comunicarán previamente, sin alterar periodos ya pagados, respetando la contratación y las normas aplicables. Estos términos no limitan derechos irrenunciables ni obligan a acudir a un foro que los restrinja.
 
-Evidencia: `server/src/lib/elitePrice.ts`, `server/src/routes/memberElite.ts`, `server/src/lib/elite.ts`, `web/app/miembro/dashboard/elite/page.tsx` y `docs/adr-suscripciones-elite.md`.
+Evidencia: `server/src/lib/elitePrice.ts`, `server/src/routes/memberElite.ts`, `server/src/lib/elite.ts`, `web/app/miembro/dashboard/elite/page.tsx` (página retirada; ver `c63e1e9`) y `docs/adr-suscripciones-elite.md`.

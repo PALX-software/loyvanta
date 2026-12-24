@@ -27,7 +27,7 @@ La publicidad y las recomendaciones promocionales son opcionales bajo la propues
 
 [PENDIENTE: describir qué datos recibe cada actor, para qué, y quién decide sobre ellos]. La afiliación al club no autoriza por sí misma a todos los comercios a consultar todo el historial del usuario.
 
-Elite permite Mercado Pago y Stripe cuando están configurados. La integración revisada envía correo y referencia de suscripción a Mercado Pago; a Stripe envía nombre, correo e identificador del usuario. Loyvanta conserva referencias, estados y fechas de suscripción; no se encontraron campos de tarjeta completa en el modelo revisado. [PENDIENTE: identificar entidades contratadas, enlaces vigentes a sus avisos, conservación y configuración de producción].
+El cobro a socios está cerrado, por lo que hoy no se envían datos de socios a proveedores de pago. La integración que se conserva enviaría correo y referencia de suscripción a Mercado Pago; a Stripe enviaría nombre, correo e identificador del usuario. Loyvanta conserva referencias, estados y fechas de suscripción; no se encontraron campos de tarjeta completa en el modelo revisado. [PENDIENTE: identificar entidades contratadas, enlaces vigentes a sus avisos, conservación y configuración de producción].
 
 Las consultas del servicio se envían a Anthropic con el historial remitido y los resultados de las consultas autorizadas para responder. Se conserva localmente pregunta, respuesta, identificador de cuenta y registros de ejecución. [PENDIENTE: validar contrato, país, conservación del proveedor y aviso contextual antes de usar esta función con información personal].
 

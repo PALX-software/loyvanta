@@ -38,6 +38,6 @@ El comercio [PENDIENTE: nombre legal, RFC y representante] acepta financiar y en
 
 ## Reglas observadas, sujetas a cierre contractual
 
-En `server/src/routes/retailer.ts` la compra acredita `Math.round(monto MXN × pointsPerUnit)`; `server/src/lib/points.ts` duplica ese resultado cuando Elite está vigente. El check-in acredita `Math.round(10 × pointsPerUnit)`, una vez por tienda y socio cada 30 minutos, sujeto al radio configurado (60 metros por defecto), sin multiplicador Elite. Los niveles por saldo son Silver desde 0, Gold desde 5,000 y Platinum desde 15,000; pueden bajar al canjear.
+En `server/src/routes/retailer.ts` la compra acredita `Math.round(monto MXN × pointsPerUnit)`; `server/src/lib/points.ts` conserva un multiplicador para cuentas con la suscripción de socio retirada, que ya no se puede contratar. El check-in acredita `Math.round(10 × pointsPerUnit)`, una vez por tienda y socio cada 30 minutos, sujeto al radio configurado (60 metros por defecto), sin multiplicador Elite. Los niveles por saldo son Silver desde 0, Gold desde 5,000 y Platinum desde 15,000; pueden bajar al canjear.
 
 No se observó caducidad de puntos en su modelo de saldo; los cupones y promociones sí tienen vencimiento propio. La documentación de conocimiento menciona un valor aproximado de puntos, pero no se lo convierte aquí en una promesa de retiro en dinero. Confirmar reglas contractuales y consistencia con toda la publicidad antes de adoptar el reglamento. Evidencia ampliada en el [inventario](14_INVENTARIO_Y_BRECHAS.md).

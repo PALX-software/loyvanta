@@ -4,82 +4,59 @@ import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
-const ELITE_SOURCES = {
-  "web Elite": read("../app/miembro/dashboard/elite/page.tsx"),
-  "web inicio del miembro": read("../app/miembro/dashboard/page.tsx"),
-  "app móvil": read("../../mobile/src/screens/ProfileScreen.tsx"),
-  "asistente": read("../../server/knowledge/loyvanta-elite.md"),
-};
+// Lo que ve un socio en la web, la app, los correos y el asistente.
+const MEMBER_ROOTS = ["../app/miembro", "../../mobile/src", "../../marketing/emails"];
+const MEMBER_FILES = ["../../server/knowledge/faq-socios.md", "../../server/knowledge/niveles-y-puntos.md", "../../server/knowledge/cupones-y-promociones.md"];
 
-test("Elite no promete beneficios que no existen ni recomienda un proveedor", () => {
-  for (const [name, text] of Object.entries(ELITE_SOURCES)) {
-    for (const banned of [/lounges? y valet/i, /Personal Shopper ilimitado/i, /Preventas y eventos exclusivos/i, /beneficios VIP/i, /Recomendado/, /Tarjeta \(Stripe\)/]) {
-      assert.doesNotMatch(text, banned, `${name}: ${banned}`);
+function memberFiles() {
+  const files = [...MEMBER_FILES];
+  const walk = (dir) => {
+    for (const entry of readdirSync(new URL(dir, import.meta.url), { withFileTypes: true })) {
+      const path = `${dir}/${entry.name}`;
+      if (entry.isDirectory()) walk(path);
+      else if (/\.(tsx?|md|html)$/.test(entry.name)) files.push(path);
     }
+  };
+  for (const root of MEMBER_ROOTS) walk(root);
+  return files;
+}
+
+test("el socio no paga nada: ni suscripción, ni precio, ni forma de pago en lo que ve", () => {
+  const files = memberFiles();
+  for (const expected of ["MiembroShell.tsx", "ProfileScreen.tsx", "03-niveles.html", "faq-socios.md"]) {
+    assert.ok(files.some((f) => f.endsWith(expected)), expected);
   }
+  const banned = /\belite\b|suscrib|suscripci[oó]n|\$\s?(199|230\.84)\b|(MXN|pesos) al mes|IVA incluido|forma de pago|continuar pago|Mercado Pago|\bStripe\b|tarjeta de (crédito|débito)|\/checkout\b/i;
+  // Excepciones: darse de baja de los correos y la regla escrita en su README.
+  const exceptions = />Cancelar suscripción a estos correos<|El socio no paga nada: ningún correo a socios ofrece una suscripción\./;
+  // El asistente aclara de quién es la suscripción para poder negarla.
+  const allowed = "Loyvanta no tiene costo para los socios: no pagas por tu cuenta, tus puntos ni tus cupones, y no hay suscripción para socios. Loyvanta Elite es la suscripción de los locatarios y las plazas, no de los socios.";
+  const found = [];
+  for (const file of files) {
+    read(file).split("\n").forEach((line, i) => {
+      if (line.trim() !== allowed && banned.test(line.replace(exceptions, ""))) found.push(`${file}:${i + 1}: ${line.trim()}`);
+    });
+  }
+  assert.deepEqual(found, []);
+  assert.ok(read("../../server/knowledge/faq-socios.md").includes(allowed));
+  for (const sample of ["Loyvanta Elite", "Suscribirme con tarjeta", "/member/elite/checkout", "★ SUSCRIPCIÓN MENSUAL",
+    "Doble de puntos por $199 MXN al mes, IVA incluido", "Continuar pago", "Elegir otra forma de pago"]) assert.match(sample, banned);
 });
 
-test("Elite muestra el precio con IVA incluido y los beneficios reales", () => {
-  const web = ELITE_SOURCES["web Elite"];
-  const mobile = ELITE_SOURCES["app móvil"];
-  assert.match(web, /MXN al mes, IVA incluido/);
-  assert.match(web, /El doble de puntos en cada compra registrada en locales participantes/);
-  assert.match(web, /Lo conservas hasta el fin del periodo pagado aunque canceles/);
-  assert.match(web, /Gana el doble de puntos en cada compra registrada en locales participantes\./);
-  assert.match(web, /★ SUSCRIPCIÓN MENSUAL/);
-  assert.match(mobile, /Gana el doble de puntos en tus compras por \$\{subscription\.priceMxn\.toLocaleString\("es-MX", \{ minimumFractionDigits: 2, maximumFractionDigits: 2 \}\)\} MXN al mes, IVA incluido/);
-  assert.match(ELITE_SOURCES["web inicio del miembro"], /\$230\.84 MXN al mes, IVA incluido \(\$199 \+ IVA\)/);
-  for (const text of [web, mobile]) {
-    assert.match(text, /Mercado Pago \(tarjeta o saldo\)/);
-    assert.match(text, /Tarjeta de crédito o débito/);
-    assert.match(text, /Suscribirme con tarjeta/);
-    assert.match(text, /Continuar pago/);
-    assert.match(text, /Elegir otra forma de pago/);
-    assert.match(text, /replacePending: true/);
-    assert.match(text, /Con Mercado Pago la cancelación es definitiva: no podrás reanudarla, pero podrás suscribirte de nuevo cuando termine el periodo\./);
-    assert.match(text, /Al cancelar conservas Elite hasta el fin del periodo pagado\. Con Mercado Pago la cancelación es definitiva; después podrás suscribirte de nuevo\./);
-  }
-});
-
-// Precio de Elite: $199 + IVA (16 %) = $230.84, calculado como en server/src/lib/elitePrice.ts.
-const ELITE_PRICE_SOURCE = read("../../server/src/lib/elitePrice.ts");
-const centsConst = (name) => Number(ELITE_PRICE_SOURCE.match(new RegExp(`export const ${name} = ([\\d_]+);`))[1].replaceAll("_", ""));
-const ELITE_MEMBER_FILES = {
-  ...ELITE_SOURCES,
-  "correo de Elite": read("../../marketing/emails/04-upsell-elite.html"),
-  "README de correos": read("../../marketing/emails/README.md"),
-};
-
-test("el precio de Elite del servidor es $199 + 16 % de IVA = $230.84", () => {
-  assert.equal(centsConst("ELITE_BASE_CENTS"), 19900);
-  assert.equal(centsConst("ELITE_IVA_PERCENT"), 16);
-  assert.equal((19900 * 116) / 100, 23084);
-  assert.match(ELITE_PRICE_SOURCE, /export const ELITE_TOTAL_CENTS = \(ELITE_BASE_CENTS \* \(100 \+ ELITE_IVA_PERCENT\)\) \/ 100;/);
-});
-
-test("Elite (LFPC art. 7 Bis): el miembro ve el total con IVA, nunca «$199» solo", () => {
-  for (const [name, text] of Object.entries(ELITE_MEMBER_FILES)) {
-    for (const match of text.matchAll(/\$\s?199\b/g)) {
-      const after = text.slice(match.index + match[0].length, match.index + match[0].length + 12);
-      assert.match(after, /^( MXN)? \+ IVA/, `${name}: «$199» sin «+ IVA» junto: «${text.slice(match.index, match.index + 40)}»`);
-    }
-    assert.doesNotMatch(text, /199[^.\n]{0,30}IVA incluido/, `${name}: «$199 … IVA incluido»`);
-  }
-  // Textos fijos: el total exacto con IVA como precio principal.
-  for (const name of ["web inicio del miembro", "asistente", "correo de Elite", "README de correos"]) {
-    assert.match(ELITE_MEMBER_FILES[name], /\$230\.84 (<span[^>]*>)?MXN al mes, IVA incluido/, name);
-  }
-  // El portal y la app muestran el total que devuelve la API, con dos decimales y el desglose.
-  assert.match(ELITE_SOURCES["web Elite"], /\$\{formatMxn\(sub\.priceMxn\)\}/);
-  assert.match(ELITE_SOURCES["web Elite"], /minimumFractionDigits: 2, maximumFractionDigits: 2/);
-  assert.match(ELITE_SOURCES["web Elite"], /\(\$\{sub\.priceBaseMxn\.toLocaleString\("es-MX"\)\} \+ IVA\)/);
-  assert.match(ELITE_SOURCES["app móvil"], / \(\$\$\{subscription\.priceBaseMxn\.toLocaleString\("es-MX"\)\} \+ IVA\)/);
-  assert.match(ELITE_MEMBER_FILES["correo de Elite"], /\(\$199 \+ IVA\)/);
-});
-
-test("los planes para plazas no mencionan Elite: el cambio de precio no los toca", () => {
+test("los planes del asistente son los que publica la página, con IVA bien calculado", () => {
   const pricing = read("../app/components/landing/Pricing.tsx");
-  assert.doesNotMatch(pricing, /Elite/i);
+  const knowledge = read("../../server/knowledge/loyvanta-elite.md");
+  // Solo para locatarios y administradores: el asistente del socio no la consulta.
+  assert.match(knowledge, /^roles: admin, retailer$/m);
+  const plans = [...pricing.matchAll(/name: "(Plan [^"]+)",[\s\S]*?monthly: (\d+),\s+annualTotal: (\d+),/g)];
+  assert.equal(plans.length, 3);
+  for (const [, name, monthly, annual] of plans) {
+    const mxn = (n, digits = 0) => `$${n.toLocaleString("es-MX", { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
+    const line = knowledge.split("\n").find((l) => l.startsWith(`- ${name},`));
+    assert.ok(line?.includes(`${mxn(Number(monthly))} MXN + IVA (${mxn((Number(monthly) * 116) / 100, 2)} con IVA)`), name);
+    assert.ok(knowledge.includes(`${name} ${mxn(Number(annual))}`), `${name} anual`);
+  }
+  assert.doesNotMatch(knowledge, /230\.84|\$199/);
 });
 
 test("precios anuales con el total con IVA y regla de puntos fijada por la plaza", () => {
@@ -101,7 +78,7 @@ test("el aviso de privacidad describe la huella de IP sin llamarla irreversible 
 
 // Textos que ven socios, locatarios, administradores y el asistente: ninguno promete
 // beneficios que el producto no tiene. Los niveles se asignan solos por puntos y no dan
-// beneficios propios; Elite solo duplica los puntos de las compras registradas.
+// beneficios propios.
 const USER_FACING_ROOTS = ["../app", "../public", "../../mobile/src", "../../marketing", "../../server/knowledge", "../../server/src/assistant"];
 // Archivos sueltos con textos que se muestran: configuración de la app y datos de demostración.
 const USER_FACING_FILES = ["../../mobile/app.json", "../../server/prisma/seed.ts"];
@@ -113,21 +90,19 @@ const NONEXISTENT_BENEFITS = [
   /exclusivi?dad|exclusiv[oa]s?\b/i,
   /prioritari/i,
   /1[.,]5\s?x/i,
-  // Elite es una suscripción mensual de puntos dobles, no una membresía premium o de lujo.
+  // La cuenta del socio no es una membresía premium o de lujo.
   /\bpr[eé]mium\b/i,
   /\bluj(o|os[oa]s?)\b/i,
   /\bluxury\b/i,
   // El panel muestra lo registrado en la plaza, no un «ecosistema» ni análisis en tiempo real.
   /\becosistema\b/i,
   /inteligencia en tiempo real/i,
-  // Frases ya retiradas: Elite no sustituye a los niveles.
+  // Frase ya retirada.
   /sin esperar a subir de nivel/i,
 ];
 // Excepciones mínimas, línea por línea:
-// - la base del asistente aclara lo que Elite NO incluye, para poder negarlo;
 // - el alta de locatarios ofrece 1.5x como multiplicador de puntos de la tienda (función real).
 const ALLOWED_LINES = new Set([
-  "../../server/knowledge/loyvanta-elite.md:- No incluye otros beneficios (por ejemplo lounges, valet parking, personal shopper o preventas).",
   '../app/admin/dashboard/locatarios/nuevo/page.tsx:{ value: 1.5, label: "1.5x" },',
 ]);
 
@@ -149,7 +124,7 @@ function userFacingFiles() {
 
 test("ningún texto para usuarios promete lounges, valet, Personal Shopper, VIP, exclusividad, prioridad, preventas ni 1.5x por nivel", () => {
   const files = userFacingFiles();
-  for (const expected of ["04-upsell-elite.html", "niveles-y-puntos.md", "app.json", "seed.ts", "DirectoryScreen.tsx", "Pricing.tsx", "assistant/tools.ts"]) {
+  for (const expected of ["03-niveles.html", "niveles-y-puntos.md", "app.json", "seed.ts", "DirectoryScreen.tsx", "Pricing.tsx", "assistant/tools.ts"]) {
     assert.ok(files.some((f) => f.endsWith(expected)), expected);
   }
   const found = [];
@@ -253,10 +228,8 @@ test("el nivel se explica por el saldo actual y los puntos no se anuncian con ve
   assert.deepEqual(found, []);
 });
 
-test("textos de bienvenida, Elite, directorio y paneles acordados", () => {
+test("textos de bienvenida, directorio y paneles acordados", () => {
   assert.match(read("../../marketing/emails/01-bienvenida.html"), /Te damos la bienvenida a Loyvanta en tu plaza favorita/);
-  const upsell = read("../../marketing/emails/04-upsell-elite.html");
-  assert.equal(upsell.match(/¿Quieres que tus compras sumen el doble\?/g)?.length, 3);
   // Insignia «★ GANA {n}x» una sola vez por tienda, solo si n > 1 y con un decimal como máximo (helper compartido).
   const directory = read("../../mobile/src/screens/DirectoryScreen.tsx");
   assert.equal(directory.match(/multiplierBadge\(item\.pointsPerUnit\) && \(/g)?.length, 1);
@@ -284,16 +257,12 @@ test("textos de bienvenida, Elite, directorio y paneles acordados", () => {
   }
 });
 
-test("correos de niveles y de Elite: solo funciones reales, precio con IVA y razón social", () => {
+test("correos: solo funciones reales y razón social", () => {
   const niveles = read("../../marketing/emails/03-niveles.html");
   assert.match(niveles, /Desde 5,000 puntos/);
   assert.match(niveles, /Desde 15,000 puntos/);
   assert.doesNotMatch(niveles, /cupones exclusivos|eventos|sala/i);
-  const elite = read("../../marketing/emails/04-upsell-elite.html");
-  assert.match(elite, /MXN al mes, IVA incluido/);
-  assert.match(elite, /El doble de puntos en cada compra registrada en locales participantes/);
-  assert.match(elite, /conservas Elite hasta el fin del periodo pagado/);
-  for (const name of ["01-bienvenida", "02-activacion", "03-niveles", "04-upsell-elite"]) {
+  for (const name of ["01-bienvenida", "02-activacion", "03-niveles"]) {
     const email = read(`../../marketing/emails/${name}.html`);
     assert.match(email, /Loyvanta by Zeqhora/, name);
     assert.doesNotMatch(email, /Ciudad de México/, name);

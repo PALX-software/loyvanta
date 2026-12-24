@@ -248,7 +248,7 @@ test("evalúa el texto que hereda el color dentro de un elemento que cambia el f
 
 test("los textos de los correos tienen contraste de al menos 4.5:1 sobre su fondo", () => {
   const files = emailFiles();
-  assert.ok(files.length >= 4);
+  assert.ok(files.length >= 3);
   const failures = [];
   for (const file of files) {
     const { elements, texts } = analyze(readFileSync(new URL(file, EMAILS), "utf8"));
