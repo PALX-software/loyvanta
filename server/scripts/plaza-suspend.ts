@@ -1,6 +1,7 @@
 // npm run plaza:suspend -- --slug plaza-alameda [--reactivate] [--production]
 // Suspends a plaza (every session of its admins, retailers and members gets 403
 // PLAZA_SUSPENDED) or, with --reactivate, makes it ACTIVE again.
+import { stopRenewals } from "../src/lib/businessBilling";
 import { prisma } from "../src/lib/prisma";
 import { setPlazaStatus } from "../src/lib/platform";
 import { slugSchema } from "../src/lib/plazas";
@@ -16,6 +17,10 @@ export async function main(argv: string[], io: Io = consoleIo) {
   const status = flags.has("reactivate") ? "ACTIVE" : "SUSPENDED";
   const updated = await prisma.$transaction((tx) => setPlazaStatus(tx, plaza.id, status));
   io.out(`Plaza ${updated.slug} en ${target.host}: ${updated.status}`);
+  if (status === "SUSPENDED") {
+    const failed = await stopRenewals({ plazaId: plaza.id });
+    if (failed) io.out(`Atención: ${failed} suscripciones de Loyvanta Elite siguen cobrándose. Cancélalas en Mercado Pago.`);
+  }
   return updated;
 }
 

@@ -1,0 +1,387 @@
+import crypto from "crypto";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { addMonths, isBusinessBillingOpen, stopRenewals } from "../src/lib/businessBilling";
+import { planTotalCents } from "../src/lib/businessPlans";
+import { assertProductionEnvironment } from "../src/lib/productionConfig";
+import { prisma } from "../src/lib/prisma";
+import { api, bearer, createAdmin, createRetailer, createStore, resetDb, TEST_PLAZA_ID } from "./helpers";
+
+// Valores de prueba: no hay credenciales reales y ninguna petición sale del proceso.
+const MP_TOKEN = "TEST-placeholder-token-not-real";
+const MP_SECRET = "mp_webhook_secret_test_only_0001";
+const DAY = 24 * 60 * 60 * 1000;
+
+// ---- API falsa de Mercado Pago ----
+type Preapproval = Record<string, any>;
+const mp = { preapprovals: {} as Record<string, Preapproval>, payments: {} as Record<string, any>, refunds: [] as string[], down: false, putDown: false, calls: 0, initPoint: null as string | null, onCreate: null as null | (() => Promise<unknown>) };
+
+async function fakeFetch(input: string | URL | Request, init: RequestInit = {}) {
+  const url = new URL(String(input));
+  if (url.origin !== "https://api.mercadopago.com") throw new Error(`Petición inesperada a ${url.origin}`);
+  mp.calls += 1;
+  const json = (status: number, data: unknown) => new Response(JSON.stringify(data), { status });
+  if (mp.down) return json(500, {});
+  const method = init.method ?? "GET";
+  const body = init.body ? JSON.parse(String(init.body)) : undefined;
+  const refund = /^\/v1\/payments\/([^/]+)\/refunds$/.exec(url.pathname);
+  if (refund) {
+    mp.refunds.push(refund[1]);
+    for (const p of Object.values(mp.payments)) if (String(p.payment.id) === refund[1]) p.payment.status = "refunded";
+    return json(201, { id: 1 });
+  }
+  const [, resource, id] = url.pathname.split("/");
+  if (resource === "preapproval" && method === "POST") {
+    const pid = `pre${Object.keys(mp.preapprovals).length + 1}`;
+    mp.preapprovals[pid] = {
+      ...body, id: pid, summarized: { charged_quantity: 0, last_charged_date: null }, next_payment_date: null,
+      init_point: mp.initPoint ?? `https://www.mercadopago.com.mx/subscriptions/checkout?preapproval_id=${pid}`,
+    };
+    await mp.onCreate?.();
+    return json(201, mp.preapprovals[pid]);
+  }
+  if (resource === "preapproval") {
+    const found = mp.preapprovals[id];
+    if (!found) return json(404, {});
+    if (method === "PUT" && mp.putDown) return json(500, {});
+    if (method === "PUT" && found.status === "cancelled") return json(400, {});
+    if (method === "PUT") Object.assign(found, body);
+    return json(200, found);
+  }
+  if (id === "search") return json(200, { results: Object.values(mp.payments).filter((p) => p.preapproval_id === url.searchParams.get("preapproval_id")) });
+  return mp.payments[id] ? json(200, mp.payments[id]) : json(404, {});
+}
+
+/** El primer (o siguiente) cobro queda aprobado en Mercado Pago. */
+function charge(pid: string, at = new Date()) {
+  const p = mp.preapprovals[pid];
+  const count = p.summarized.charged_quantity + 1;
+  p.status = "authorized";
+  p.summarized = { charged_quantity: count, last_charged_date: at.toISOString() };
+  p.next_payment_date = addMonths(at, p.auto_recurring.frequency).toISOString();
+  const id = `${pid}-${count}`;
+  mp.payments[id] = { id, preapproval_id: pid, payment: { id: `pay-${id}`, status: "approved" } };
+  return id;
+}
+
+function notify(id: string, type = "subscription_authorized_payment", secret = MP_SECRET) {
+  const ts = Math.floor(Date.now() / 1000);
+  const requestId = crypto.randomUUID();
+  const signed = /^[a-z0-9]+$/i.test(id) ? id.toLowerCase() : id;
+  const v1 = crypto.createHmac("sha256", secret).update(`id:${signed};request-id:${requestId};ts:${ts};`).digest("hex");
+  return api().post(`/webhooks/mercadopago?data.id=${id}&type=${type}`).set({ "x-signature": `ts=${ts},v1=${v1}`, "x-request-id": requestId }).send({ type, data: { id } });
+}
+
+let retailer: string;
+let admin: string;
+let storeId: string;
+const choice = { plan: "BASICO", period: "MONTHLY", payerEmail: "pagos@test.com" };
+const plazaChoice = { ...choice, plan: "PLAZA" };
+const get = (token = retailer, base = "/retailer/elite") => api().get(base).set(bearer(token));
+const checkout = (body: object = choice, token = retailer, base = "/retailer/elite") => api().post(`${base}/checkout`).set(bearer(token)).send(body);
+const cancel = (token = retailer, base = "/retailer/elite") => api().post(`${base}/cancel`).set(bearer(token));
+const rows = () => prisma.businessSubscription.findMany({ orderBy: { createdAt: "asc" } });
+async function subscribe() {
+  expect((await checkout()).status).toBe(200);
+  expect((await notify(charge("pre1"))).status).toBe(200);
+}
+
+beforeEach(async () => {
+  await resetDb();
+  Object.assign(mp, { preapprovals: {}, payments: {}, refunds: [], down: false, putDown: false, calls: 0, initPoint: null, onCreate: null });
+  vi.stubEnv("MERCADOPAGO_ACCESS_TOKEN", MP_TOKEN);
+  vi.stubEnv("MERCADOPAGO_WEBHOOK_SECRET", MP_SECRET);
+  vi.stubEnv("BUSINESS_BILLING", "on");
+  vi.stubEnv("ELITE_CHECKOUT_MAX_PER_WINDOW", "50");
+  vi.spyOn(globalThis, "fetch").mockImplementation(fakeFetch as typeof fetch);
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+  vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  storeId = (await createStore()).id;
+  retailer = await createRetailer(storeId, "local@test.com");
+  admin = await createAdmin("plaza@test.com");
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await resetDb();
+  await prisma.$disconnect();
+});
+
+describe("interruptor de cobros", () => {
+  it("está apagado si no se pide de forma expresa y con credenciales completas", () => {
+    const keys = { MERCADOPAGO_ACCESS_TOKEN: "x", MERCADOPAGO_WEBHOOK_SECRET: "y" };
+    expect(isBusinessBillingOpen({})).toBe(false);
+    expect(isBusinessBillingOpen(keys)).toBe(false);
+    expect(isBusinessBillingOpen({ ...keys, BUSINESS_BILLING: "true" })).toBe(false);
+    expect(isBusinessBillingOpen({ BUSINESS_BILLING: "on" })).toBe(false);
+    expect(isBusinessBillingOpen({ ...keys, BUSINESS_BILLING: "on" })).toBe(true);
+  });
+
+  it("apagado: muestra los planes pero no contrata ni llama a Mercado Pago", async () => {
+    vi.stubEnv("BUSINESS_BILLING", "");
+    const res = await get();
+    expect(res.body).toMatchObject({ available: false, subscription: null, payerEmail: "local@test.com" });
+    expect(res.body.plans.map((p: any) => [p.id, p.monthly.total, p.annual.total])).toEqual([["BASICO", 336.4, 3201.6], ["PRO", 684.4, 6542.4]]);
+    const denied = await checkout();
+    expect([denied.status, denied.body.code]).toEqual([503, "BUSINESS_BILLING_CLOSED"]);
+    expect(await rows()).toHaveLength(0);
+    expect(mp.calls).toBe(0);
+  });
+
+  it("apagado después de contratar: se puede cancelar y se siguen atendiendo los avisos", async () => {
+    await subscribe();
+    vi.stubEnv("BUSINESS_BILLING", "off");
+    expect((await get()).body.subscription.status).toBe("ACTIVE");
+    expect((await cancel()).status).toBe(200);
+    expect(mp.preapprovals.pre1.status).toBe("cancelled");
+  });
+
+  it("la producción no arranca con un valor desconocido o sin credenciales", () => {
+    const base = {
+      NODE_ENV: "production", JWT_SECRET: "a".repeat(32), TOTP_ENCRYPTION_KEY: "b".repeat(32), CLIENT_URL: "https://loyvanta.example",
+      DATABASE_URL: "postgresql://loyvanta_api:x@db.example/postgres?schema=loyvanta&sslmode=require",
+    } as NodeJS.ProcessEnv;
+    expect(() => assertProductionEnvironment({ ...base, BUSINESS_BILLING: "yes" })).toThrow(/on or off/);
+    expect(() => assertProductionEnvironment({ ...base, BUSINESS_BILLING: "on" })).toThrow(/needs MERCADOPAGO/);
+  });
+});
+
+describe("contratar", () => {
+  it("los totales incluyen el IVA", () => {
+    expect([planTotalCents("BASICO", "MONTHLY"), planTotalCents("PRO", "MONTHLY"), planTotalCents("PLAZA", "MONTHLY"), planTotalCents("PLAZA", "ANNUAL")])
+      .toEqual([33_640, 68_440, 230_840, 2_213_280]);
+  });
+
+  it("abre el pago con el monto, el periodo y el correo de quien paga, sin activar nada", async () => {
+    const res = await checkout({ ...choice, plan: "PRO", period: "ANNUAL" });
+    expect(res.body.url).toMatch(/^https:\/\/www\.mercadopago\.com\.mx\//);
+    expect(mp.preapprovals.pre1).toMatchObject({
+      status: "pending", payer_email: "pagos@test.com", reason: "Loyvanta Elite, Plan Pro (anual)",
+      auto_recurring: { frequency: 12, frequency_type: "months", transaction_amount: 6542.4, currency_id: "MXN" },
+    });
+    expect(await rows()).toMatchObject([{ plazaId: TEST_PLAZA_ID, storeId, status: "PENDING", amountCents: 654_240 }]);
+    // Regresar del pago sin que Mercado Pago lo confirme no activa el plan.
+    expect((await get()).body.subscription).toMatchObject({ status: "PENDING", checkoutUrl: res.body.url });
+  });
+
+  it("cada quien solo puede contratar sus planes y no puede fijar monto, local ni plaza", async () => {
+    for (const body of [plazaChoice, { ...choice, storeId: "otro" }, { ...choice, amount: 1 }, { ...choice, period: "WEEKLY" }, { ...choice, payerEmail: "x" }]) {
+      expect((await checkout(body)).status).toBe(400);
+    }
+    expect((await checkout(choice, admin, "/admin/elite")).status).toBe(400);
+    expect((await checkout(plazaChoice, admin, "/admin/elite")).status).toBe(200);
+    expect(await rows()).toMatchObject([{ plan: "PLAZA", storeId: null }]);
+  });
+
+  it("dos peticiones a la vez abren un solo pago", async () => {
+    const statuses = (await Promise.all([checkout(), checkout()])).map((r) => r.status).sort();
+    expect(statuses[0]).toBe(200);
+    expect((await rows()).filter((r) => r.status === "PENDING")).toHaveLength(1);
+    expect(Object.values(mp.preapprovals).filter((p) => p.status === "pending")).toHaveLength(1);
+  });
+
+  it("elegir de nuevo cancela el pago anterior sin terminar", async () => {
+    await checkout();
+    expect((await checkout({ ...choice, plan: "PRO" })).status).toBe(200);
+    expect([mp.preapprovals.pre1.status, mp.preapprovals.pre2.status]).toEqual(["cancelled", "pending"]);
+    expect((await rows()).map((r) => r.status)).toEqual(["CANCELED", "PENDING"]);
+  });
+
+  it("si el pago anterior ya se hizo, lo reconoce en lugar de abrir otro", async () => {
+    await checkout();
+    charge("pre1");
+    const res = await checkout();
+    expect([res.status, res.body.code]).toEqual([409, "PLAN_ACTIVE"]);
+    expect(await rows()).toMatchObject([{ status: "ACTIVE" }]);
+  });
+
+  it("no deja una contratación a medias si Mercado Pago falla o devuelve un enlace ajeno", async () => {
+    mp.down = true;
+    expect((await checkout()).status).toBe(503);
+    mp.down = false;
+    mp.initPoint = "https://evil.example/pay";
+    expect((await checkout()).status).toBe(502);
+    expect((await rows()).map((r) => r.status)).toEqual(["CANCELED", "CANCELED"]);
+  });
+});
+
+describe("cobros y avisos", () => {
+  it("activa el plan solo con el cobro aprobado y hasta el fin del periodo", async () => {
+    await checkout();
+    mp.preapprovals.pre1.status = "authorized";
+    await notify("pre1", "subscription_preapproval");
+    expect((await rows())[0].status).toBe("PENDING");
+    const paid = new Date();
+    await notify(charge("pre1", paid));
+    const { subscription } = (await get()).body;
+    expect(subscription).toMatchObject({ plan: "BASICO", planName: "Plan Básico", total: 336.4, status: "ACTIVE", cancelAtPeriodEnd: false, checkoutUrl: null });
+    expect(subscription.currentPeriodEnd).toBe(addMonths(paid, 1).toISOString());
+    expect(JSON.stringify(subscription)).not.toContain("pre1\"");
+  });
+
+  it("rechaza un aviso con firma ajena", async () => {
+    await checkout();
+    expect((await notify(charge("pre1"), undefined, "otra-clave-secreta")).status).toBe(401);
+    expect((await rows())[0].status).toBe("PENDING");
+  });
+
+  it("no activa un cobro con otro monto, lo reembolsa y lo cancela", async () => {
+    await checkout();
+    mp.preapprovals.pre1.auto_recurring.transaction_amount = 1;
+    await notify(charge("pre1"));
+    expect((await rows())[0]).toMatchObject({ status: "CANCELED", currentPeriodEnd: null });
+    expect(mp.refunds).toEqual(["pay-pre1-1"]);
+    expect(mp.preapprovals.pre1.status).toBe("cancelled");
+  });
+
+  it("reembolsa una sola vez un pago tardío de una contratación ya reemplazada", async () => {
+    await checkout();
+    await checkout({ ...choice, plan: "PRO" });
+    const id = charge("pre1");
+    await notify(id);
+    await notify("pre1", "subscription_preapproval");
+    expect(mp.refunds).toEqual(["pay-pre1-1"]);
+    expect(mp.preapprovals.pre1.status).toBe("cancelled");
+    expect((await rows())[1].status).toBe("PENDING");
+  });
+
+  it("si Mercado Pago falla, el aviso responde 500 para que lo repita", async () => {
+    await checkout();
+    const id = charge("pre1");
+    mp.down = true;
+    expect((await notify(id)).status).toBe(500);
+    mp.down = false;
+    expect((await notify(id)).status).toBe(200);
+    expect((await rows())[0].status).toBe("ACTIVE");
+  });
+
+  it("sin renovación confirmada queda con pago atrasado y permite volver a contratar", async () => {
+    await subscribe();
+    const old = new Date(Date.now() - 40 * DAY);
+    charge("pre1", old);
+    await prisma.businessSubscription.updateMany({ data: { currentPeriodEnd: addMonths(old, 1) } });
+    expect((await get()).body.subscription.status).toBe("PAST_DUE");
+    expect((await checkout()).status).toBe(200);
+    expect(mp.preapprovals.pre1.status).toBe("cancelled");
+    expect((await rows()).map((r) => r.status)).toEqual(["CANCELED", "PENDING"]);
+  });
+});
+
+describe("cancelar", () => {
+  it("detiene los cobros y conserva el plan hasta el fin de lo pagado", async () => {
+    await subscribe();
+    const res = await cancel();
+    expect(res.body.subscription).toMatchObject({ status: "ACTIVE", cancelAtPeriodEnd: true });
+    expect(mp.preapprovals.pre1.status).toBe("cancelled");
+    await notify("pre1", "subscription_preapproval");
+    expect((await get()).body.subscription).toMatchObject({ status: "ACTIVE", cancelAtPeriodEnd: true });
+    expect((await checkout()).body.code).toBe("PLAN_CANCEL_PENDING");
+
+    await prisma.businessSubscription.updateMany({ data: { currentPeriodEnd: new Date(Date.now() - 1000) } });
+    expect((await get()).body.subscription.status).toBe("CANCELED");
+    expect((await checkout()).status).toBe(200);
+  });
+
+  it("si Mercado Pago no responde, no dice que canceló", async () => {
+    await subscribe();
+    mp.down = true;
+    expect((await cancel()).status).toBe(503);
+    expect((await rows())[0]).toMatchObject({ status: "ACTIVE", cancelAtPeriodEnd: false });
+  });
+
+  it("reconoce una renovación ya cobrada aunque no llegara su aviso", async () => {
+    await subscribe();
+    await prisma.businessSubscription.updateMany({ data: { currentPeriodEnd: new Date(Date.now() - 1000) } });
+    charge("pre1");
+    const { subscription } = (await cancel()).body;
+    expect(subscription).toMatchObject({ status: "ACTIVE", cancelAtPeriodEnd: true });
+    expect(new Date(subscription.currentPeriodEnd).getTime()).toBeGreaterThan(Date.now() + 27 * DAY);
+    expect(mp.preapprovals.pre1.status).toBe("cancelled");
+  });
+
+  it("si está en pausa y Mercado Pago no la cierra, reintentar vuelve a cerrarla", async () => {
+    await subscribe();
+    mp.preapprovals.pre1.status = "paused";
+    mp.putDown = true;
+    expect((await cancel()).status).toBe(503);
+    expect((await rows())[0].cancelAtPeriodEnd).toBe(false);
+    mp.putDown = false;
+    expect((await cancel()).status).toBe(200);
+    expect(mp.preapprovals.pre1.status).toBe("cancelled");
+  });
+
+  it("si ya se canceló en Mercado Pago, lo reconoce", async () => {
+    await subscribe();
+    mp.preapprovals.pre1.status = "cancelled";
+    const res = await cancel();
+    expect(res.status).toBe(200);
+    expect(res.body.subscription).toMatchObject({ status: "ACTIVE", cancelAtPeriodEnd: true });
+  });
+
+  it("no entrega un pago cancelado, o de un local desactivado, mientras se abría", async () => {
+    for (const interrupt of [
+      () => cancel(),
+      () => prisma.store.update({ where: { id: storeId }, data: { active: false } }),
+    ]) {
+      mp.onCreate = interrupt;
+      const res = await checkout();
+      expect([res.status, res.body.code]).toEqual([409, "CHECKOUT_CANCELED"]);
+    }
+    expect(Object.values(mp.preapprovals).map((p) => p.status)).toEqual(["cancelled", "cancelled"]);
+    expect((await rows()).map((r) => r.status)).toEqual(["CANCELED", "CANCELED"]);
+  });
+
+  it("sin plan responde 409", async () => {
+    expect((await cancel()).body.code).toBe("NO_SUBSCRIPTION");
+  });
+});
+
+describe("separación entre locales y plazas", () => {
+  it("nadie ve ni cancela la suscripción de otro", async () => {
+    await subscribe();
+    const other = await createRetailer((await createStore({ name: "Otro" })).id, "otro@test.com");
+    for (const [token, base] of [[other, "/retailer/elite"], [admin, "/admin/elite"]]) {
+      expect((await get(token, base)).body.subscription).toBeNull();
+      expect((await cancel(token, base)).status).toBe(409);
+    }
+    expect((await rows())[0]).toMatchObject({ status: "ACTIVE", cancelAtPeriodEnd: false });
+  });
+
+  it("la base impide dos suscripciones abiertas y planes cruzados", async () => {
+    const data = { plazaId: TEST_PLAZA_ID, storeId, plan: "PRO", period: "MONTHLY", amountCents: 1 };
+    await prisma.businessSubscription.create({ data });
+    await expect(prisma.businessSubscription.create({ data })).rejects.toThrow();
+    await expect(prisma.businessSubscription.create({ data: { ...data, storeId: null } })).rejects.toThrow();
+    const plaza = { ...data, storeId: null, plan: "PLAZA" };
+    await prisma.businessSubscription.create({ data: plaza });
+    await expect(prisma.businessSubscription.create({ data: plaza })).rejects.toThrow();
+  });
+
+  it("al desactivar el local se detiene la renovación", async () => {
+    await subscribe();
+    const res = await api().patch(`/admin/stores/${storeId}`).set(bearer(admin)).send({ active: false });
+    expect(res.status).toBe(200);
+    expect(res.body.renewalsNotStopped).toBe(0);
+    expect(mp.preapprovals.pre1.status).toBe("cancelled");
+    expect((await rows())[0]).toMatchObject({ status: "ACTIVE", cancelAtPeriodEnd: true });
+  });
+
+  it("si Mercado Pago no responde lo avisa, y repetir la desactivación lo intenta de nuevo", async () => {
+    await subscribe();
+    const deactivate = () => api().patch(`/admin/stores/${storeId}`).set(bearer(admin)).send({ active: false });
+    mp.down = true;
+    expect((await deactivate()).body).toMatchObject({ active: false, renewalsNotStopped: 1 });
+    mp.down = false;
+    expect((await deactivate()).body.renewalsNotStopped).toBe(0);
+    expect(mp.preapprovals.pre1.status).toBe("cancelled");
+  });
+
+  it("al suspender la plaza se detienen todas; en borrador, solo las de los locales", async () => {
+    await subscribe();
+    expect((await checkout(plazaChoice, admin, "/admin/elite")).status).toBe(200);
+    await notify(charge("pre2"));
+    expect(await stopRenewals({ plazaId: TEST_PLAZA_ID, storeId: { not: null } })).toBe(0);
+    expect((await rows()).map((r) => r.cancelAtPeriodEnd)).toEqual([true, false]);
+    expect(await stopRenewals({ plazaId: TEST_PLAZA_ID })).toBe(0);
+    expect((await rows()).map((r) => r.cancelAtPeriodEnd)).toEqual([true, true]);
+  });
+});

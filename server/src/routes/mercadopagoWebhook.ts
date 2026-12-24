@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import { prisma } from "../lib/prisma";
 import { getAuthorizedPayment, isMercadoPagoConfigured, isSafeMercadoPagoId, verifyMercadoPagoSignature } from "../lib/mercadopago";
+import { syncBusinessSubscription, SyncOptions } from "../lib/businessBilling";
 import { syncMercadoPagoSubscription } from "../lib/subscriptions";
 
 const header = (req: Request, name: string) => {
@@ -17,6 +18,18 @@ const asId = (value: unknown) => {
   const id = rawId(value);
   return id !== undefined && isSafeMercadoPagoId(id) ? id : undefined;
 };
+
+// The preapproval belongs to a store or plaza subscription, or to an old member one.
+// Returns null when it is not ours.
+async function syncPreapproval(preapprovalId: string, opts: SyncOptions = {}): Promise<{ ignored?: string } | null> {
+  const business = await prisma.businessSubscription.findUnique({ where: { providerSubscriptionId: preapprovalId }, select: { id: true } });
+  if (business) return syncBusinessSubscription(business.id, opts);
+  const member = await prisma.subscription.findUnique({
+    where: { provider_providerSubscriptionId: { provider: "MERCADOPAGO", providerSubscriptionId: preapprovalId } },
+    select: { id: true },
+  });
+  return member && syncMercadoPagoSubscription(member.id, opts);
+}
 
 // POST /webhooks/mercadopago. Only a correctly signed, recent notification is acted on,
 // and its payload is just a pointer: the preapproval (or authorized payment) is re-read
@@ -48,11 +61,8 @@ export async function handleMercadoPagoWebhook(req: Request, res: Response) {
   if (!id) return res.json({ received: true, ignored: true });
 
   if (type === "subscription_preapproval") {
-    const row = await prisma.subscription.findUnique({
-      where: { provider_providerSubscriptionId: { provider: "MERCADOPAGO", providerSubscriptionId: id } },
-    });
-    if (!row) return res.json({ received: true, ignored: true });
-    const result = await syncMercadoPagoSubscription(row.id);
+    const result = await syncPreapproval(id);
+    if (!result) return res.json({ received: true, ignored: true });
     // Concurrent updates kept winning: Mercado Pago retries the notification later.
     if (result.ignored === "busy") return res.status(500).json({ error: "Intenta de nuevo" });
     return res.json({ received: true, ...(result.ignored ? { ignored: true } : {}) });
@@ -62,14 +72,11 @@ export async function handleMercadoPagoWebhook(req: Request, res: Response) {
     const payment = await getAuthorizedPayment(id);
     const preapprovalId = asId(payment?.preapproval_id);
     if (!preapprovalId) return res.json({ received: true, ignored: true });
-    const row = await prisma.subscription.findUnique({
-      where: { provider_providerSubscriptionId: { provider: "MERCADOPAGO", providerSubscriptionId: preapprovalId } },
-    });
-    if (!row) return res.json({ received: true, ignored: true });
-    const result = await syncMercadoPagoSubscription(row.id, {
+    const result = await syncPreapproval(preapprovalId, {
       approvedPayment: payment?.payment?.status === "approved",
       paymentId: asId(payment?.payment?.id),
     });
+    if (!result) return res.json({ received: true, ignored: true });
     if (result.ignored === "busy") return res.status(500).json({ error: "Intenta de nuevo" });
     return res.json({ received: true, ...(result.ignored ? { ignored: true } : {}) });
   }

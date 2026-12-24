@@ -44,10 +44,11 @@ test("el socio no paga nada: ni suscripción, ni precio, ni forma de pago en lo 
 });
 
 test("los planes del asistente son los que publica la página, con IVA bien calculado", () => {
-  const pricing = read("../app/components/landing/Pricing.tsx");
+  const pricing = read("../app/lib/plans.ts");
   const knowledge = read("../../server/knowledge/loyvanta-elite.md");
   // Solo para locatarios y administradores: el asistente del socio no la consulta.
   assert.match(knowledge, /^roles: admin, retailer$/m);
+  const charged = read("../../server/src/lib/businessPlans.ts").replaceAll("_", "");
   const plans = [...pricing.matchAll(/name: "(Plan [^"]+)",[\s\S]*?monthly: (\d+),\s+annualTotal: (\d+),/g)];
   assert.equal(plans.length, 3);
   for (const [, name, monthly, annual] of plans) {
@@ -55,6 +56,8 @@ test("los planes del asistente son los que publica la página, con IVA bien calc
     const line = knowledge.split("\n").find((l) => l.startsWith(`- ${name},`));
     assert.ok(line?.includes(`${mxn(Number(monthly))} MXN + IVA (${mxn((Number(monthly) * 116) / 100, 2)} con IVA)`), name);
     assert.ok(knowledge.includes(`${name} ${mxn(Number(annual))}`), `${name} anual`);
+    // La API cobra exactamente estos precios.
+    assert.ok(charged.includes(`{ MONTHLY: ${monthly}00, ANNUAL: ${annual}00 }`), `${name} en la API`);
   }
   assert.doesNotMatch(knowledge, /230\.84|\$199/);
 });
@@ -63,8 +66,9 @@ test("precios anuales con el total con IVA y regla de puntos fijada por la plaza
   const pricing = read("../app/components/landing/Pricing.tsx");
   assert.match(pricing, /MXN \+ IVA al mes \(pago anual\)/);
   assert.match(pricing, /MXN \+ IVA al año \(\$\{withIva\(plan\.annualTotal\)\} con IVA\) · ahorras/);
-  assert.match(pricing, /Puntos por cada peso de compra, según la regla que fija tu plaza/);
-  assert.doesNotMatch(pricing, /configurables por local/);
+  const plans = read("../app/lib/plans.ts");
+  assert.match(plans, /Puntos por cada peso de compra, según la regla que fija tu plaza/);
+  assert.doesNotMatch(plans, /configurables por local/);
   // El botón del Plan Pro lleva el mismo borde (transparente) que los demás: misma altura.
   assert.match(pricing, /border border-transparent bg-lv-surface-container-lowest text-lv-primary/);
 });

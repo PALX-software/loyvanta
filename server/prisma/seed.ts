@@ -26,6 +26,7 @@ async function main() {
   await prisma.superAdminAuditLog.deleteMany();
   await prisma.superAdmin.deleteMany();
   await prisma.subscription.deleteMany();
+  await prisma.businessSubscription.deleteMany();
   await prisma.assistantRun.deleteMany();
   await prisma.fraudAlertEvent.deleteMany();
   await prisma.fraudAlert.deleteMany();

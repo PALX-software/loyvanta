@@ -74,6 +74,31 @@ model Subscription {
   @@index([userId])
 }
 
+// Loyvanta Elite of those who pay: a store (plan BASICO | PRO) or, without storeId, the plaza
+// (plan PLAZA), charged by Mercado Pago. period: MONTHLY | ANNUAL; status: PENDING | ACTIVE |
+// PAST_DUE | CANCELED (CHECK constraints in SQL). amountCents is the total with IVA agreed at
+// checkout. Partial unique indexes in the migration: at most one open row per store and per plaza.
+model BusinessSubscription {
+  id                     String    @id @default(cuid())
+  plazaId                String
+  plaza                  Plaza     @relation(fields: [plazaId], references: [id])
+  storeId                String?
+  store                  Store?    @relation(fields: [storeId, plazaId], references: [id, plazaId], onDelete: Restrict)
+  plan                   String
+  period                 String
+  amountCents            Int
+  status                 String    @default("PENDING")
+  providerSubscriptionId String?   @unique
+  checkoutUrl            String?
+  currentPeriodEnd       DateTime?
+  cancelAtPeriodEnd      Boolean   @default(false)
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @default(now()) @updatedAt
+
+  @@index([plazaId])
+  @@index([storeId])
+}
+
 // Plaza administrator. Several admins may share a plaza; the e-mail stays globally unique
 // because admins sign in without choosing a plaza (it comes from this row).
 model Admin {
@@ -146,6 +171,7 @@ model Plaza {
   fraudAlertEvents     FraudAlertEvent[]
   assistantRuns        AssistantRun[]
   auditLogs            SuperAdminAuditLog[]
+  subscriptions        BusinessSubscription[]
 }
 
 model Retailer {
@@ -187,11 +213,12 @@ model Store {
   pointsPerUnit  Float    @default(1)
   createdAt      DateTime @default(now())
 
-  coupons      Coupon[]
-  transactions PointsTransaction[]
-  retailer     Retailer?
-  promotions   Promotion[]
-  fraudAlerts  FraudAlert[]
+  coupons       Coupon[]
+  transactions  PointsTransaction[]
+  retailer      Retailer?
+  subscriptions BusinessSubscription[]
+  promotions    Promotion[]
+  fraudAlerts   FraudAlert[]
 
   @@unique([id, plazaId])
   @@index([plazaId])

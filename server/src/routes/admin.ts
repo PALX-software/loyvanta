@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { Router } from "express";
 import { temporaryPassword } from "../lib/passwords";
 import { z } from "zod";
+import { stopRenewals } from "../lib/businessBilling";
 import { validationErrorBody } from "../lib/validationError";
 import { plazaWeekdayAndHour } from "../lib/fraud";
 import { AuthedRequest, requireRole } from "../middleware/auth";
@@ -173,7 +174,8 @@ router.patch("/stores/:id", async (req: AuthedRequest, res) => {
 
   // A store of another plaza is "not found" (P2025 → 404).
   const store = await scoped(req).store.update({ where: { id }, data: parsed.data });
-  res.json(store);
+  const renewalsNotStopped = parsed.data.active === false ? await stopRenewals({ plazaId: store.plazaId, storeId: store.id }) : 0;
+  res.json({ ...store, renewalsNotStopped });
 });
 
 router.get("/promotions", async (req: AuthedRequest, res) => {

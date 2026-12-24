@@ -276,28 +276,34 @@ El Dockerfile está fuera del directorio raíz (`../../server/Dockerfile`). Si W
 | Web | `LOYVANTA_PUBLIC_RELEASE=1` | Opcional: marca como producción un build fuera de Cloudflare Pages (en Pages, `master` ya lo es). Con datos pendientes en el Aviso de privacidad, la publicación falla. |
 | Web | `LOYVANTA_ALLOW_PENDING_PRIVACY` | No definir. `1` desactiva el bloqueo del Aviso de privacidad incompleto. |
 | Móvil | `EXPO_PUBLIC_API_URL` | URL HTTPS pública del API. |
-| API | `MERCADOPAGO_ACCESS_TOKEN` | Access token de producción de Mercado Pago (no configurar todavía: el cobro a socios está cerrado). Secreto. |
+| API | `MERCADOPAGO_ACCESS_TOKEN` | Access token de producción de Mercado Pago (no configurar hasta activar el cobro a locatarios y plazas). Secreto. |
+| API | `BUSINESS_BILLING` | `on` abre la contratación de Loyvanta Elite para locatarios y plazas. Sin definir u `off`: cerrada. |
 | API | `MERCADOPAGO_WEBHOOK_SECRET` | Clave secreta de las notificaciones (webhooks) de Mercado Pago; obligatoria si hay access token. Secreto. |
 | API | `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | No configurar todavía (el cobro a socios está cerrado). El webhook necesita los tres eventos de la sección de Stripe. Secretos. |
 
 Stripe y el asistente permanecen deshabilitados mientras no existan claves configuradas de forma segura. Los proveedores de imágenes local y Supabase están implementados. Antes de usar el proveedor Supabase, completa la configuración y las pruebas reales de [Storage privado](infra/supabase/storage-setup.md). El frontend mantiene las URLs `/uploads/<nombre>` y nunca recibe credenciales de Storage.
 
-## Membresía Elite: Mercado Pago (predeterminado) y Stripe
+## Loyvanta Elite: cobro a locatarios y plazas
 
-> **Cobro a socios cerrado.** Los socios no pagan nada; Loyvanta la pagan los locatarios y las plazas. La API rechaza con 410 cualquier pago nuevo de un socio (`server/src/lib/memberBilling.ts`), aunque existan credenciales. No configures Mercado Pago ni Stripe en producción hasta que exista el cobro a locatarios y plazas. Lo que sigue describe la integración que se conserva como base; su precio de $230.84 MXN ya no está vigente.
+> **Cobros apagados.** Los socios no pagan nada: la API rechaza con 410 cualquier pago nuevo de un socio (`server/src/lib/memberBilling.ts`). Quienes pagan son los locatarios y las plazas, y ese cobro solo se abre con `BUSINESS_BILLING=on` y las dos credenciales de Mercado Pago. Mientras no se active, los portales muestran los planes sin botón de pago.
 
-Diseño y decisiones en [docs/adr-suscripciones-elite.md](docs/adr-suscripciones-elite.md).
+Diseño y decisiones en [docs/adr-cobro-elite-negocios.md](docs/adr-cobro-elite-negocios.md). Los precios que se cobran están en `server/src/lib/businessPlans.ts`; no hay que crear planes en el panel de Mercado Pago.
 
-**Precio:** $199 MXN + IVA (16 %) al mes = **$230.84 MXN** cobrados. El valor está en `server/src/lib/elitePrice.ts`; Mercado Pago recibe `transaction_amount` 230.84 y Stripe `unit_amount` 23084 en cada checkout, así que no hay que configurar planes ni Prices en los paneles. Si alguien creó a mano un plan de Mercado Pago o un Price de Stripe a $199, no debe usarse: hay que recrearlo a $230.84 MXN o archivarlo. Una suscripción a otro monto (por ejemplo, una preapproval de Mercado Pago o una suscripción de Stripe a 199) no da Elite: la API la cancela y reembolsa sus cobros automáticamente; si ya había dado Elite, conserva el periodo pagado y deja de renovarse (ver «Suscripciones a otro monto» en el ADR). No hay suscripciones existentes que migrar: la API todavía no está desplegada en producción, así que ningún miembro pagó el precio anterior. Aun así, antes del despliegue conviene cancelar a mano, en los paneles de sandbox de Mercado Pago y de Stripe, las suscripciones de prueba a 199 que sigan activas, para que no generen cobros, reembolsos ni avisos en el log.
+**Antes de desplegar esta versión de la API**, aunque los cobros sigan apagados, aplica la migración `infra/supabase/migrations-manual/20261226000000_business_subscriptions.sql` (rol `postgres`, primero en desarrollo y luego en producción) y comprueba con `dedicated-setup.py --verify`. `/ready` no responde bien si falta.
 
-Para activar Mercado Pago:
+Para activar los cobros, con autorización expresa del titular:
 
-1. En el panel de Mercado Pago Developers («Tus integraciones»), crear o elegir la aplicación de Loyvanta y copiar el **Access Token de producción** al almacén de secretos como `MERCADOPAGO_ACCESS_TOKEN`.
-2. En la aplicación → **Webhooks** → «Configurar notificaciones», modo productivo, URL `https://api.loyvanta.com.mx/webhooks/mercadopago`, y marcar los eventos **Planes y suscripciones** (`subscription_preapproval` y `subscription_authorized_payment`). Guardar y copiar la **clave secreta** generada como `MERCADOPAGO_WEBHOOK_SECRET`.
-3. Guardar ambas variables como secretos de Cloud Run (pasos en «Mercado Pago y Stripe» de [infra/gcp-cloud-run/README.md](infra/gcp-cloud-run/README.md)); la URL del webhook es el origen de la API (`<URL de Cloud Run>/webhooks/mercadopago` mientras no exista `api.loyvanta.com.mx`) y aplicar la migración `20261223150000_provider_subscriptions` (base ya aprovisionada: `infra/supabase/migrations-manual/20261223150000_provider_subscriptions.sql`, luego `dedicated-setup.py --verify`).
-4. Probar con usuarios de prueba de Mercado Pago antes de abrir al público: alta, cobro, notificación, cancelación (Elite sigue hasta el fin del periodo) y simulación del webhook desde el panel (debe responder 200).
+1. En Mercado Pago Developers («Tus integraciones»), elegir la aplicación de Loyvanta y configurar los webhooks con la URL `<origen de la API>/webhooks/mercadopago` y los eventos `subscription_preapproval` y `subscription_authorized_payment`.
+2. Probar antes con usuarios de prueba, en un ambiente que no sea producción: alta mensual y **anual** (12 meses; la documentación no indica un máximo de frecuencia), cobro, notificación, renovación rechazada, cancelación, y pago con un correo distinto al capturado (Mercado Pago lo rechaza).
+3. Guardar `MERCADOPAGO_ACCESS_TOKEN` y `MERCADOPAGO_WEBHOOK_SECRET` como secretos de Cloud Run (pasos en [infra/gcp-cloud-run/README.md](infra/gcp-cloud-run/README.md)). Con solo una de las dos, o con una clave de menos de 16 caracteres, la API no arranca.
+4. Definir `BUSINESS_BILLING=on` en el servicio. Para dejar de aceptar contrataciones, volver a `off`: lo ya contratado sigue pudiendo consultarse, cancelarse y recibir avisos. Un pago que alguien ya tenía abierto en Mercado Pago todavía puede completarse; para impedirlo, cancela en el panel de Mercado Pago las suscripciones pendientes.
+5. Actualizar `server/knowledge/loyvanta-elite.md` («Cómo se contrata») y los documentos legales que describan la contratación.
 
-Sin `MERCADOPAGO_ACCESS_TOKEN`, el portal y la app solo ofrecen Stripe (si está configurado). En producción, la API no arranca si solo existe una de las dos variables de Mercado Pago o si la clave del webhook tiene menos de 16 caracteres.
+En los registros, `[elite-negocios]` marca lo que hay que revisar a mano: reembolsos rechazados, renovaciones que no se pudieron detener y avisos de cobro en suscripciones ya canceladas.
+
+## Cobro a socios (cerrado): Mercado Pago y Stripe
+
+Se conserva solo para atender lo que ya existiera; su precio de $230.84 MXN no está vigente. Diseño en [docs/adr-suscripciones-elite.md](docs/adr-suscripciones-elite.md).
 
 ### Stripe (opcional)
 

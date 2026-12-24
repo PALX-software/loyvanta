@@ -85,20 +85,33 @@ const safeId = (id: string) => {
   return encodeURIComponent(id);
 };
 
-export async function createElitePreapproval(input: { externalReference: string; payerEmail: string; backUrl: string }) {
+export function createElitePreapproval(input: { externalReference: string; payerEmail: string; backUrl: string }) {
+  return createPreapproval({ ...input, reason: "Loyvanta Elite", months: 1, amountMxn: ELITE_MP_AMOUNT_MXN });
+}
+
+// A subscription without a card yet: the payer adds it at init_point. Mercado Pago rejects
+// the payment if payer_email is not the e-mail of the Mercado Pago account that pays.
+export async function createPreapproval(input: {
+  reason: string;
+  externalReference: string;
+  payerEmail: string;
+  backUrl: string;
+  months: number;
+  amountMxn: number;
+}) {
   const created = await mpRequest<MpPreapproval>(
     "POST",
     "/preapproval",
     {
-      reason: "Loyvanta Elite",
+      reason: input.reason,
       external_reference: input.externalReference,
       payer_email: input.payerEmail,
       back_url: input.backUrl,
       status: "pending",
       auto_recurring: {
-        frequency: 1,
+        frequency: input.months,
         frequency_type: "months",
-        transaction_amount: ELITE_MP_AMOUNT_MXN,
+        transaction_amount: input.amountMxn,
         currency_id: ELITE_MP_CURRENCY,
       },
     },

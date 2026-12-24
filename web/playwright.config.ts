@@ -50,6 +50,9 @@ export default defineConfig({
         ANTHROPIC_API_KEY: "",
         STRIPE_SECRET_KEY: "",
         STRIPE_WEBHOOK_SECRET: "",
+        MERCADOPAGO_ACCESS_TOKEN: "",
+        MERCADOPAGO_WEBHOOK_SECRET: "",
+        BUSINESS_BILLING: "off",
         // The seed and the API derive the same development key from JWT_SECRET.
         TOTP_ENCRYPTION_KEY: "",
       },

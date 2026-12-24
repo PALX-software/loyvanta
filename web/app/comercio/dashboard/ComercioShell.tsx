@@ -1,6 +1,6 @@
 "use client";
 
-import { ChartIcon, ChatIcon, HelpIcon, ReceiptIcon, StorefrontIcon, TagIcon } from "../../components/portal/icons";
+import { ChartIcon, ChatIcon, HelpIcon, MedalIcon, ReceiptIcon, StorefrontIcon, TagIcon } from "../../components/portal/icons";
 import { PortalContext } from "../../components/portal/PageHeader";
 import SideShell from "../../components/portal/SideShell";
 import { RETAILER_TOKEN_KEY } from "../../lib/api";
@@ -14,6 +14,7 @@ const navItems = [
   { href: "/comercio/dashboard/promotions", icon: TagIcon, label: "Promociones" },
   { href: "/comercio/dashboard/perfil", icon: StorefrontIcon, label: "Perfil de marca" },
   { href: "/comercio/dashboard/asistente", icon: ChatIcon, label: "Asistente" },
+  { href: "/comercio/dashboard/elite", icon: MedalIcon, label: "Loyvanta Elite" },
   { href: "/comercio/dashboard/soporte", icon: HelpIcon, label: "Soporte" },
 ];
 

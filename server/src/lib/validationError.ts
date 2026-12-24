@@ -7,6 +7,7 @@ import type { ZodError } from "zod";
 const FIELD_LABELS: Record<string, string> = {
   name: "nombre",
   email: "correo",
+  payerEmail: "correo de Mercado Pago",
   password: "contraseña",
   phone: "teléfono",
   amount: "monto",
