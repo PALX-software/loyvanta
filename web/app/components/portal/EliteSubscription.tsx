@@ -237,7 +237,7 @@ function Payment({ terms, role, base, plan, period, email: account, replaces, se
         Usa el mismo correo con el que pagarás: si es otro, Mercado Pago rechaza el pago. Puedes pagar con tarjeta o con tu saldo.
       </p>
       <p className="max-w-2xl text-body-md text-lv-on-surface-variant">
-        El primer cobro es hoy y se repite el mismo día de cada {period === "ANNUAL" ? "año" : "mes"}. Puedes cancelar aquí cuando quieras, sin penalización: no habrá más cobros y conservas el plan hasta el fin del periodo pagado.
+        El primer cobro es hoy y se repite el mismo día de cada {period === "ANNUAL" ? "año" : "mes"}. Puedes cancelar aquí cuando quieras, sin penalización: no habrá más cobros y conservas el plan hasta el fin del periodo pagado. Al menos cinco días naturales antes de cada renovación te avisaremos al correo con el que entras a Loyvanta.
         {replaces === "PAST_DUE" && " Al continuar se cancela tu suscripción con pago atrasado."}
         {replaces === "PENDING" && " Al continuar se cierra el pago que dejaste sin terminar."}
       </p>

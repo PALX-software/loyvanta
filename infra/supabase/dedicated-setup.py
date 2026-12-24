@@ -44,6 +44,7 @@ GRANTS["Subscription"] = ("SELECT", "INSERT", "UPDATE")
 GRANTS["BusinessSubscription"] = ("SELECT", "INSERT", "UPDATE")
 GRANTS["BusinessTaxProfile"] = ("SELECT", "INSERT", "UPDATE")
 GRANTS["BusinessPayment"] = ("SELECT", "INSERT", "UPDATE")
+GRANTS["BusinessRenewalNotice"] = ("SELECT", "INSERT", "UPDATE")
 # Superadministradores de plataforma: se crean solo por CLI con la conexión de operador (el
 # runtime no puede insertar) y nunca se borran. El runtime lee la cuenta y actualiza TOTP,
 # contraseña y último paso TOTP (el verificador no admite permisos por columna).

@@ -8,6 +8,9 @@ import { validationErrorBody } from "../lib/validationError";
 import { plazaWeekdayAndHour } from "../lib/fraud";
 import { AuthedRequest, requireRole } from "../middleware/auth";
 import { plazaOf, scoped } from "../lib/tenant";
+import { OPEN_ACCOUNT } from "../lib/memberAccount";
+import { expiresAtSchema } from "../lib/expiry";
+import { COUPON_REWARDS_LIMIT } from "./wallet";
 import { imageUrlSchema } from "../lib/imageStorage";
 
 const router = Router();
@@ -15,13 +18,21 @@ router.use(requireRole("admin"));
 
 const POINTS_PER_MXN = 10;
 const pointsPerUnitSchema = z.number().finite().positive().max(10);
+// Coordinates of the store, used by the member's check-in (routes/points.ts). Always both or none.
+const coordinates = {
+  latitude: z.number().finite().min(-90).max(90).nullable().optional(),
+  longitude: z.number().finite().min(-180).max(180).nullable().optional(),
+};
+const bothCoordinates = (v: { latitude?: number | null; longitude?: number | null }) =>
+  typeof v.latitude === typeof v.longitude && (v.latitude === null) === (v.longitude === null);
+const COORDINATES_ERROR = { message: "Indica la latitud y la longitud", path: ["latitude"] };
 
 // Every query below goes through scoped(req): only the admin's plaza is counted.
 router.get("/metrics", async (req: AuthedRequest, res) => {
   const db = scoped(req);
   const [totalMembers, totalStores, activeStores, earnAgg, redeemAgg, storeGroups, earnTimestamps, pendingStores] =
     await Promise.all([
-      db.user.count(),
+      db.user.count({ where: OPEN_ACCOUNT }),
       db.store.count(),
       db.store.count({ where: { active: true } }),
       db.pointsTransaction.aggregate({ where: { type: "EARN" }, _sum: { amount: true }, _count: true }),
@@ -104,6 +115,7 @@ const createStoreSchema = z.object({
   taxId: z.string().optional(),
   category: z.string().min(2),
   location: z.string().optional(),
+  ...coordinates,
   logoUrl: imageUrlSchema,
   coverUrl: imageUrlSchema,
   independent: z.boolean().optional(),
@@ -116,12 +128,12 @@ const createStoreSchema = z.object({
       email: z.string().email(),
     })
     .optional(),
-});
+}).refine(bothCoordinates, COORDINATES_ERROR);
 
 router.post("/stores", async (req: AuthedRequest, res) => {
   const parsed = createStoreSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json(validationErrorBody(parsed.error));
-  const { name, legalName, taxId, category, location, logoUrl, coverUrl, independent, pointsPerUnit, retailer } =
+  const { name, legalName, taxId, category, location, latitude, longitude, logoUrl, coverUrl, independent, pointsPerUnit, retailer } =
     parsed.data;
 
   // Create the store and its retailer together so a taken e-mail leaves no orphan store.
@@ -137,6 +149,8 @@ router.post("/stores", async (req: AuthedRequest, res) => {
           taxId,
           category,
           location,
+          latitude,
+          longitude,
           logoUrl,
           coverUrl,
           independent: independent ?? false,
@@ -168,7 +182,9 @@ router.post("/stores", async (req: AuthedRequest, res) => {
 
 router.patch("/stores/:id", async (req: AuthedRequest, res) => {
   const { id } = req.params;
-  const schema = z.object({ active: z.boolean().optional(), pointsPerUnit: pointsPerUnitSchema.optional() });
+  const schema = z
+    .object({ active: z.boolean().optional(), pointsPerUnit: pointsPerUnitSchema.optional(), ...coordinates })
+    .refine(bothCoordinates, COORDINATES_ERROR);
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json(validationErrorBody(parsed.error));
 
@@ -195,6 +211,90 @@ router.get("/promotions", async (req: AuthedRequest, res) => {
       redemptions: p._count.redemptions,
     }))
   );
+});
+
+// Catalog rewards: coupons with a cost in points. Withdrawing one clears its cost, which takes it
+// out of the catalog without touching the coupons members already obtained. Coupons issued by a
+// retailer's promotion ("promo_<id>", see routes/wallet.ts) are not managed here.
+const OWN_REWARD: Prisma.CouponWhereInput = { NOT: { id: { startsWith: "promo_" } } };
+
+const REWARD_INCLUDE = {
+  store: { select: { id: true, name: true, active: true } },
+  _count: { select: { userCoupons: true } },
+} satisfies Prisma.CouponInclude;
+
+function rewardBody(r: Prisma.CouponGetPayload<{ include: typeof REWARD_INCLUDE }>) {
+  return {
+    id: r.id,
+    title: r.title,
+    description: r.description,
+    type: r.type,
+    value: r.value,
+    pointsCost: r.pointsCost,
+    expiresAt: r.expiresAt,
+    store: r.store,
+    claimed: r._count.userCoupons,
+  };
+}
+
+router.get("/rewards", async (req: AuthedRequest, res) => {
+  const rewards = await scoped(req).coupon.findMany({
+    where: OWN_REWARD,
+    include: REWARD_INCLUDE,
+    orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+  });
+  res.json(rewards.map(rewardBody));
+});
+
+const createRewardSchema = z.object({
+  title: z.string().trim().min(2).max(120),
+  description: z.string().trim().min(2).max(500),
+  type: z.enum(["DISCOUNT", "CASHBACK", "PERK"]),
+  // Short text shown on the coupon: "20%", "$100", "1 café".
+  value: z.string().trim().min(1).max(40),
+  pointsCost: z.number().int().positive().max(1_000_000),
+  // Without a store, the reward is for the whole plaza.
+  storeId: z.string().min(1).nullable().optional(),
+  expiresAt: expiresAtSchema,
+}).strict();
+
+router.post("/rewards", async (req: AuthedRequest, res) => {
+  const parsed = createRewardSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json(validationErrorBody(parsed.error));
+  const { storeId, expiresAt, ...data } = parsed.data;
+  const db = scoped(req);
+
+  if (storeId) {
+    // A store of another plaza is "not found".
+    const store = await db.store.findFirst({ where: { id: storeId, active: true }, select: { id: true } });
+    if (!store) return res.status(404).json({ error: "Elige un local activo de tu plaza." });
+  }
+  const plazaId = plazaOf(req);
+  const row = { ...data, storeId: storeId ?? null, expiresAt: new Date(expiresAt) };
+  const result = await db.$transaction(async (tx) => {
+    // One publication at a time per plaza, so a retry or a double click cannot skip these checks.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('catalog'), hashtext(${plazaId}))`;
+    if (await tx.coupon.findFirst({ where: { ...row, ...OWN_REWARD }, select: { id: true } })) {
+      return { error: "Ya publicaste una recompensa igual. Revisa tu catálogo." };
+    }
+    // Members see at most this many rewards: more would be published but never shown.
+    const live = await tx.coupon.count({ where: { ...OWN_REWARD, pointsCost: { gt: 0 }, expiresAt: { gt: new Date() } } });
+    if (live >= COUPON_REWARDS_LIMIT) {
+      return { error: `Ya tienes ${COUPON_REWARDS_LIMIT} recompensas vigentes, el máximo. Retira una para publicar otra.` };
+    }
+    return { reward: await tx.coupon.create({ data: { ...row, plazaId }, include: REWARD_INCLUDE }) };
+  });
+  if (!result.reward) return res.status(409).json({ error: result.error });
+  res.status(201).json(rewardBody(result.reward));
+});
+
+router.post("/rewards/:id/withdraw", async (req: AuthedRequest, res) => {
+  const { count } = await scoped(req).coupon.updateMany({
+    where: { ...OWN_REWARD, id: req.params.id, pointsCost: { gt: 0 } },
+    data: { pointsCost: null },
+  });
+  if (!count) return res.status(404).json({ error: "Esta recompensa ya no está en el catálogo." });
+  res.json({ ok: true });
 });
 
 export default router;

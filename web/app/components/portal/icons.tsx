@@ -22,6 +22,13 @@ export const MedalIcon = ({ className }: IconProps) => (
   </svg>
 );
 
+export const GiftIcon = ({ className }: IconProps) => (
+  <svg {...base} className={className}>
+    <path d="M4 12h16v8H4zM3 8h18v4H3zM12 8v12" />
+    <path d="M12 8C9.5 8 7.5 7 7.5 5.2 7.5 3 11 3 12 8c1-5 4.5-5 4.5-2.8C16.5 7 14.5 8 12 8Z" />
+  </svg>
+);
+
 export const LockIcon = ({ className }: IconProps) => (
   <svg {...base} className={className}>
     <rect x="5" y="10" width="14" height="11" rx="2" />

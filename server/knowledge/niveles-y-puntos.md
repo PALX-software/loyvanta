@@ -15,7 +15,7 @@ Tu nivel depende de tu saldo de puntos: Gold desde 5,000 y Platinum desde 15,000
 
 # Cómo se ganan puntos
 - Compras en los locales: el socio muestra su código de socio (QR) en caja y el locatario registra la compra. Se gana 1 punto por cada peso (MXN) gastado, multiplicado por el factor de puntos del local (pointsPerUnit, normalmente 1).
-- Check-in por ubicación: al visitar un local participante se ganan 10 puntos multiplicados por el factor del local. Se valida con la ubicación del teléfono: hay que estar dentro del radio del local (60 metros por defecto). Solo cuenta un check-in por local cada 30 minutos.
+- Check-in por ubicación: al visitar un local participante se ganan 10 puntos multiplicados por el factor del local. Se valida con la ubicación del teléfono: hay que estar dentro del radio del local (60 metros por defecto). Solo cuenta un check-in por local cada 30 minutos, y hasta 6 al día sumando todos los locales.
 
 # Valor y vigencia de los puntos
 - 10 puntos equivalen aproximadamente a 1 peso mexicano (MXN) de valor.

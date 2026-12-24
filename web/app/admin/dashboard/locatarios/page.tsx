@@ -2,10 +2,13 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { flushSync } from "react-dom";
 import { PinIcon } from "../../../components/portal/icons";
+import LocationField from "../../../components/portal/LocationField";
 import PageHeader from "../../../components/portal/PageHeader";
 import { amberPill, card, errorPill, field, fieldLabel, focusRing, outlineButton, page, primaryButton } from "../../../components/portal/styles";
-import { ADMIN_TOKEN_KEY, apiFetch } from "../../../lib/api";
+import { ADMIN_TOKEN_KEY, apiFetch, errorText } from "../../../lib/api";
+import { formatCoordinates, parseCoordinates } from "../../../lib/coordinates";
 import { multiplierBadge } from "../../../lib/multiplier";
 import { LoadingState } from "../../../lib/resource";
 
@@ -14,6 +17,8 @@ interface StoreRow {
   name: string;
   category: string;
   location: string | null;
+  latitude: number | null;
+  longitude: number | null;
   active: boolean;
   independent: boolean;
   pointsPerUnit: number;
@@ -42,6 +47,8 @@ export default function LocatariosPage() {
   const [category, setCategory] = useState("Todos");
   const [floors, setFloors] = useState<string[]>([]);
   const [sort, setSort] = useState<(typeof SORTS)[number]["key"]>("name");
+
+  const [editing, setEditing] = useState<{ id: string; coordinates: string; error: string | null; saving: boolean } | null>(null);
 
   function load() {
     apiFetch<StoreRow[]>("/admin/stores", ADMIN_TOKEN_KEY)
@@ -72,9 +79,35 @@ export default function LocatariosPage() {
         setActionError(`${store.name} quedó inactivo, pero no pudimos detener la renovación de su plan. Actívalo y vuelve a desactivarlo para intentarlo de nuevo.`);
       }
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : "No se pudo actualizar el locatario.");
+      setActionError(errorText(err));
     }
     load();
+  }
+
+  function editLocation(store: StoreRow) {
+    const { latitude, longitude } = store;
+    setEditing({ id: store.id, coordinates: latitude !== null && longitude !== null ? formatCoordinates({ latitude, longitude }) : "", error: null, saving: false });
+  }
+
+  function closeLocation(id: string) {
+    // El formulario desaparece: el foco vuelve al botón que lo abre, ya montado.
+    flushSync(() => setEditing(null));
+    document.getElementById(`ubicacion-${id}`)?.focus();
+  }
+
+  async function saveLocation(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editing) return;
+    const position = parseCoordinates(editing.coordinates);
+    if (!position) return setEditing({ ...editing, error: "Escribe las coordenadas como «19.041400, -98.206300»." });
+    setEditing({ ...editing, error: null, saving: true });
+    try {
+      await apiFetch(`/admin/stores/${editing.id}`, ADMIN_TOKEN_KEY, { method: "PATCH", body: JSON.stringify(position) });
+      closeLocation(editing.id);
+      load();
+    } catch (err) {
+      setEditing({ ...editing, saving: false, error: errorText(err) });
+    }
   }
 
   const categories = useMemo(() => {
@@ -196,15 +229,33 @@ export default function LocatariosPage() {
                       <p className="flex items-center gap-2"><PinIcon className="h-4 w-4 shrink-0" />{s.location}</p>
                     )}
                     <p className="wrap-anywhere">{s.retailer ? `Locatario: ${s.retailer.name}` : "Sin locatario asignado"}</p>
+                    <p>{s.latitude === null ? "Sin coordenadas: los socios no pueden hacer check-in aquí." : s.active ? "Check-in disponible para los socios." : "Con coordenadas. El check-in no está disponible mientras el local esté inactivo."}</p>
                   </div>
+                  {editing?.id === s.id && (
+                    <form onSubmit={saveLocation} aria-label={`Ubicación de ${s.name}`} className="flex flex-col gap-3 border-t border-lv-outline-variant pt-4">
+                      <LocationField value={editing.coordinates} onChange={(coordinates) => setEditing((prev) => prev?.id === s.id ? { ...prev, coordinates } : prev)} />
+                      {editing.error && <p role="alert" className="text-body-md text-lv-error">{editing.error}</p>}
+                      <div className="flex flex-wrap gap-3">
+                        <button type="submit" disabled={editing.saving} className={primaryButton}>{editing.saving ? "Guardando…" : "Guardar ubicación"}</button>
+                        <button type="button" disabled={editing.saving} onClick={() => closeLocation(s.id)} className={outlineButton}>Cancelar</button>
+                      </div>
+                    </form>
+                  )}
+                  <div className="mt-auto flex flex-wrap justify-end gap-3">
+                  {editing?.id !== s.id && (
+                    <button id={`ubicacion-${s.id}`} type="button" disabled={editing?.saving} onClick={() => editLocation(s)} aria-label={`${s.latitude === null ? "Agregar" : "Cambiar"} ubicación de ${s.name}`} className={outlineButton}>
+                      {s.latitude === null ? "Agregar ubicación" : "Cambiar ubicación"}
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => toggleActive(s)}
                     aria-label={`${s.active ? "Desactivar" : "Activar"} ${s.name}`}
-                    className={`mt-auto self-end ${s.active ? outlineButton : primaryButton}`}
+                    className={s.active ? outlineButton : primaryButton}
                   >
                     {s.active ? "Desactivar" : "Activar"}
                   </button>
+                  </div>
                 </article>
               ))}
             </div>

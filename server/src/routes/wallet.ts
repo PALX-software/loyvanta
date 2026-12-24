@@ -70,7 +70,7 @@ function availablePromotion(): Prisma.PromotionWhereInput {
 // reward itself), so the member uses it like any other coupon and can claim it only once.
 const PROMOTION_PREFIX = "promo_";
 // Separate limits: many cheap promotions never push the plaza's own rewards out of the catalog.
-const COUPON_REWARDS_LIMIT = 50;
+export const COUPON_REWARDS_LIMIT = 50;
 const PROMOTION_REWARDS_LIMIT = 100;
 
 router.get("/rewards", async (req: AuthedRequest, res) => {
@@ -100,6 +100,8 @@ router.get("/rewards", async (req: AuthedRequest, res) => {
       id: r.id,
       title: r.title,
       description: r.description,
+      // What the member gets ("20%", "1 café"); promotions only have a description.
+      value: "value" in r ? r.value : null,
       expiresAt: r.expiresAt,
       store: r.store?.name ?? null,
       pointsCost: r.pointsCost as number,

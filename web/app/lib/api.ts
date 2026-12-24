@@ -35,6 +35,11 @@ export class ApiError extends Error {
   }
 }
 
+/** Texto de un error de apiFetch. Las fallas de red llegan en inglés del navegador: se sustituyen. */
+export function errorText(err: unknown) {
+  return err instanceof ApiError ? err.message : "No pudimos conectar con el servidor. Revisa tu conexión e intenta de nuevo.";
+}
+
 export interface ApiFetchOptions extends RequestInit {
   /**
    * Reintento de una operación cuyo primer intento quedó sin confirmar. Si la sesión se rechaza,

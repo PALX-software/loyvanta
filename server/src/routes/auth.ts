@@ -4,18 +4,20 @@ import { randomInt } from "crypto";
 import { Router } from "express";
 import { z } from "zod";
 import { validationErrorBody } from "../lib/validationError";
+import { isReservedEmail } from "../lib/memberAccount";
 import { prisma } from "../lib/prisma";
-import { AuthedRequest, PLAZA_SUSPENDED_BODY, requireAuth, signAuthToken } from "../middleware/auth";
+import { AuthedRequest, PLAZA_SUSPENDED_BODY, requireAuth, requireRole, signAuthToken } from "../middleware/auth";
 import { loginRateLimit, plazaSlugOf, registerRateLimit } from "../lib/authRateLimit";
 import { DUMMY_PASSWORD_HASH, publicPlaza, PUBLIC_PLAZA_SELECT, slugSchema } from "../lib/plazas";
-import { plazaOf } from "../lib/tenant";
+import { changePasswordSchema, PASSWORD_UNCHANGED, passwordAttemptAllowed, TOO_MANY_PASSWORD_ATTEMPTS } from "../lib/passwords";
+import { plazaOf, scoped } from "../lib/tenant";
 
 const router = Router();
 
 const registerSchema = z.object({
   plazaSlug: slugSchema,
   name: z.string().min(2),
-  email: z.string().email(),
+  email: z.string().email().refine((email) => !isReservedEmail(email), "Escribe un correo válido."),
   password: z.string().min(6),
 });
 
@@ -105,6 +107,27 @@ router.post("/login", loginRateLimit("member", { accountPrefix: plazaSlugOf }), 
 
   const token = signAuthToken(user.id, "user", plaza.id, user.passwordChangedAt);
   res.json({ token, user: { id: user.id, name: user.name, email: user.email }, plaza: publicPlaza(plaza) });
+});
+
+// Changes the member's own password and closes every other session.
+router.post("/password", requireRole("user"), async (req: AuthedRequest, res) => {
+  if (!passwordAttemptAllowed(`user:${req.userId}`)) return res.status(429).json(TOO_MANY_PASSWORD_ATTEMPTS);
+  const parsed = changePasswordSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json(validationErrorBody(parsed.error));
+  const user = await scoped(req).user.findUniqueOrThrow({ where: { id: req.userId } });
+  if (!(await bcrypt.compare(parsed.data.currentPassword, user.passwordHash))) {
+    return res.status(400).json({ error: "La contraseña actual no es correcta.", code: "WRONG_PASSWORD" });
+  }
+  if (parsed.data.currentPassword === parsed.data.newPassword) return res.status(400).json(PASSWORD_UNCHANGED);
+  const passwordChangedAt = new Date();
+  // Only over the password just checked: the account may have been closed, or the password
+  // changed from another device, in the meantime.
+  const { count } = await scoped(req).user.updateMany({
+    where: { id: user.id, passwordHash: user.passwordHash },
+    data: { passwordHash: await bcrypt.hash(parsed.data.newPassword, 10), passwordChangedAt },
+  });
+  if (!count) return res.status(401).json({ error: "Tu sesión terminó. Inicia sesión de nuevo." });
+  res.json({ ok: true, token: signAuthToken(user.id, "user", plazaOf(req), passwordChangedAt) });
 });
 
 // The caller's plaza (any plaza role), for the portals' header.

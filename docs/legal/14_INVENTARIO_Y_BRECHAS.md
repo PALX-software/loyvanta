@@ -30,7 +30,7 @@ Revisión estática sobre `c63e1e9`. No acredita despliegue, contratación con p
 2. El registro revisado acepta plaza, nombre, correo y contraseña, sin evidencia de términos o versión de aviso en User. Lead registra fecha de aceptación, pero no versión.
 3. Al construir el cobro a locatarios y plazas: el checkout existente, hoy cerrado, no guarda versión contractual ni autorización separada en el esquema local. No confundir autenticación con aceptación de condiciones.
 4. También para ese cobro: no se identificó un mecanismo local de aviso previo a la renovación. Verificar los servicios de los proveedores antes de concluir que ningún aviso existe.
-5. No se localizaron rutas de baja/eliminación de cuenta ni una política ejecutable de conservación para todos los modelos. Cancelar Elite solo atiende la suscripción.
+5. El socio puede eliminar su cuenta (`docs/perfiles.md`, "Baja de un socio"). No se localizó una política ejecutable de conservación para todos los modelos. Cancelar Elite solo atiende la suscripción.
 6. `docs/operacion/leads.md` establece purga mensual y 12 meses, pero requiere operador y bitácora; el código por sí solo no prueba que se ejecute. No generalizar 12 meses a todo el producto.
 7. La asignación de responsabilidad plaza/comercio/operador, la entrega de recompensas y las reglas de salida requieren contrato; no se deducen de los nombres de roles técnicos.
 8. El código confirma reglas de puntos. El titular decidió que los socios no pagan nada. El código no resuelve por sí mismo RFC, contratos de clientes, elegibilidad de menores o precio comercial B2B.

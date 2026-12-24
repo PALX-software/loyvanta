@@ -1,32 +1,39 @@
 import { Prisma } from "@prisma/client";
+import { lockOpenAccount } from "../lib/memberAccount";
 import { prisma } from "../lib/prisma";
 import { AgentResult } from "./agent";
 import { ToolContext } from "./tools";
 
 export async function recordRun(ctx: ToolContext, question: string, r: AgentResult) {
-  return prisma.assistantRun.create({
-    data: {
-      plazaId: ctx.plazaId,
-      role: ctx.role,
-      actorId: ctx.actorId,
-      question: question.slice(0, 2000),
-      reply: r.reply.slice(0, 8000),
-      model: r.model,
-      latencyMs: r.latencyMs,
-      modelLatencyMs: r.modelLatencyMs,
-      toolLatencyMs: r.toolLatencyMs,
-      steps: r.steps,
-      inputTokens: r.inputTokens,
-      outputTokens: r.outputTokens,
-      cacheReadTokens: r.cacheReadTokens,
-      cacheWriteTokens: r.cacheWriteTokens,
-      costUsd: r.costUsd,
-      toolCalls: r.toolCalls as unknown as Prisma.InputJsonValue,
-      sources: r.sources as unknown as Prisma.InputJsonValue,
-      stopReason: r.stopReason,
-      error: r.error,
-    },
+  return prisma.$transaction(async (tx) => {
+    // The member may have closed the account while the answer was being written: keep only the cost.
+    const keep = ctx.role !== "user" || (await lockOpenAccount(tx, ctx.actorId));
+    return tx.assistantRun.create({ data: runData(ctx, keep ? question : "", keep ? r : { ...r, reply: "", toolCalls: [], sources: [] }) });
   });
+}
+
+function runData(ctx: ToolContext, question: string, r: AgentResult): Prisma.AssistantRunUncheckedCreateInput {
+  return {
+    plazaId: ctx.plazaId,
+    role: ctx.role,
+    actorId: ctx.actorId,
+    question: question.slice(0, 2000),
+    reply: r.reply.slice(0, 8000),
+    model: r.model,
+    latencyMs: r.latencyMs,
+    modelLatencyMs: r.modelLatencyMs,
+    toolLatencyMs: r.toolLatencyMs,
+    steps: r.steps,
+    inputTokens: r.inputTokens,
+    outputTokens: r.outputTokens,
+    cacheReadTokens: r.cacheReadTokens,
+    cacheWriteTokens: r.cacheWriteTokens,
+    costUsd: r.costUsd,
+    toolCalls: r.toolCalls as unknown as Prisma.InputJsonValue,
+    sources: r.sources as unknown as Prisma.InputJsonValue,
+    stopReason: r.stopReason,
+    error: r.error,
+  };
 }
 
 function percentile(sorted: number[], p: number) {

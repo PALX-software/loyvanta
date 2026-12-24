@@ -3,6 +3,8 @@ import React, { useCallback, useState } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
 import { api } from "../api/client";
 import { HistoryItem } from "../api/types";
+import ChangePassword from "../components/ChangePassword";
+import CloseAccount from "../components/CloseAccount";
 import MovementList from "../components/MovementList";
 import { Button, Card, EmptyText, Initial, SectionError, SectionHeader } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
@@ -30,7 +32,12 @@ export default function ProfileScreen() {
   );
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+    <ScrollView
+      style={styles.screen}
+      contentContainerStyle={styles.content}
+      keyboardShouldPersistTaps="handled"
+      automaticallyAdjustKeyboardInsets
+    >
       <Card style={styles.identity}>
         <Initial name={user?.name ?? ""} size={56} strong />
         <View style={styles.flex}>
@@ -49,6 +56,8 @@ export default function ProfileScreen() {
       </View>
 
       <Button label="Cerrar sesión" icon="log-out-outline" variant="outline" onPress={() => void logout()} />
+      <ChangePassword />
+      <CloseAccount onClosed={logout} />
     </ScrollView>
   );
 }

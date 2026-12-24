@@ -46,11 +46,14 @@ Loyvanta
 | Ver su saldo, nivel, movimientos y cupones | Sí | No | No | No |
 | Canjear puntos por recompensas y promociones | Sí | No | No | No |
 | Sumar puntos por visita (check-in en la app) | Sí, si el local tiene coordenadas | No | No | No |
+| Eliminar su propia cuenta, con su contraseña | Sí | No | No | No |
 | Registrar una compra con el código del socio | No | Sí, en su local | No | No |
 | Publicar promociones | No | Sí, de su local | No | No |
 | Editar logotipo, lema y servicios del local | No | Sí, del suyo | No | No |
 | Dar de alta locatarios | No | No | Sí | Sí |
 | Definir cuántos puntos da cada local | No | No | Sí | No |
+| Publicar y retirar recompensas del catálogo | No | No | Sí | No |
+| Capturar las coordenadas del local para el check-in | No | No | Sí | No |
 | Activar o desactivar un local | No | No | Sí | Sí |
 | Ver métricas | No | Solo de su local | De toda la plaza | Solo conteos |
 | Revisar alertas de compras atípicas | No | No | Sí | No |
@@ -68,8 +71,19 @@ Loyvanta
 
 Los socios no pagan nada. Loyvanta Elite es el nombre de los planes de locatarios (Básico y Pro, por
 local) y plazas (Plan Plaza). Los precios vigentes están en
-`web/app/components/landing/Pricing.tsx`. Hoy se contratan por cotización: no existe cobro
-automático.
+`web/app/components/landing/Pricing.tsx`. Hoy se contratan por cotización: el cobro
+en línea está construido, pero apagado (ver `DEPLOYMENT.md`).
+
+## Baja de un socio
+
+El socio elimina su cuenta desde su Perfil, en la app o en la web (`DELETE /member/account`). Se quitan
+nombre, correo, código, contraseña, saldo y conversaciones con el Asistente; sus cupones sin usar se
+cancelan y todas sus sesiones se cierran. La fila queda sin datos personales, porque compras, canjes y
+alertas apuntan a ella, y deja de contar como socio (`server/src/lib/memberAccount.ts`). El mismo correo
+puede registrarse otra vez y empieza de cero. Con la plaza suspendida el socio no puede entrar: la baja se
+pide por correo. También si tiene una suscripción o un cliente de Stripe de cuando el socio pagaba: la API
+responde 409. Soporte cancela la suscripción y elimina al cliente en Stripe, deja en `NULL`
+`stripeCustomerId` y `stripeSubscriptionId` de esa fila de `User`, y el socio repite la baja.
 
 ## Cómo nombrarlos
 
@@ -86,9 +100,5 @@ se conservan para no romper enlaces ni datos.
 
 ## Lo que todavía falta
 
-- **Alta de recompensas.** Ningún portal permite crear las recompensas del catálogo (`Coupon`); hoy
-  solo las crean los datos de prueba.
-- **Check-in en locales nuevos.** Ningún portal captura las coordenadas del local, así que en los locales
-  dados de alta desde los portales no se puede hacer check-in.
 - **Registro de socios en la web.** `/miembro` solo permite entrar; la cuenta se crea en la app móvil.
-- **Cobro a locatarios y plazas.** No existe; se contrata por cotización.
+- **Activar el cobro a locatarios y plazas.** Está construido, pero apagado; hoy se contrata por cotización.

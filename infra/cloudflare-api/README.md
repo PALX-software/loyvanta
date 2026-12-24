@@ -60,8 +60,10 @@ cada instancia y se pierden al apagarse el contenedor:
 
 - Intentos fallidos por IP (50) y registros por IP (50): exactos, porque la IP siempre cae en
   la misma instancia.
-- Intentos fallidos por correo (10 por portal en 15 min): un atacante que rota IPs reparte los
-  intentos entre las dos instancias, así que el tope real llega a 20 (N × 10).
+- Intentos fallidos por correo desde una misma IP (10 por portal en 15 min): exactos. Desde
+  cualquier IP (50): un atacante que rota IPs los reparte entre las dos instancias y llega a 100
+  (N × 50). Lo mismo pasa con el tope de códigos del superadministrador, el de imágenes por hora
+  y el gasto diario del Asistente: con dos instancias, el tope real es el doble.
 - Asistente (20 preguntas por usuario en 10 min): igual si el usuario cambia de IP; hasta 40.
 - Un reinicio por inactividad (15 min) o por despliegue reinicia los contadores.
 

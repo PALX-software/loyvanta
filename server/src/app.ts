@@ -19,10 +19,12 @@ import superadminAuthRouter from "./routes/superadminAuth";
 import superadminRouter from "./routes/superadmin";
 import retailerRouter from "./routes/retailer";
 import retailerAuthRouter from "./routes/retailerAuth";
+import jobsRouter from "./routes/jobs";
 import storesRouter from "./routes/stores";
 import subscriptionRouter from "./routes/subscription";
 import { handleStripeWebhook } from "./routes/subscriptionWebhook";
 import walletRouter from "./routes/wallet";
+import memberAccountRouter from "./routes/memberAccount";
 import memberEliteRouter from "./routes/memberElite";
 import { adminEliteRouter, retailerEliteRouter } from "./routes/businessElite";
 import { handleMercadoPagoWebhook } from "./routes/mercadopagoWebhook";
@@ -100,6 +102,7 @@ app.get("/ready", async (_req, res) => {
   else res.status(503).json({ ok: false, code: result.code });
 });
 
+app.use("/jobs", jobsRouter);
 app.use("/public", publicLeadsRouter);
 app.use("/public", publicPlazasRouter);
 app.use("/auth", authRouter);
@@ -109,6 +112,7 @@ app.use("/stores", storesRouter);
 app.use("/points", pointsRouter);
 app.use("/subscription", subscriptionRouter);
 app.use("/member/elite", memberEliteRouter);
+app.use("/member/account", memberAccountRouter);
 app.use("/assistant", assistantRouter);
 
 app.use("/admin/auth", adminAuthRouter);

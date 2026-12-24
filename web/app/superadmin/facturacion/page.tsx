@@ -5,6 +5,7 @@ import { amberPill, card, errorPill, field, fieldLabel, filterButton, insetCard,
 import { ApiError, apiFetch, SUPERADMIN_TOKEN_KEY } from "../../lib/api";
 import { LoadingState, useApiResource } from "../../lib/resource";
 import { count, Field, FormError } from "../ui";
+import RenewalNotices from "./RenewalNotices";
 
 type Filter = "pending" | "invoiced" | "refunded";
 
@@ -88,6 +89,7 @@ export default function SuperAdminBillingPage() {
           Cobros de Loyvanta Elite a locatarios y plazas. Loyvanta no emite la factura: hazla en el portal del SAT o con tu contador y registra aquí su folio fiscal.
         </p>
       </div>
+      <RenewalNotices />
       <div className="flex flex-col items-start gap-2">
         <button type="button" disabled={checking} onClick={check} className={outlineButton}>{checking ? "Comprobando…" : "Comprobar cobros en Mercado Pago"}</button>
         <p className="text-body-md text-lv-on-surface-variant">Hazlo antes de emitir facturas: encuentra devoluciones, contracargos y cobros que falten en la lista.</p>

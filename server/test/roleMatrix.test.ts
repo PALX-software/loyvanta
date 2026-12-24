@@ -14,8 +14,10 @@ import pointsRouter from "../src/routes/points";
 import retailerRouter from "../src/routes/retailer";
 import subscriptionRouter from "../src/routes/subscription";
 import walletRouter from "../src/routes/wallet";
+import memberAccountRouter from "../src/routes/memberAccount";
 import memberEliteRouter from "../src/routes/memberElite";
 import { adminEliteRouter, retailerEliteRouter } from "../src/routes/businessElite";
+import authRouter from "../src/routes/auth";
 import adminAuthRouter from "../src/routes/adminAuth";
 import retailerAuthRouter from "../src/routes/retailerAuth";
 import superadminRouter from "../src/routes/superadmin";
@@ -40,6 +42,7 @@ const mounts: { prefix: string; router: Router; access: Access }[] = [
   { prefix: "/points", router: pointsRouter, access: "user" },
   { prefix: "/subscription", router: subscriptionRouter, access: "user" },
   { prefix: "/member/elite", router: memberEliteRouter, access: "user" },
+  { prefix: "/member/account", router: memberAccountRouter, access: "user" },
   { prefix: "/retailer/elite", router: retailerEliteRouter, access: "retailer" },
   { prefix: "/admin/elite", router: adminEliteRouter, access: "admin" },
   // Platform superadmin: its own token audience. Plaza tokens get 401 there and a superadmin
@@ -51,6 +54,7 @@ const mounts: { prefix: string; router: Router; access: Access }[] = [
 
 // Routes of the auth routers that need a session (login itself is public).
 const authMounts: { prefix: string; router: Router; access: Access; only: string[] }[] = [
+  { prefix: "/auth", router: authRouter, access: "user", only: ["/password"] },
   { prefix: "/admin/auth", router: adminAuthRouter, access: "admin", only: ["/password"] },
   { prefix: "/retailer/auth", router: retailerAuthRouter, access: "retailer", only: ["/password"] },
   { prefix: "/superadmin/auth", router: superadminAuthRouter, access: "superadmin", only: ["/me"] },

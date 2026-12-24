@@ -18,6 +18,13 @@ La auditoría encontró **cero filas en las 11 tablas** de Loyvanta. La opción 
 
 Loyvanta ya tiene su propio proyecto Supabase, en una cuenta y organización exclusivas (organización «Loyvanta», proyecto `loyvanta`, región us-east-1, PostgreSQL 17). Está separado de Zeqhora y SchoolCoins, y el bloqueo del proyecto compartido no aplica a este.
 
+**Actualización: producción y desarrollo separados.** El proyecto original quedó fuera de uso (estaba vacío). La organización tiene ahora dos proyectos en us-east-1, ambos inicializados con `dedicated-setup.py` y comprobados con `--verify` (17 tablas de la app más `_prisma_migrations`, 9 migraciones, RLS en las 18):
+
+- `loyvanta` (`edagpnwgzstcjnlcgllv`): **solo producción**. Es el que usa `infra/gcp-cloud-run/setup.sh`.
+- `loyvanta dev` (`atggjiopwrxdldicimbt`): **solo desarrollo**. Tiene activa la opción de Supabase que habilita RLS en tablas nuevas de `public`; hubo que revocar `EXECUTE` de `public.rls_auto_enable()` a `PUBLIC`, `anon` y `authenticated` para que pasara la verificación.
+
+Toda migración manual se aplica primero en desarrollo y después en producción. Lo que sigue describe la inicialización original:
+
 - **Esquema privado `loyvanta`** con las 13 tablas de la app y `_prisma_migrations` (6 migraciones registradas, sin diferencias con `schema.prisma`). Sin datos: no se cargó seed ni datos de prueba. `public` quedó vacío.
 - **Rol de grupo `loyvanta_runtime`** (NOLOGIN, sin BYPASSRLS): `SELECT/INSERT/UPDATE/DELETE` en las 11 tablas base, `SELECT/INSERT/UPDATE` en `FraudAlert` y `SELECT/INSERT` en `FraudAlertEvent`. Sin acceso a `_prisma_migrations` ni a `public`, y sin permiso para crear objetos.
 - **RLS activo en las 14 tablas**, con la política `loyvanta_runtime_access` solo para ese rol. `anon` y `authenticated` no tienen ningún permiso. El esquema no está expuesto por la API de datos (solo `public` y `graphql_public`). Los permisos por defecto de `public` para objetos creados por `postgres` ya no se conceden a `anon`/`authenticated`.
@@ -176,7 +183,7 @@ La API (`server/`, la misma imagen de `server/Dockerfile` que prueba el job `api
 - `gcloud run deploy loyvanta-api --source server` compila `server/Dockerfile` con Cloud Build (contexto `server/`, el mismo de CI; `server/.gcloudignore` limita lo que se sube a lo que usa la imagen y excluye `.env*` y llaves) y guarda la imagen en Artifact Registry (`<región>-docker.pkg.dev/<proyecto>/loyvanta/loyvanta-api`). Una política de limpieza del repositorio conserva las últimas 3 imágenes y las etiquetadas `en-servicio`, `anterior` y `latest` (la imagen en servicio y la anterior nunca se borran aunque fallen varias candidatas seguidas), y borra el resto.
 - Servicio: acceso público (`--allow-unauthenticated`; la API hace su propia autenticación), `--min-instances 0`, `--max-instances 1`, `--concurrency 40`, 1 vCPU, 512 MiB, `--timeout 60`, puerto 8080 (Cloud Run fija `PORT=8080` y la API escucha en `process.env.PORT`), CPU solo durante las peticiones y *startup CPU boost*.
 - Variables: `NODE_ENV=production`, `IMAGE_STORAGE=disabled` y `CLIENT_URL` (por omisión `https://loyvanta.zeqhora.com`; con `LOYVANTA_CLIENT_URL=<origen>` se cambia, y si el servicio ya tiene otro valor el script lo conserva salvo que se defina esa variable). Secretos `DATABASE_URL`, `JWT_SECRET`, `LEAD_IP_HASH_KEY` y `TOTP_ENCRYPTION_KEY` con **versión fija**. La API de la rama multitenant no arranca en producción sin `TOTP_ENCRYPTION_KEY`: correr `setup.sh` (crea `loyvanta-totp-key` si falta) antes de desplegarla. Esa llave no se rota con `--rotate`: cambiarla obliga a cada superadministrador a configurar de nuevo su TOTP. Se aplican con `--update-*`, así que volver a correr el script conserva secretos y variables agregados después (Mercado Pago, Stripe, `CORS_ALLOWED_ORIGINS`, límites).
-- `DATABASE_URL`: `postgresql://loyvanta_api.vysrbcgyvezvoguwgbxb:<contraseña>@aws-2-us-east-1.pooler.supabase.com:5432/postgres?sslmode=require&schema=loyvanta&connection_limit=2&pool_timeout=10`. Pasa la validación de producción de la API (login `loyvanta_api`, SSL, `schema=loyvanta`).
+- `DATABASE_URL`: `postgresql://loyvanta_api.edagpnwgzstcjnlcgllv:<contraseña>@aws-2-us-east-1.pooler.supabase.com:5432/postgres?sslmode=require&schema=loyvanta&connection_limit=2&pool_timeout=10`. Pasa la validación de producción de la API (login `loyvanta_api`, SSL, `schema=loyvanta`).
 - **`/ready`** consulta la base y comprueba que `_prisma_migrations` tenga, terminadas y sin revertir, todas las migraciones que trae la imagen (`server/prisma/migrations`, copiadas a la imagen; `server/src/lib/migrationStatus.ts`). Migraciones de más en la base no bloquean (se publica primero el esquema compatible y después el código). Responde `{"ok":true}` o 503 con `{"ok":false,"code":…}` (`DATABASE_UNAVAILABLE`, `MIGRATIONS_PENDING`, `MIGRATIONS_UNREADABLE`, `MIGRATIONS_UNKNOWN`), sin nombres de migraciones. Guarda el resultado 5 s (las peticiones simultáneas comparten una consulta), para que nadie agote las conexiones llamándolo en ráfaga. `/health` no toca la base.
 - **IP del cliente:** el Google Front End de Cloud Run agrega la IP real del cliente al final de `X-Forwarded-For` (lo que envíe el cliente queda a la izquierda). Con `trust proxy` = 1 en producción, `req.ip` es esa última entrada y los límites por IP (inicio de sesión, registro, leads) no se pueden evadir falsificando el encabezado (prueba `server/test/cloudRunProxy.test.ts`). Requisitos:
   - El registro DNS de un dominio propio para la API debe estar en Cloudflare **sin proxy (nube gris)**. Con la nube naranja, la última entrada sería una IP de Cloudflare compartida por muchos usuarios: el límite por IP bloquearía el inicio de sesión de todos a la vez.
@@ -279,6 +286,8 @@ El Dockerfile está fuera del directorio raíz (`../../server/Dockerfile`). Si W
 | API | `MERCADOPAGO_ACCESS_TOKEN` | Access token de producción de Mercado Pago (no configurar hasta activar el cobro a locatarios y plazas). Secreto. |
 | API | `BUSINESS_BILLING` | `on` abre la contratación de Loyvanta Elite para locatarios y plazas. Sin definir u `off`: cerrada. |
 | API | `BUSINESS_TERMS_VERSION` / `BUSINESS_TERMS_URL` | Versión y página (HTTPS) de las condiciones de contratación publicadas. Obligatorias con `BUSINESS_BILLING=on`. |
+| API | `SMTP_URL` / `MAIL_FROM` | Servidor (`smtps://` o `smtp://` con STARTTLS) y remitente del correo saliente. Sin las dos no se envía nada. Obligatorias con `BUSINESS_BILLING=on`. `SMTP_URL` es un secreto. |
+| API | `JOBS_SECRET` | Secreto de la tarea diaria que avisa las renovaciones. Obligatorio con `BUSINESS_BILLING=on`. |
 | API | `MERCADOPAGO_WEBHOOK_SECRET` | Clave secreta de las notificaciones (webhooks) de Mercado Pago; obligatoria si hay access token. Secreto. |
 | API | `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | No configurar todavía (el cobro a socios está cerrado). El webhook necesita los tres eventos de la sección de Stripe. Secretos. |
 
@@ -290,21 +299,39 @@ Stripe y el asistente permanecen deshabilitados mientras no existan claves confi
 
 Diseño y decisiones en [docs/adr-cobro-elite-negocios.md](docs/adr-cobro-elite-negocios.md). Los precios que se cobran están en `server/src/lib/businessPlans.ts`; no hay que crear planes en el panel de Mercado Pago.
 
-**Antes de desplegar esta versión de la API**, aunque los cobros sigan apagados, aplica en orden las migraciones `infra/supabase/migrations-manual/20261226000000_business_subscriptions.sql` y después `20261227000000_business_invoicing.sql` (rol `postgres`, primero en desarrollo y luego en producción) y comprueba con `dedicated-setup.py --verify`. `/ready` no responde bien si falta alguna.
+**Antes de desplegar esta versión de la API**, aunque los cobros sigan apagados, aplica en orden las migraciones `infra/supabase/migrations-manual/20261226000000_business_subscriptions.sql`, `20261227000000_business_invoicing.sql` y `20261228000000_renewal_notices.sql` (rol `postgres`, primero en desarrollo y luego en producción) y comprueba con `dedicated-setup.py --verify`. `/ready` no responde bien si falta alguna.
 
 Para activar los cobros, con autorización expresa del titular:
 
 1. En Mercado Pago Developers («Tus integraciones»), elegir la aplicación de Loyvanta y configurar los webhooks con la URL `<origen de la API>/webhooks/mercadopago` y los eventos `subscription_preapproval`, `subscription_authorized_payment` y `payment` (este último avisa de devoluciones y contracargos).
 2. Probar antes con usuarios de prueba, en local, siguiendo [docs/operacion/prueba-mercado-pago.md](docs/operacion/prueba-mercado-pago.md): alta mensual y **anual** (12 meses; la documentación no indica un máximo de frecuencia), cobro, notificación, cancelación, devolución, y pago con un correo distinto al capturado (Mercado Pago lo rechaza).
 3. Guardar `MERCADOPAGO_ACCESS_TOKEN` y `MERCADOPAGO_WEBHOOK_SECRET` como secretos de Cloud Run (pasos en [infra/gcp-cloud-run/README.md](infra/gcp-cloud-run/README.md)). Con solo una de las dos, o con una clave de menos de 16 caracteres, la API no arranca.
-4. Publicar las condiciones de contratación, ya decididas y revisadas ([borrador y preguntas](docs/legal/16_CONDICIONES_ELITE_NEGOCIOS.md)), en una página con HTTPS y definir `BUSINESS_TERMS_VERSION` (por ejemplo `2027-01`) y `BUSINESS_TERMS_URL`. Sin las dos no se puede contratar, y la API de producción no arranca con `BUSINESS_BILLING=on`. Cada cambio de condiciones lleva una versión nueva. También debe funcionar antes el aviso de renovación con cinco días naturales, que todavía no existe.
-5. Avisar a los locatarios con anticipación: al abrir los cobros, los locales sin Plan Pro dejan de ver la recompra y las visitas por día de la semana.
-6. Preparar para el mismo despliegue `server/knowledge/loyvanta-elite.md` («Cómo se contrata»), `server/knowledge/panel-comercio.md` (qué métricas son del Plan Pro) y los documentos legales que describan la contratación.
-7. Definir `BUSINESS_BILLING=on` en el servicio. Para dejar de aceptar contrataciones, volver a `off` (todos los locales vuelven a ver las métricas del Plan Pro): lo ya contratado sigue pudiendo consultarse, cancelarse y recibir avisos. Un pago que alguien ya tenía abierto en Mercado Pago todavía puede completarse; para impedirlo, cancela en el panel de Mercado Pago las suscripciones pendientes.
+4. Publicar las condiciones de contratación, ya decididas y revisadas ([borrador y preguntas](docs/legal/16_CONDICIONES_ELITE_NEGOCIOS.md)), en una página con HTTPS y definir `BUSINESS_TERMS_VERSION` (por ejemplo `2027-01`) y `BUSINESS_TERMS_URL`. Sin las dos no se puede contratar, y la API de producción no arranca con `BUSINESS_BILLING=on`. Cada cambio de condiciones lleva una versión nueva y debe avisarse a quien ya contrató.
+5. Encender el aviso por correo de cada renovación. Guardar como secretos de Cloud Run `SMTP_URL` (`smtps://usuario:clave@servidor:465`, con los caracteres especiales escapados con %XX) y `JOBS_SECRET` (32 caracteres o más, por ejemplo de `openssl rand -hex 32`, guardado con `printf '%s'` para que no lleve salto de línea: con uno, la API no arranca), y definir `MAIL_FROM` con una dirección de un dominio con SPF y DKIM. Cloud Run no permite el puerto 25. Después crear la tarea diaria:
+
+   ```bash
+   gcloud services enable cloudscheduler.googleapis.com
+   read -rs JOBS_SECRET   # pégalo aquí: así no queda en el historial
+   gcloud scheduler jobs create http loyvanta-avisos-renovacion \
+     --location=us-east4 --schedule="0 9 * * *" --time-zone="America/Mexico_City" \
+     --uri="<origen de la API>/jobs/renewal-notices" --http-method=POST \
+     --headers="Authorization=Bearer ${JOBS_SECRET}" \
+     --attempt-deadline=60s --max-retry-attempts=3 --min-backoff=20m
+   unset JOBS_SECRET
+   ```
+
+   Quien pueda consultar la tarea en Google Cloud puede ver el secreto: solo permite pedir el envío de los avisos pendientes.
+
+   La tarea reintenta, pero no avisa a nadie si falla. En Logging, crear una alerta de registros con `resource.type="cloud_scheduler_job" AND severity>=ERROR` y un canal de correo.
+
+   Probarla con «Ejecutar ahora» y revisar en `/superadmin/facturacion`, «Próximas renovaciones», que no quede ningún aviso pendiente.
+6. Avisar a los locatarios con anticipación: al abrir los cobros, los locales sin Plan Pro dejan de ver la recompra y las visitas por día de la semana.
+7. Preparar para el mismo despliegue `server/knowledge/loyvanta-elite.md` («Cómo se contrata»), `server/knowledge/panel-comercio.md` (qué métricas son del Plan Pro) y los documentos legales que describan la contratación.
+8. Definir `BUSINESS_BILLING=on` en el servicio. Para dejar de aceptar contrataciones, volver a `off`, sin quitar el correo ni la tarea diaria mientras quede algún plan vigente, porque se sigue renovando (todos los locales vuelven a ver las métricas del Plan Pro): lo ya contratado sigue pudiendo consultarse, cancelarse y recibir avisos. Un pago que alguien ya tenía abierto en Mercado Pago todavía puede completarse; para impedirlo, cancela en el panel de Mercado Pago las suscripciones pendientes.
 
 **Facturas.** Loyvanta no emite el CFDI. La plataforma ve en `/superadmin/facturacion` los cobros por facturar con los datos fiscales de cada cliente, pulsa «Comprobar cobros en Mercado Pago», emite la factura en el portal del SAT o con su contador, la envía y registra el folio fiscal.
 
-En los registros, `[elite-negocios]` marca lo que hay que revisar a mano: cobros que no se pudieron registrar para facturar, reembolsos rechazados, renovaciones que no se pudieron detener y avisos de cobro en suscripciones ya canceladas.
+En los registros, `[elite-negocios]` marca lo que hay que revisar a mano: cobros que no se pudieron registrar para facturar, reembolsos rechazados, renovaciones que no se pudieron detener, avisos de cobro en suscripciones ya canceladas y avisos de renovación que no se pudieron enviar.
 
 ## Cobro a socios (cerrado): Mercado Pago y Stripe
 

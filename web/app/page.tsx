@@ -200,6 +200,9 @@ export default function Home() {
             <Link href="/aviso-de-privacidad" className={navLink.replace("text-label-lg", "text-label-md")}>
               Aviso de privacidad
             </Link>
+            <Link href="/eliminar-cuenta" className={navLink.replace("text-label-lg", "text-label-md")}>
+              Eliminar cuenta de socio
+            </Link>
           </nav>
         </div>
       </footer>

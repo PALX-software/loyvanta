@@ -1,5 +1,7 @@
 import multer from "multer";
 import { NextFunction, Request, Response } from "express";
+import { createRateLimiter } from "../assistant/rateLimit";
+import { AuthedRequest } from "../middleware/auth";
 import { imageStore, MAX_IMAGE_BYTES, UPLOADS_DISABLED_MESSAGE } from "./imageStorage";
 
 export const upload = multer({
@@ -7,12 +9,18 @@ export const upload = multer({
   limits: { fileSize: MAX_IMAGE_BYTES, files: 1, fields: 0, parts: 2 },
 });
 
+// Images are never deleted, so one account cannot fill the shared storage: 30 per hour.
+const allowUpload = createRateLimiter(Number(process.env.UPLOADS_MAX_PER_HOUR) || 30, 60 * 60 * 1000);
+
 /**
  * Refuses the request before multer reads the body when image storage is disabled,
  * so no bytes are buffered and no URL is ever issued.
  */
-export function requireImageUploads(_req: Request, res: Response, next: NextFunction) {
+export function requireImageUploads(req: AuthedRequest, res: Response, next: NextFunction) {
   if (!imageStore().uploadsEnabled) return res.status(503).json({ error: UPLOADS_DISABLED_MESSAGE });
+  if (!allowUpload(`${req.role}:${req.userId}`)) {
+    return res.status(429).json({ error: "Subiste muchas imágenes en poco tiempo. Intenta de nuevo en una hora." });
+  }
   next();
 }
 
