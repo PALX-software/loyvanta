@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { amberPill, card, errorPill, greenPill, outlineButton, sectionTitle } from "../../components/portal/styles";
 import { ApiError, apiFetch, SUPERADMIN_TOKEN_KEY } from "../../lib/api";
 import { LoadingState, useApiResource } from "../../lib/resource";
@@ -29,6 +29,7 @@ export default function RenewalNotices() {
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
 
   async function send() {
     if (sending) return;
@@ -36,13 +37,21 @@ export default function RenewalNotices() {
     setNotice("");
     setError(null);
     try {
-      const { sent, failed } = await apiFetch<{ sent: number; failed: number }>("/superadmin/billing/renewals/notify", SUPERADMIN_TOKEN_KEY, {
+      const { sent, failed, withoutAccount, remaining } = await apiFetch<{ sent: number; failed: number; withoutAccount: number; remaining: number }>("/superadmin/billing/renewals/notify", SUPERADMIN_TOKEN_KEY, {
         method: "POST",
         signal: AbortSignal.timeout(120000),
       });
-      if (failed) setError(`No pudimos enviar ${count(failed, "aviso", "avisos")}. Intenta de nuevo en unos minutos.`);
-      else setNotice(sent ? `${sent === 1 ? "Se envió" : "Se enviaron"} ${count(sent, "aviso", "avisos")}.` : "No hay avisos por enviar todavía.");
+      const retry = failed - withoutAccount;
+      const problems = [
+        retry > 0 && `No pudimos enviar ${count(retry, "aviso", "avisos")}. Intenta de nuevo en 20 minutos.`,
+        withoutAccount > 0 && `${count(withoutAccount, "cliente no tiene", "clientes no tienen")} una cuenta a la cual avisar: créala en Plazas.`,
+        remaining > 0 && `${remaining === 1 ? "Falta" : "Faltan"} ${count(remaining, "cliente", "clientes")} por revisar. Vuelve a pulsar el botón.`,
+      ].filter(Boolean);
+      if (problems.length) setError(problems.join(" "));
+      if (sent || !problems.length) setNotice(sent ? `${sent === 1 ? "Se envió" : "Se enviaron"} ${count(sent, "aviso", "avisos")}.` : "No hay avisos por enviar todavía.");
       resource.reload();
+      // El botón desaparece cuando ya no falta ninguno.
+      heading.current?.focus();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "No pudimos confirmar el envío. Actualiza la página antes de volver a intentarlo.");
     } finally {
@@ -54,9 +63,9 @@ export default function RenewalNotices() {
   return (
     <section aria-labelledby="renovaciones" className={`flex flex-col gap-4 p-6 ${card}`}>
       <div className="max-w-2xl">
-        <h2 id="renovaciones" className={sectionTitle}>Próximas renovaciones</h2>
+        <h2 ref={heading} id="renovaciones" tabIndex={-1} className={`outline-none ${sectionTitle}`}>Próximas renovaciones</h2>
         <p className="mt-1 text-body-md text-lv-on-surface-variant">
-          Cada cliente debe recibir un correo al menos cinco días antes del cobro, para que pueda cancelar. La tarea diaria los envía desde siete días antes.
+          Cada cliente debe recibir un correo al menos cinco días naturales antes del cobro, para que pueda cancelar. La tarea diaria los envía desde siete días antes.
         </p>
       </div>
       <p role="status" className={notice ? "text-body-md text-lv-primary" : "sr-only"}>{notice}</p>

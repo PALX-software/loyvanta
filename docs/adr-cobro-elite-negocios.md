@@ -38,7 +38,8 @@ El sistema muestra subtotal e IVA de 16 %, sin retenciones: contabilidad debe co
 
 El artículo 76 Bis de la LFPC pide avisar con cinco días naturales. Una tarea diaria (`POST /jobs/renewal-notices`, con `JOBS_SECRET`) avisa desde siete días antes, para tener margen si un envío falla.
 
-- Antes de avisar se vuelve a leer la suscripción en Mercado Pago: no se avisa lo que ya se canceló.
+- Antes de avisar se vuelve a leer la suscripción en Mercado Pago: no se avisa lo que ya se canceló, y la fecha es la del próximo cobro (`nextChargeAt`), que puede no coincidir con el fin del plan. También se releen las que tienen la fecha vencida, por si se perdió el aviso de su último cobro.
+- Cada ejecución deja de empezar envíos a los 25 s, porque Cloud Run corta a los 60. Si algo falla o falta, responde 500 y la tarea se reintenta.
 - El correo va a quien puede cancelar: la cuenta del local o la administración de la plaza.
 - `BusinessRenewalNotice` guarda la constancia: importe, fecha del cobro, destinatarios y hora de envío. Cada renovación se avisa una vez, aunque la tarea se repita o Mercado Pago mueva la fecha unos días. Si el proceso se cae justo después de entregar el correo, puede repetirse: es preferible a no avisar.
 - El correo sale por SMTP, sin depender de un proveedor. Sin configurar no se envía nada, y la API de producción no arranca con los cobros encendidos.

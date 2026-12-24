@@ -1,4 +1,9 @@
 -- Avisos por correo antes de cada renovación de Loyvanta Elite (docs/adr-cobro-elite-negocios.md).
+
+-- El próximo cobro que informa Mercado Pago. Puede no coincidir con currentPeriodEnd, que es hasta
+-- cuándo se conserva el plan.
+ALTER TABLE "BusinessSubscription" ADD COLUMN "nextChargeAt" TIMESTAMP(3);
+
 -- Cada renglón es la constancia de un aviso: qué se cobrará, cuándo, a quién se avisó y cuándo.
 CREATE TABLE "BusinessRenewalNotice" (
     "id" TEXT NOT NULL,

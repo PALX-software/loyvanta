@@ -10,8 +10,11 @@ const isLocal = (host: string) => ["localhost", "127.0.0.1"].includes(host);
 function settings(env: NodeJS.ProcessEnv) {
   if (!env.SMTP_URL || !env.MAIL_FROM || !ADDRESS.test(env.MAIL_FROM)) return null;
   let url: URL;
+  let auth: { user: string; pass: string } | undefined;
   try {
     url = new URL(env.SMTP_URL);
+    // Un % sin escapar también es una dirección no válida.
+    if (url.username) auth = { user: decodeURIComponent(url.username), pass: decodeURIComponent(url.password) };
   } catch {
     return null;
   }
@@ -23,7 +26,7 @@ function settings(env: NodeJS.ProcessEnv) {
     secure,
     // Fuera de la propia máquina, la contraseña y el correo solo viajan cifrados.
     requireTLS: !secure && !isLocal(url.hostname),
-    ...(url.username ? { auth: { user: decodeURIComponent(url.username), pass: decodeURIComponent(url.password) } } : {}),
+    ...(auth ? { auth } : {}),
     connectionTimeout: 10_000,
     greetingTimeout: 10_000,
     socketTimeout: 20_000,

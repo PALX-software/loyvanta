@@ -29,13 +29,18 @@ DECLARE
   -- Aplicada de verdad: terminó, no se revirtió y es este mismo archivo (mismo checksum).
   applied boolean := EXISTS (SELECT 1 FROM loyvanta."_prisma_migrations"
                              WHERE migration_name = '20261228000000_renewal_notices' AND rolled_back_at IS NULL
-                               AND finished_at IS NOT NULL AND checksum = '3399201b67fa92bf103968a987336f25f0e943bd42d0ce3ba2a67c56dd1c498b');
+                               AND finished_at IS NOT NULL AND checksum = 'f12a42946525e9b01d79916660bb77d09a828900566e9e083091b681da2bc426');
 BEGIN
   IF active = 1 AND applied AND to_regclass('loyvanta."BusinessRenewalNotice"') IS NOT NULL THEN
     RAISE NOTICE 'La migración 20261228000000_renewal_notices ya estaba aplicada; solo se revisan permisos';
   ELSIF active = 0 AND to_regclass('loyvanta."BusinessRenewalNotice"') IS NULL THEN
     EXECUTE $migration$
 -- Avisos por correo antes de cada renovación de Loyvanta Elite (docs/adr-cobro-elite-negocios.md).
+
+-- El próximo cobro que informa Mercado Pago. Puede no coincidir con currentPeriodEnd, que es hasta
+-- cuándo se conserva el plan.
+ALTER TABLE "BusinessSubscription" ADD COLUMN "nextChargeAt" TIMESTAMP(3);
+
 -- Cada renglón es la constancia de un aviso: qué se cobrará, cuándo, a quién se avisó y cuándo.
 CREATE TABLE "BusinessRenewalNotice" (
     "id" TEXT NOT NULL,
@@ -61,7 +66,7 @@ ALTER TABLE "BusinessRenewalNotice" ADD CONSTRAINT "BusinessRenewalNotice_subscr
 
 $migration$;
     INSERT INTO loyvanta."_prisma_migrations" (id, checksum, finished_at, migration_name, started_at, applied_steps_count)
-    VALUES (gen_random_uuid()::text, '3399201b67fa92bf103968a987336f25f0e943bd42d0ce3ba2a67c56dd1c498b', now(), '20261228000000_renewal_notices', now(), 1);
+    VALUES (gen_random_uuid()::text, 'f12a42946525e9b01d79916660bb77d09a828900566e9e083091b681da2bc426', now(), '20261228000000_renewal_notices', now(), 1);
   ELSE
     RAISE EXCEPTION 'Estado intermedio de 20261228000000_renewal_notices (registro sin terminar, con otro checksum, repetido o tablas a medias); abortar';
   END IF;

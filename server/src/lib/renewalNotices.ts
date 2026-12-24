@@ -17,20 +17,30 @@ const UPCOMING_DAYS = 10;
 const SAME_RENEWAL_MS = 10 * DAY_MS;
 /** Un envío que no terminó (se cayó el proceso) se vuelve a intentar pasado este tiempo. */
 const CLAIM_MS = 15 * 60_000;
-const BATCH = 100;
 const PARALLEL = 5;
+/** Cloud Run corta la petición a los 60 s: pasado este tiempo no se empiezan más. */
+const BUDGET_MS = 25_000;
+/** Una renovación vencida hace más de esto ya no se está intentando cobrar. */
+const OVERDUE_DAYS = 35;
 
 const after = (date: Date, ms: number) => new Date(date.getTime() + ms);
 
+/**
+ * Lo que puede renovarse pronto según lo último que se supo. Incluye fechas ya vencidas: si se
+ * perdió el aviso del último cobro, la fecha guardada es la del periodo anterior.
+ */
 function renewing(now: Date, days: number): Prisma.BusinessSubscriptionWhereInput {
+  const range = { gt: after(now, -OVERDUE_DAYS * DAY_MS), lte: after(now, days * DAY_MS) };
   return {
-    status: "ACTIVE",
+    status: { in: ["ACTIVE", "PAST_DUE"] },
     cancelAtPeriodEnd: false,
     providerSubscriptionId: { not: null },
-    currentPeriodEnd: { gt: now, lte: after(now, days * DAY_MS) },
+    OR: [{ nextChargeAt: range }, { currentPeriodEnd: range }, { nextChargeAt: null, currentPeriodEnd: null }],
   };
 }
 
+const chargeDate = (sub: { nextChargeAt: Date | null; currentPeriodEnd: Date | null }) => sub.nextChargeAt ?? sub.currentPeriodEnd;
+const isSame = (a: Date, b: Date) => Math.abs(a.getTime() - b.getTime()) < SAME_RENEWAL_MS;
 const sameRenewal = (renewsAt: Date) => ({ gt: after(renewsAt, -SAME_RENEWAL_MS), lt: after(renewsAt, SAME_RENEWAL_MS) });
 
 /** Quienes pueden cancelar: la cuenta del local o la administración de la plaza. */
@@ -42,9 +52,12 @@ async function recipientsOf({ plazaId, storeId }: BusinessSubscription) {
 }
 
 /** Aparta el envío para que dos ejecuciones a la vez no avisen dos veces. */
-async function claim(sub: BusinessSubscription, renewsAt: Date, recipients: string[], now: Date) {
+async function claim(sub: BusinessSubscription, renewsAt: Date, recipients: string[]) {
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "BusinessSubscription" WHERE id = ${sub.id} FOR UPDATE`;
+    const now = new Date();
+    // Se pudo cancelar mientras tanto.
+    if (!(await tx.businessSubscription.count({ where: { id: sub.id, status: "ACTIVE", cancelAtPeriodEnd: false } }))) return null;
     const last = await tx.businessRenewalNotice.findFirst({
       where: { subscriptionId: sub.id, renewsAt: sameRenewal(renewsAt) },
       orderBy: { claimedAt: "desc" },
@@ -62,14 +75,14 @@ const longDate = (date: Date) =>
 const pesos = (cents: number) =>
   `$${(cents / 100).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MXN`;
 
-export function renewalMail(input: { plan: string; period: string; amountCents: number; renewsAt: Date; name: string; isStore: boolean }): Omit<Mail, "to"> {
+export function renewalMail(input: { plan: string; period: string; amountCents: number; renewsAt: Date; keptUntil: Date; name: string; isStore: boolean }): Omit<Mail, "to"> {
   const plan = PLAN_NAMES[input.plan as BusinessPlanId];
   const date = longDate(input.renewsAt);
   const url = `${process.env.CLIENT_URL || "http://localhost:3000"}/${input.isStore ? "comercio" : "admin"}/dashboard/elite`;
   const lines = [
     `El ${plan} de ${input.name} se renueva el ${date}.`,
     `Ese día Mercado Pago cobrará ${pesos(input.amountCents)}, IVA incluido, por ${input.period === "ANNUAL" ? "un año" : "un mes"} más. Si quieres continuar, no tienes que hacer nada.`,
-    `Si no quieres renovar, cancela antes de esa fecha desde tu portal, sin penalización. Conservas el plan hasta el ${date}.`,
+    `Si no quieres renovar, cancela antes de esa fecha desde tu portal, sin penalización. Conservas el plan hasta el ${longDate(input.keptUntil)}.`,
   ];
   const help = "¿Tienes dudas? Escríbenos a hola@loyvanta.com.mx.";
   return {
@@ -85,58 +98,83 @@ ${lines.map((line) => `<p style="margin:0 0 16px">${escapeHtml(line)}</p>`).join
   };
 }
 
-/** Avisa de las renovaciones próximas que faltan. Se puede repetir: cada una se avisa una vez. */
-export async function sendRenewalNotices(now = new Date()) {
-  const result = { sent: 0, failed: 0 };
+/** Motivo fijo de un fallo: se registra sin direcciones ni el mensaje del servidor SMTP, que puede incluirlas. */
+type Reason = "NO_ACCOUNT" | "MERCADOPAGO" | "MAIL";
+class NoticeError extends Error {
+  constructor(readonly reason: Reason) { super(reason); }
+}
+
+async function notify(id: string, now: Date): Promise<boolean> {
+  // Se pudo cancelar en Mercado Pago, o cambiar la fecha.
+  const { row, ignored } = await syncBusinessSubscription(id, { mustExist: true }).catch(() => { throw new NoticeError("MERCADOPAGO"); });
+  if (ignored) throw new NoticeError("MERCADOPAGO");
+  const renewsAt = chargeDate(row);
+  if (row.status !== "ACTIVE" || row.cancelAtPeriodEnd || !renewsAt || renewsAt <= now || renewsAt > after(now, NOTICE_DAYS * DAY_MS)) return false;
+  const recipients = await recipientsOf(row);
+  if (!recipients.length) throw new NoticeError("NO_ACCOUNT");
+  const owner = await prisma.plaza.findUniqueOrThrow({
+    where: { id: row.plazaId },
+    select: { name: true, stores: { where: { id: row.storeId ?? "" }, select: { name: true } } },
+  });
+  const notice = await claim(row, renewsAt, recipients);
+  if (!notice) return false;
+  const keptUntil = row.currentPeriodEnd ?? renewsAt;
+  const mail = renewalMail({ ...row, renewsAt, keptUntil, name: owner.stores[0]?.name ?? owner.name, isStore: Boolean(row.storeId) });
+  let accepted: string[];
+  try {
+    accepted = await sendMail({ to: recipients, ...mail });
+  } catch {
+    // Queda libre para el siguiente intento.
+    await prisma.businessRenewalNotice.updateMany({ where: { id: notice.id, sentAt: null }, data: { claimedAt: new Date(0) } });
+    throw new NoticeError("MAIL");
+  }
+  await prisma.businessRenewalNotice.update({ where: { id: notice.id }, data: { sentAt: new Date(), recipients: accepted } });
+  return true;
+}
+
+/**
+ * Avisa de las renovaciones próximas que faltan. Se puede repetir: cada una se avisa una vez.
+ * `withoutAccount` son los fallos que no se arreglan reintentando; `remaining`, lo que no dio tiempo.
+ */
+export async function sendRenewalNotices(now = new Date(), budgetMs = BUDGET_MS) {
   if (!isMailConfigured()) throw new Error("El correo no está configurado");
+  const deadline = Date.now() + budgetMs;
   const rows = await prisma.businessSubscription.findMany({
     where: renewing(now, NOTICE_DAYS),
-    select: { id: true, currentPeriodEnd: true, notices: { where: { sentAt: { not: null } }, select: { renewsAt: true }, orderBy: { renewsAt: "desc" }, take: 1 } },
+    select: {
+      id: true, nextChargeAt: true, currentPeriodEnd: true,
+      notices: { where: { sentAt: { not: null } }, select: { renewsAt: true }, orderBy: { renewsAt: "desc" }, take: 1 },
+    },
     orderBy: [{ currentPeriodEnd: "asc" }, { id: "asc" }],
   });
   const due = rows.filter((r) => {
-    const noticed = r.notices[0]?.renewsAt;
-    return !noticed || Math.abs(noticed.getTime() - (r.currentPeriodEnd as Date).getTime()) >= SAME_RENEWAL_MS;
-  }).slice(0, BATCH);
+    const date = chargeDate(r);
+    return !date || date <= now || !r.notices[0] || !isSame(r.notices[0].renewsAt, date);
+  });
 
+  const result = { sent: 0, failed: 0, withoutAccount: 0, remaining: due.length };
   const queue = due.values();
   const worker = async () => {
-    for (const { id } of queue) {
+    while (Date.now() < deadline) {
+      const next = queue.next();
+      if (next.done) return;
+      const { id } = next.value;
+      result.remaining -= 1;
       try {
-        // Se pudo cancelar en Mercado Pago, o cambiar la fecha.
-        const { row } = await syncBusinessSubscription(id, { mustExist: true });
-        const renewsAt = row.currentPeriodEnd;
-        if (row.status !== "ACTIVE" || row.cancelAtPeriodEnd || !renewsAt || renewsAt <= now || renewsAt > after(now, NOTICE_DAYS * DAY_MS)) continue;
-        const recipients = await recipientsOf(row);
-        if (!recipients.length) throw new Error("Sin cuenta a la que avisar");
-        const notice = await claim(row, renewsAt, recipients, now);
-        if (!notice) continue;
-        const owner = await prisma.plaza.findUniqueOrThrow({
-          where: { id: row.plazaId },
-          select: { name: true, stores: { where: { id: row.storeId ?? "" }, select: { name: true } } },
-        });
-        let accepted: string[];
-        try {
-          accepted = await sendMail({ to: recipients, ...renewalMail({ ...row, renewsAt, name: owner.stores[0]?.name ?? owner.name, isStore: Boolean(row.storeId) }) });
-        } catch (err) {
-          // Queda libre para el siguiente intento.
-          await prisma.businessRenewalNotice.updateMany({ where: { id: notice.id, sentAt: null }, data: { claimedAt: new Date(0) } });
-          throw err;
-        }
-        await prisma.businessRenewalNotice.update({ where: { id: notice.id }, data: { sentAt: new Date(), recipients: accepted } });
-        result.sent += 1;
+        if (await notify(id, now)) result.sent += 1;
       } catch (err) {
+        const reason = err instanceof NoticeError ? err.reason : "OTHER";
         result.failed += 1;
-        // Sin direcciones ni el mensaje del servidor SMTP, que puede incluirlas.
-        console.error("[elite-negocios] No se pudo avisar una renovación", { subscription: id, reason: err instanceof Error ? err.name : "desconocido" });
+        if (reason === "NO_ACCOUNT") result.withoutAccount += 1;
+        console.error("[elite-negocios] No se pudo avisar una renovación", { subscription: id, reason });
       }
     }
   };
   await Promise.all(Array.from({ length: PARALLEL }, worker));
-  return { ...result, remaining: rows.length > BATCH && due.length === BATCH };
+  return result;
 }
 
-/** Las renovaciones de los próximos días y si ya se avisaron, para la plataforma. */
+/** Las renovaciones próximas, o vencidas sin confirmar, y si ya se avisaron. Para la plataforma. */
 export async function upcomingRenewals(now = new Date()) {
   const rows = await prisma.businessSubscription.findMany({
     where: renewing(now, UPCOMING_DAYS),
@@ -149,9 +187,9 @@ export async function upcomingRenewals(now = new Date()) {
     take: 200,
   });
   return rows.map((r) => {
-    const renewsAt = r.currentPeriodEnd as Date;
+    const renewsAt = chargeDate(r) ?? now;
     const last = r.notices[0];
-    const sentAt = last && Math.abs(last.renewsAt.getTime() - renewsAt.getTime()) < SAME_RENEWAL_MS ? last.sentAt : null;
+    const sentAt = last && isSame(last.renewsAt, renewsAt) ? last.sentAt : null;
     return {
       id: r.id,
       plaza: r.plaza.name,

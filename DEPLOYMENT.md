@@ -299,25 +299,32 @@ Para activar los cobros, con autorización expresa del titular:
 1. En Mercado Pago Developers («Tus integraciones»), elegir la aplicación de Loyvanta y configurar los webhooks con la URL `<origen de la API>/webhooks/mercadopago` y los eventos `subscription_preapproval`, `subscription_authorized_payment` y `payment` (este último avisa de devoluciones y contracargos).
 2. Probar antes con usuarios de prueba, en local, siguiendo [docs/operacion/prueba-mercado-pago.md](docs/operacion/prueba-mercado-pago.md): alta mensual y **anual** (12 meses; la documentación no indica un máximo de frecuencia), cobro, notificación, cancelación, devolución, y pago con un correo distinto al capturado (Mercado Pago lo rechaza).
 3. Guardar `MERCADOPAGO_ACCESS_TOKEN` y `MERCADOPAGO_WEBHOOK_SECRET` como secretos de Cloud Run (pasos en [infra/gcp-cloud-run/README.md](infra/gcp-cloud-run/README.md)). Con solo una de las dos, o con una clave de menos de 16 caracteres, la API no arranca.
-4. Publicar las condiciones de contratación, ya decididas y revisadas ([borrador y preguntas](docs/legal/16_CONDICIONES_ELITE_NEGOCIOS.md)), en una página con HTTPS y definir `BUSINESS_TERMS_VERSION` (por ejemplo `2027-01`) y `BUSINESS_TERMS_URL`. Sin las dos no se puede contratar, y la API de producción no arranca con `BUSINESS_BILLING=on`. Cada cambio de condiciones lleva una versión nueva. Cada cambio de condiciones debe avisarse a quien ya contrató.
+4. Publicar las condiciones de contratación, ya decididas y revisadas ([borrador y preguntas](docs/legal/16_CONDICIONES_ELITE_NEGOCIOS.md)), en una página con HTTPS y definir `BUSINESS_TERMS_VERSION` (por ejemplo `2027-01`) y `BUSINESS_TERMS_URL`. Sin las dos no se puede contratar, y la API de producción no arranca con `BUSINESS_BILLING=on`. Cada cambio de condiciones lleva una versión nueva y debe avisarse a quien ya contrató.
 5. Encender el aviso por correo de cada renovación. Guardar como secretos de Cloud Run `SMTP_URL` (`smtps://usuario:clave@servidor:465`, con los caracteres especiales escapados con %XX) y `JOBS_SECRET` (32 caracteres o más, por ejemplo de `openssl rand -hex 32`), y definir `MAIL_FROM` con una dirección de un dominio con SPF y DKIM. Cloud Run no permite el puerto 25. Después crear la tarea diaria:
 
    ```bash
+   gcloud services enable cloudscheduler.googleapis.com
+   read -rs JOBS_SECRET   # pégalo aquí: así no queda en el historial
    gcloud scheduler jobs create http loyvanta-avisos-renovacion \
      --location=us-east4 --schedule="0 9 * * *" --time-zone="America/Mexico_City" \
      --uri="<origen de la API>/jobs/renewal-notices" --http-method=POST \
-     --headers="Authorization=Bearer <JOBS_SECRET>" \
-     --attempt-deadline=300s --max-retry-attempts=3 --min-backoff=20m
+     --headers="Authorization=Bearer ${JOBS_SECRET}" \
+     --attempt-deadline=60s --max-retry-attempts=3 --min-backoff=20m
+   unset JOBS_SECRET
    ```
+
+   Quien pueda consultar la tarea en Google Cloud puede ver el secreto: solo permite pedir el envío de los avisos pendientes.
+
+   La tarea reintenta, pero no avisa a nadie si falla. En Logging, crear una alerta de registros con `resource.type="cloud_scheduler_job" AND severity>=ERROR` y un canal de correo.
 
    Probarla con «Ejecutar ahora» y revisar en `/superadmin/facturacion`, «Próximas renovaciones», que no quede ningún aviso pendiente.
 6. Avisar a los locatarios con anticipación: al abrir los cobros, los locales sin Plan Pro dejan de ver la recompra y las visitas por día de la semana.
 7. Preparar para el mismo despliegue `server/knowledge/loyvanta-elite.md` («Cómo se contrata»), `server/knowledge/panel-comercio.md` (qué métricas son del Plan Pro) y los documentos legales que describan la contratación.
-8. Definir `BUSINESS_BILLING=on` en el servicio. Para dejar de aceptar contrataciones, volver a `off` (todos los locales vuelven a ver las métricas del Plan Pro): lo ya contratado sigue pudiendo consultarse, cancelarse y recibir avisos. Un pago que alguien ya tenía abierto en Mercado Pago todavía puede completarse; para impedirlo, cancela en el panel de Mercado Pago las suscripciones pendientes.
+8. Definir `BUSINESS_BILLING=on` en el servicio. Para dejar de aceptar contrataciones, volver a `off`, sin quitar el correo ni la tarea diaria mientras quede algún plan vigente, porque se sigue renovando (todos los locales vuelven a ver las métricas del Plan Pro): lo ya contratado sigue pudiendo consultarse, cancelarse y recibir avisos. Un pago que alguien ya tenía abierto en Mercado Pago todavía puede completarse; para impedirlo, cancela en el panel de Mercado Pago las suscripciones pendientes.
 
 **Facturas.** Loyvanta no emite el CFDI. La plataforma ve en `/superadmin/facturacion` los cobros por facturar con los datos fiscales de cada cliente, pulsa «Comprobar cobros en Mercado Pago», emite la factura en el portal del SAT o con su contador, la envía y registra el folio fiscal.
 
-En los registros, `[elite-negocios]` marca lo que hay que revisar a mano: cobros que no se pudieron registrar para facturar, reembolsos rechazados, renovaciones que no se pudieron detener y avisos de cobro en suscripciones ya canceladas y avisos de renovación que no se pudieron enviar.
+En los registros, `[elite-negocios]` marca lo que hay que revisar a mano: cobros que no se pudieron registrar para facturar, reembolsos rechazados, renovaciones que no se pudieron detener, avisos de cobro en suscripciones ya canceladas y avisos de renovación que no se pudieron enviar.
 
 ## Cobro a socios (cerrado): Mercado Pago y Stripe
 

@@ -181,7 +181,7 @@ export async function syncBusinessSubscription(id: string, opts: SyncOptions = {
       const row = await lockRow(tx, id);
       if (!sameRow(row, read)) return { stale: row };
       const { stop: _stop, ...state } = next;
-      return { row: await tx.businessSubscription.update({ where: { id }, data: state }) };
+      return { row: await tx.businessSubscription.update({ where: { id }, data: { ...state, nextChargeAt: p?.status === "authorized" && !next.stop ? parseDate(p.next_payment_date) : null } }) };
     });
     if ("stale" in saved && saved.stale) {
       base = saved.stale;

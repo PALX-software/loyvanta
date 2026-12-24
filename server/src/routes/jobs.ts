@@ -19,8 +19,8 @@ router.use((req: Request, res: Response, next: NextFunction) => {
 router.post("/renewal-notices", async (_req, res) => {
   if (!isMailConfigured()) return res.status(503).json({ error: "El correo no está configurado" });
   const result = await sendRenewalNotices();
-  // Con un fallo se responde 500 para que el programador lo reintente y avise.
-  res.status(result.failed ? 500 : 200).json(result);
+  // Si algo falló o no dio tiempo, 500: el programador lo reintenta y queda como error en sus registros.
+  res.status(result.failed || result.remaining ? 500 : 200).json(result);
 });
 
 export default router;

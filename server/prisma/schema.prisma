@@ -95,6 +95,8 @@ model BusinessSubscription {
   // Terms the payer accepted at checkout (both or none).
   termsVersion           String?
   termsAcceptedAt        DateTime?
+  // Next charge as reported by Mercado Pago; currentPeriodEnd is how long the plan is kept.
+  nextChargeAt           DateTime?
   // Last time the platform re-read its charges from Mercado Pago.
   paymentsCheckedAt      DateTime?
   createdAt              DateTime  @default(now())
@@ -247,7 +249,7 @@ model Plaza {
   subscriptions         BusinessSubscription[]
   payments              BusinessPayment[]
   taxProfiles           BusinessTaxProfile[]
-  BusinessRenewalNotice BusinessRenewalNotice[]
+  renewalNotices        BusinessRenewalNotice[]
 }
 
 model Retailer {

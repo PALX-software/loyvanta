@@ -109,9 +109,9 @@ describe("aviso de renovación", () => {
   it("avisa una sola vez, a quien puede cancelar, y guarda la constancia", async () => {
     const mine = await plan(6);
     const plaza = await plan(5.5, { storeId: null });
-    expect((await run()).body).toEqual({ sent: 2, failed: 0, remaining: false });
+    expect((await run()).body).toEqual({ sent: 2, failed: 0, withoutAccount: 0, remaining: 0 });
     expect(inbox.flatMap((m) => m.to).sort()).toEqual(["local@test.com", "plaza@test.com"]);
-    expect((await run()).body).toEqual({ sent: 0, failed: 0, remaining: false });
+    expect((await run()).body).toEqual({ sent: 0, failed: 0, withoutAccount: 0, remaining: 0 });
     expect(inbox).toHaveLength(2);
     const notices = await prisma.businessRenewalNotice.findMany();
     expect(notices.map((n) => n.subscriptionId).sort()).toEqual([mine.id, plaza.id].sort());
@@ -123,7 +123,7 @@ describe("aviso de renovación", () => {
     const other = await createStore({ name: "Otro" });
     await plan(6, { storeId: other.id });
     preapprovals.pre2 = { ...preapprovals.pre2, status: "cancelled" };
-    expect((await run()).body).toEqual({ sent: 0, failed: 0, remaining: false });
+    expect((await run()).body).toEqual({ sent: 0, failed: 0, withoutAccount: 0, remaining: 0 });
     // Cancelada desde Mercado Pago: también se refleja aquí.
     expect(await prisma.businessSubscription.findFirst({ where: { storeId: other.id } })).toMatchObject({ cancelAtPeriodEnd: true });
     expect(inbox).toHaveLength(0);
@@ -135,7 +135,7 @@ describe("aviso de renovación", () => {
     const move = async (days: number) => {
       const date = inDays(days);
       preapprovals.pre1 = { ...preapprovals.pre1, next_payment_date: date.toISOString() };
-      await prisma.businessSubscription.update({ where: { id: sub.id }, data: { currentPeriodEnd: date } });
+      await prisma.businessSubscription.update({ where: { id: sub.id }, data: { currentPeriodEnd: date, nextChargeAt: date } });
     };
     await move(6.5);
     expect((await run()).body.sent).toBe(0);
@@ -178,6 +178,42 @@ describe("aviso de renovación", () => {
     expect(await prisma.businessSubscription.findUnique({ where: { id: sub.id } })).toMatchObject({ status: "ACTIVE", cancelAtPeriodEnd: false });
   });
 
+  it("si se perdió el aviso del último cobro, vuelve a leer la fecha y avisa la siguiente", async () => {
+    for (const status of ["ACTIVE", "PAST_DUE"]) {
+      const sub = await plan(5, { storeId: status === "ACTIVE" ? storeId : null });
+      await prisma.businessSubscription.update({ where: { id: sub.id }, data: { status, currentPeriodEnd: inDays(-26) } });
+      // El aviso del periodo anterior no cuenta para este.
+      await prisma.businessRenewalNotice.create({
+        data: { plazaId: TEST_PLAZA_ID, subscriptionId: sub.id, renewsAt: inDays(-26), amountCents: 68440, recipients: ["x@y.mx"], claimedAt: inDays(-33), sentAt: inDays(-33) },
+      });
+    }
+    expect((await run()).body).toMatchObject({ sent: 2, failed: 0 });
+  });
+
+  it("avisa la fecha del cobro que informa Mercado Pago, aunque no sea el fin del plan", async () => {
+    await plan(9);
+    const soon = inDays(6);
+    preapprovals.pre1 = { ...preapprovals.pre1, next_payment_date: soon.toISOString() };
+    await prisma.businessSubscription.updateMany({ data: { nextChargeAt: soon } });
+    expect((await run()).body.sent).toBe(1);
+    expect(await prisma.businessRenewalNotice.findMany()).toMatchObject([{ renewsAt: soon }]);
+    expect((await list()).renewals).toMatchObject([{ renewsAt: soon.toISOString(), late: false }]);
+  });
+
+  it("distingue a quien no tiene cuenta, y lo que no dio tiempo queda pendiente", async () => {
+    const other = await createStore({ name: "Sin cuenta" });
+    await plan(6, { storeId: other.id });
+    expect((await run()).body).toEqual({ sent: 0, failed: 1, withoutAccount: 1, remaining: 0 });
+    expect(await sendRenewalNotices(new Date(), 0)).toMatchObject({ sent: 0, failed: 0, remaining: 1 });
+  });
+
+  it("no usa datos sin confirmar: una referencia ajena es un fallo", async () => {
+    await plan(6);
+    preapprovals.pre1 = { ...preapprovals.pre1, external_reference: "otra" };
+    expect((await run()).body).toMatchObject({ sent: 0, failed: 1 });
+    expect(inbox).toHaveLength(0);
+  });
+
   it("marca tarde lo que se avisa con menos de cinco días", async () => {
     await plan(3);
     expect(await upcomingRenewals()).toMatchObject([{ sentAt: null, late: true }]);
@@ -188,9 +224,9 @@ describe("aviso de renovación", () => {
 
 describe("el correo", () => {
   it("dice qué, cuánto, cuándo y cómo cancelar, en hora de México y sin HTML del nombre", () => {
-    const mail = renewalMail({ plan: "PRO", period: "ANNUAL", amountCents: 654240, renewsAt: new Date("2027-03-25T03:00:00Z"), name: "<b>Raíz</b>", isStore: true });
+    const mail = renewalMail({ plan: "PRO", period: "ANNUAL", amountCents: 654240, renewsAt: new Date("2027-03-25T03:00:00Z"), keptUntil: new Date("2027-03-26T18:00:00Z"), name: "<b>Raíz</b>", isStore: true });
     expect(mail.subject).toBe("Tu Plan Pro de Loyvanta se renueva el 24 de marzo de 2027");
-    for (const part of ["$6,542.40 MXN", "24 de marzo de 2027", "un año más", "https://web.test/comercio/dashboard/elite", "sin penalización"]) {
+    for (const part of ["$6,542.40 MXN", "24 de marzo de 2027", "un año más", "Conservas el plan hasta el 26 de marzo de 2027", "https://web.test/comercio/dashboard/elite", "sin penalización"]) {
       expect(mail.text).toContain(part);
       expect(mail.html).toContain(part);
     }
@@ -226,7 +262,7 @@ describe("configuración y acceso", () => {
   it("valida el servidor y el remitente", () => {
     const ok = { SMTP_URL: "smtps://u:p%40@mail.test:465", MAIL_FROM: "a@b.mx" };
     expect(isMailConfigured(ok)).toBe(true);
-    for (const bad of [{ MAIL_FROM: "" }, { MAIL_FROM: "a@b.mx\r\nBcc: x@y.mx" }, { SMTP_URL: "https://mail.test" }, { SMTP_URL: "nada" }]) {
+    for (const bad of [{ MAIL_FROM: "" }, { MAIL_FROM: "a@b.mx\r\nBcc: x@y.mx" }, { SMTP_URL: "https://mail.test" }, { SMTP_URL: "nada" }, { SMTP_URL: "smtps://u:100%@mail.test" }]) {
       expect(isMailConfigured({ ...ok, ...bad })).toBe(false);
     }
   });
