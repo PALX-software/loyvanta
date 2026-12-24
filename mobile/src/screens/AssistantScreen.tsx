@@ -11,7 +11,6 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import FormattedText from "../components/FormattedText";
 import {
   ChatError,
@@ -32,7 +31,6 @@ const SUGGESTIONS = [
 ];
 
 export default function AssistantScreen() {
-  const insets = useSafeAreaInsets();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -83,7 +81,7 @@ export default function AssistantScreen() {
 
   return (
     <KeyboardAvoidingView
-      style={[styles.screen, { paddingTop: insets.top }]}
+      style={styles.screen}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
       <View style={styles.header}>
@@ -159,7 +157,7 @@ export default function AssistantScreen() {
             value={input}
             onChangeText={setInput}
             placeholder="Escribe tu pregunta…"
-            placeholderTextColor={colors.outline}
+            placeholderTextColor={colors.onSurfaceVariant}
             multiline
             maxLength={MAX_MESSAGE_LENGTH}
             style={styles.input}

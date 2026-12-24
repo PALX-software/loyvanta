@@ -12,7 +12,7 @@ El diseño oficial de Google Stitch se importará aquí: sus colores, tipografí
 | `web/app/lib/tokens.ts` | Objeto TypeScript que lee `web/app/lib/theme.ts`. |
 | `mobile/src/tokens.ts` | Objeto TypeScript que lee `mobile/src/theme.ts`. |
 
-`theme.ts` (web y móvil) mantiene sus exportaciones de siempre (`colors`, `tierColors`, `tierLabels`, `spacing`, `radius`, `typography`), así que las pantallas no cambian.
+El `theme.ts` de la web mantiene sus exportaciones de siempre (`colors`, `tierColors`, `tierLabels`, `spacing`, `radius`, `typography`). El de la app exporta `colors`, `tierLabels`, `spacing`, `radius` y `text`: cada estilo de `text` ya incluye la familia de su peso, porque en Android `fontWeight` no se aplica a las tipografías cargadas.
 
 ## Cambiar un token
 

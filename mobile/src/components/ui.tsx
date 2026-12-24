@@ -1,7 +1,9 @@
 import { Ionicons } from "@expo/vector-icons";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
+  AccessibilityInfo,
   ActivityIndicator,
+  Platform,
   Pressable,
   StyleProp,
   StyleSheet,
@@ -133,7 +135,7 @@ export function Field({ label, hint, password = false, ...input }: { label: stri
       <Text style={styles.fieldLabel}>{label}</Text>
       <View style={[styles.inputBox, focused && styles.inputFocused]}>
         <TextInput
-          placeholderTextColor={colors.outline}
+          placeholderTextColor={colors.onSurfaceVariant}
           accessibilityLabel={label}
           accessibilityHint={hint}
           {...input}
@@ -158,8 +160,16 @@ export function Field({ label, hint, password = false, ...input }: { label: stri
   );
 }
 
+/** iOS no tiene regiones vivas: hay que anunciar el aviso al aparecer. */
+function useAnnounce(message: string) {
+  useEffect(() => {
+    if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(message);
+  }, [message]);
+}
+
 /** Aviso de error de un formulario o de una sesión cerrada; se anuncia al aparecer. */
 export function Notice({ message }: { message: string }) {
+  useAnnounce(message);
   return (
     <Text style={styles.notice} accessibilityRole="alert" accessibilityLiveRegion="polite">
       {message}
@@ -181,7 +191,7 @@ export function ScreenState({ error, onRetry }: { error: string | null; onRetry:
           <Button label="Reintentar" onPress={onRetry} />
         </>
       ) : (
-        <ActivityIndicator color={colors.primary} size="large" accessibilityLabel="Cargando" />
+        <ActivityIndicator accessible color={colors.primary} size="large" accessibilityLabel="Cargando" />
       )}
     </View>
   );
@@ -189,9 +199,10 @@ export function ScreenState({ error, onRetry }: { error: string | null; onRetry:
 
 /** Error de una sección que no impide usar el resto de la pantalla. */
 export function SectionError({ message, onRetry }: { message: string; onRetry: () => void }) {
+  useAnnounce(message);
   return (
-    <View style={styles.sectionError} accessibilityRole="alert">
-      <Text style={[styles.empty, styles.flex]}>{message}</Text>
+    <View style={styles.sectionError}>
+      <Text style={[styles.empty, styles.flex]} accessibilityRole="alert" accessibilityLiveRegion="polite">{message}</Text>
       <TextLink label="Reintentar" onPress={onRetry} />
     </View>
   );

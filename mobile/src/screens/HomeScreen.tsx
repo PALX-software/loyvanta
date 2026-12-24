@@ -3,7 +3,6 @@ import { BottomTabNavigationProp } from "@react-navigation/bottom-tabs";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import React, { useCallback, useRef, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api } from "../api/client";
 import { Reward, Store, WalletData } from "../api/types";
 import { Button, Card, EmptyText, Initial, PageHeader, Pill, ProgressBar, ScreenState, SectionError, SectionHeader, TextLink } from "../components/ui";
@@ -17,7 +16,6 @@ import { colors, radius, spacing, text, tierLabels, tierName } from "../theme";
 
 export default function HomeScreen() {
   const { user } = useAuth();
-  const insets = useSafeAreaInsets();
   const navigation = useNavigation<BottomTabNavigationProp<TabParamList>>();
   const [wallet, setWallet] = useState<WalletData | null>(null);
   // null: no se pudieron cargar; lo demás de la pantalla sigue disponible.
@@ -70,7 +68,7 @@ export default function HomeScreen() {
         notify(`+${pts(outcome.result.pointsEarned ?? 0)} en ${outcome.result.store?.name}`, "¡Visita confirmada! Tus puntos ya se acreditaron.");
         await load();
       } else if (outcome.status === "no_result" && outcome.result.reason === "COOLDOWN") {
-        notify("Ya registramos tu visita", `Vuelve a intentarlo más tarde en ${outcome.result.nearestStore?.name}.`);
+        notify("Ya registramos tu visita", `Puedes volver a sumar puntos por visita en ${outcome.result.nearestStore?.name} 30 minutos después de la última.`);
       } else if (outcome.status === "no_result" && outcome.result.nearestStore) {
         notify(
           "Fuera de rango",
@@ -95,7 +93,7 @@ export default function HomeScreen() {
   return (
     <ScrollView
       style={styles.screen}
-      contentContainerStyle={[styles.content, { paddingTop: insets.top + spacing.md }]}
+      contentContainerStyle={styles.content}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void load(); }} tintColor={colors.primary} />}
     >
       <PageHeader title={`Hola, ${wallet.name.split(" ")[0]}`} subtitle={user?.plaza?.name} />
@@ -123,7 +121,7 @@ export default function HomeScreen() {
         ) : (
           <Text style={styles.nextTier}>Ya estás en el nivel más alto.</Text>
         )}
-        <Button label="Canjear" accessibilityLabel="Canjear puntos en la billetera" variant="inverse" onPress={() => navigation.navigate("Billetera")} />
+        <Button label="Canjear" accessibilityLabel="Canjear puntos en la billetera" variant="inverse" onPress={() => navigation.navigate("Billetera", { section: "recompensas" })} />
       </View>
 
       <Card style={styles.checkin}>
@@ -133,32 +131,38 @@ export default function HomeScreen() {
       </Card>
 
       <View style={styles.section}>
-        <SectionHeader title="Recompensas" action={<TextLink label="Ver todas" accessibilityLabel="Ver todas las recompensas" onPress={() => navigation.navigate("Billetera")} />} />
+        <SectionHeader title="Recompensas" action={<TextLink label="Ver todas" accessibilityLabel="Ver todas las recompensas" onPress={() => navigation.navigate("Billetera", { section: "recompensas" })} />} />
         {rewards === null ? (
           <SectionError message="No pudimos cargar las recompensas." onRetry={retry} />
         ) : rewards.length === 0 ? (
           <EmptyText>No hay nuevas recompensas por ahora.</EmptyText>
         ) : (
-          rewards.slice(0, 3).map((r) => (
-            <Pressable
-              key={r.id}
-              onPress={() => navigation.navigate("Billetera")}
-              accessibilityRole="button"
-              accessibilityLabel={`${r.title}, ${r.store ?? "toda la plaza"}, ${pts(r.pointsCost)}`}
-              style={({ pressed }) => pressed && styles.pressed}
-            >
-              <Card style={styles.row}>
-                <View style={styles.icon}>
-                  <Ionicons name="gift-outline" size={20} color={colors.primary} />
-                </View>
-                <View style={styles.flex}>
-                  <Text style={styles.rowTitle}>{r.title}</Text>
-                  <Text style={styles.rowMeta}>{r.store ?? "Toda la plaza"}</Text>
-                </View>
-                <Text style={styles.cost}>{pts(r.pointsCost)}</Text>
-              </Card>
-            </Pressable>
-          ))
+          rewards.slice(0, 3).map((r) => {
+            const missing = r.pointsCost - wallet.points;
+            return (
+              <Pressable
+                key={r.id}
+                onPress={() => navigation.navigate("Billetera", { section: "recompensas" })}
+                accessibilityRole="button"
+                accessibilityLabel={`${r.title}, ${r.store ?? "toda la plaza"}, ${pts(r.pointsCost)}${missing > 0 ? `, te faltan ${pts(missing)}` : ""}`}
+                style={({ pressed }) => pressed && styles.pressed}
+              >
+                <Card style={styles.row}>
+                  <View style={styles.icon}>
+                    <Ionicons name="gift-outline" size={20} color={colors.primary} />
+                  </View>
+                  <View style={styles.flex}>
+                    <Text style={styles.rowTitle}>{r.title}</Text>
+                    <Text style={styles.rowMeta}>{r.store ?? "Toda la plaza"}</Text>
+                  </View>
+                  <View style={styles.costRow}>
+                    {missing > 0 ? <Ionicons name="lock-closed-outline" size={16} color={colors.onSurfaceVariant} /> : null}
+                    <Text style={[styles.cost, missing > 0 && styles.costLocked]}>{pts(r.pointsCost)}</Text>
+                  </View>
+                </Card>
+              </Pressable>
+            );
+          })
         )}
       </View>
 
@@ -205,11 +209,13 @@ const styles = StyleSheet.create({
   cardTitle: { ...text.titleMd, color: colors.onSurface },
   cardText: { ...text.bodyMd, color: colors.onSurfaceVariant, marginBottom: spacing.xs },
   section: { gap: spacing.sm },
+  costRow: { flexDirection: "row", alignItems: "center", gap: spacing.xs },
   row: { flexDirection: "row", alignItems: "center", gap: spacing.gutterMd },
   icon: { width: 44, height: 44, borderRadius: radius.md, borderWidth: 1, borderColor: colors.outlineVariant, backgroundColor: colors.surfaceContainerLow, alignItems: "center", justifyContent: "center" },
   rowTitle: { ...text.titleSm, color: colors.onSurface },
   rowMeta: { ...text.bodySm, color: colors.onSurfaceVariant, marginTop: 2 },
   cost: { ...text.monoMd, color: colors.primary },
+  costLocked: { color: colors.onSurfaceVariant },
   list: { paddingVertical: 0 },
   storeRow: { flexDirection: "row", alignItems: "center", gap: spacing.gutterMd, paddingVertical: spacing.gutterMd },
   divider: { borderTopWidth: 1, borderTopColor: colors.outlineVariant },

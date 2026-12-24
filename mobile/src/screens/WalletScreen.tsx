@@ -1,7 +1,7 @@
-import React, { useCallback, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { BottomTabScreenProps } from "@react-navigation/bottom-tabs";
 import { useFocusEffect } from "@react-navigation/native";
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api, isNoResponse, isUnauthorized, serverMessage } from "../api/client";
 import { ClaimRewardResult, HistoryItem, Reward, WalletCoupon, WalletData } from "../api/types";
 import CouponCard from "../components/CouponCard";
@@ -12,6 +12,7 @@ import { Card, EmptyText, PageHeader, ScreenState, SectionError, SectionHeader, 
 import { useAuth } from "../context/AuthContext";
 import { confirmAsync, notify } from "../lib/dialogs";
 import { pts } from "../lib/format";
+import { TabParamList } from "../navigation/types";
 import { colors, spacing, text, tierName } from "../theme";
 
 function httpStatus(err: unknown) {
@@ -35,9 +36,8 @@ function claimErrorMessage(err: unknown) {
 /** Rewards shown before "Ver todas": the member's history comes after the catalog. */
 const REWARDS_PREVIEW = 5;
 
-export default function WalletScreen() {
+export default function WalletScreen({ navigation, route }: BottomTabScreenProps<TabParamList, "Billetera">) {
   const { user } = useAuth();
-  const insets = useSafeAreaInsets();
   const [wallet, setWallet] = useState<WalletData | null>(null);
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [refreshing, setRefreshing] = useState(false);
@@ -51,7 +51,19 @@ export default function WalletScreen() {
   // Focus and post-action reloads can overlap: only the latest one may write state.
   const loadSeq = useRef(0);
 
-  const load = useCallback(async () => {
+  const scrollRef = useRef<ScrollView>(null);
+  const [rewardsY, setRewardsY] = useState<number | null>(null);
+  const section = route.params?.section;
+
+  // Desde Inicio se llega a las recompensas, que quedan debajo de los cupones.
+  useEffect(() => {
+    if (section !== "recompensas" || rewardsY === null) return;
+    scrollRef.current?.scrollTo({ y: rewardsY, animated: true });
+    navigation.setParams({ section: undefined });
+  }, [section, rewardsY, navigation]);
+
+  /** "superseded": otra recarga más nueva escribirá el resultado. */
+  const load = useCallback(async (): Promise<"ok" | "failed" | "superseded"> => {
     const seq = ++loadSeq.current;
     // The catalog is optional: if it fails, the wallet still renders with a retry for rewards.
     const rewardsReq = api.get<Reward[]>("/wallet/rewards").then(
@@ -65,14 +77,16 @@ export default function WalletScreen() {
         api.get<HistoryItem[]>("/wallet/history"),
         rewardsReq,
       ]);
-      if (seq !== loadSeq.current) return;
+      if (seq !== loadSeq.current) return "superseded";
       setWallet(walletRes.data);
       setHistory(historyRes.data.slice(0, 5));
       setRewards(rewardsData);
       setRewardsError(rewardsData === null);
+      return "ok";
     } catch {
-      if (seq !== loadSeq.current) return;
+      if (seq !== loadSeq.current) return "superseded";
       setError("No se pudo cargar tu billetera. Verifica tu conexión.");
+      return "failed";
     } finally {
       if (seq === loadSeq.current) {
         setRefreshing(false);
@@ -89,6 +103,16 @@ export default function WalletScreen() {
   // Ref-based guard shared by redeem and claim: React state updates are async, so a fast
   // double tap could otherwise open two confirmations or send two requests.
   const actionInFlight = useRef(false);
+
+  /**
+   * After a request with no answer the list on screen may be wrong. Reloads before telling the
+   * member what to look at; if that fails too, hides the old data behind the retry screen.
+   */
+  async function reloadUncertain() {
+    const result = await load();
+    if (result === "failed") setWallet(null);
+    return result === "ok" ? "Actualizamos tu billetera" : "Cuando tengas conexión, actualiza tu billetera";
+  }
 
   // One reload at a time from the catalog's retry link.
   const retrying = useRef(false);
@@ -122,10 +146,12 @@ export default function WalletScreen() {
       } catch (err) {
         if (isUnauthorized(err)) return; // Session expired: the interceptor already returns to login.
         if (isNoResponse(err)) {
+          const updated = await reloadUncertain();
           notify(
             "No pudimos confirmar el uso del cupón",
-            "Revisa tu conexión. Actualizamos tu billetera: si el cupón ya no aparece, sí se usó."
+            `${updated}: si el cupón ya no aparece, sí se usó.`
           );
+          return;
         } else {
           const status = (err as { response?: { status?: number } }).response?.status;
           notify(
@@ -151,7 +177,7 @@ export default function WalletScreen() {
       const cost = pts(reward.pointsCost);
       const confirmed = await confirmAsync({
         title: `¿Obtener "${reward.title}"?`,
-        message: `Se descontarán ${cost} de tu saldo y tu nivel puede cambiar. El cupón se guardará en tu billetera para usarlo después.`,
+        message: `Se descontarán ${cost} de tu saldo y tu nivel puede bajar. El cupón se guardará en tu billetera para usarlo después.`,
         confirmText: `Confirmar por ${cost}`,
       });
       if (!confirmed) return;
@@ -171,10 +197,12 @@ export default function WalletScreen() {
       } catch (err) {
         if (isUnauthorized(err)) return; // Session expired: the interceptor already returns to login.
         if (isNoResponse(err)) {
+          const updated = await reloadUncertain();
           notify(
             "No pudimos confirmar la recompensa",
-            "Revisa tu conexión. Actualizamos tu billetera: si el cupón aparece en tus cupones activos, sí se obtuvo y se descontaron los puntos."
+            `${updated}: si el cupón aparece en tus cupones activos, sí se obtuvo y se descontaron los puntos.`
           );
+          return;
         } else {
           notify("No se pudo obtener la recompensa", claimErrorMessage(err));
         }
@@ -195,8 +223,9 @@ export default function WalletScreen() {
 
   return (
     <ScrollView
+      ref={scrollRef}
       style={styles.screen}
-      contentContainerStyle={[styles.content, { paddingTop: insets.top + spacing.md }]}
+      contentContainerStyle={styles.content}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void load(); }} tintColor={colors.primary} />}
     >
       <PageHeader title="Billetera" subtitle={user?.plaza?.name} />
@@ -221,7 +250,7 @@ export default function WalletScreen() {
         ))}
       </View>
 
-      <View style={styles.section}>
+      <View style={styles.section} onLayout={(e) => setRewardsY(e.nativeEvent.layout.y)}>
         <SectionHeader
           title="Recompensas con puntos"
           action={
@@ -238,7 +267,7 @@ export default function WalletScreen() {
           rewardsError ? (
             <SectionError message="No pudimos cargar las recompensas." onRetry={retryLoad} />
           ) : (
-            <ActivityIndicator color={colors.primary} accessibilityLabel="Cargando las recompensas" />
+            <ActivityIndicator accessible color={colors.primary} accessibilityLabel="Cargando las recompensas" />
           )
         ) : rewards.length === 0 ? (
           <EmptyText>No hay nuevas recompensas por ahora.</EmptyText>
@@ -271,5 +300,5 @@ const styles = StyleSheet.create({
   balanceLabel: { ...text.titleSm, color: colors.onSurfaceVariant },
   points: { ...text.headlineLg, color: colors.primary },
   nextTier: { ...text.bodyMd, color: colors.onSurfaceVariant },
-  section: { gap: spacing.gutterMd },
+  section: { gap: spacing.sm },
 });

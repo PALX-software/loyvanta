@@ -10,7 +10,7 @@ Desde la app móvil: eliges tu plaza y escribes tu nombre, tu correo y una contr
 Loyvanta no tiene costo para los socios: no pagas por tu cuenta, tus puntos ni tus cupones, y no hay suscripción para socios. Loyvanta Elite es la suscripción de los locatarios y las plazas, no de los socios.
 
 # ¿Dónde veo mi código de socio?
-En la pantalla principal de la app, en la tarjeta de membresía. Ese código (o su QR) es el que se muestra en caja para acumular puntos.
+En la app, en la pestaña Billetera. Ese código (o su QR) es el que se muestra en caja para acumular puntos.
 
 # No me llegaron los puntos de una compra
 Los puntos se registran cuando el local captura tu código en caja. Si no aparecen en tu historial, acude al módulo de atención de la plaza con tu ticket.

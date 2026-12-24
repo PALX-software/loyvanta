@@ -12,13 +12,14 @@ const plazaLabel = (p: PublicPlaza) => (p.city ? `${p.name} · ${p.city}` : p.na
 interface Props {
   value: string | null;
   onChange: (slug: string) => void;
+  hint: string;
 }
 
 /**
  * Lista de plazas activas (GET /public/plazas). Preselecciona la última plaza usada en este
  * teléfono o, si solo hay una, esa.
  */
-export default function PlazaPicker({ value, onChange }: Props) {
+export default function PlazaPicker({ value, onChange, hint }: Props) {
   const [plazas, setPlazas] = useState<PublicPlaza[] | null>(null);
   const [failed, setFailed] = useState(false);
   // The plaza remembered on this phone is no longer listed (suspended or removed).
@@ -48,7 +49,6 @@ export default function PlazaPicker({ value, onChange }: Props) {
   }, [load]);
 
   const current = plazas?.find((p) => p.slug === value);
-  const hint = "Tu cuenta y tus puntos son de la plaza donde te registras.";
 
   return (
     <View style={styles.wrap}>
@@ -56,7 +56,7 @@ export default function PlazaPicker({ value, onChange }: Props) {
       {failed ? (
         <SectionError message="No pudimos cargar las plazas." onRetry={load} />
       ) : !plazas ? (
-        <ActivityIndicator color={colors.primary} style={styles.loading} accessibilityLabel="Cargando las plazas" />
+        <ActivityIndicator accessible color={colors.primary} style={styles.loading} accessibilityLabel="Cargando las plazas" />
       ) : plazas.length === 0 ? (
         <Text style={styles.hint} accessibilityLiveRegion="polite">Todavía no hay plazas disponibles.</Text>
       ) : (

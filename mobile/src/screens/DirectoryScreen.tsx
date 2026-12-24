@@ -2,7 +2,6 @@ import { useFocusEffect } from "@react-navigation/native";
 import * as Location from "expo-location";
 import React, { useCallback, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api } from "../api/client";
 import { Store } from "../api/types";
 import { Card, EmptyText, Field, Initial, PageHeader, Pill, SectionError } from "../components/ui";
@@ -29,7 +28,6 @@ async function lastPosition(): Promise<Position | null> {
 
 export default function DirectoryScreen() {
   const { user } = useAuth();
-  const insets = useSafeAreaInsets();
   const [stores, setStores] = useState<Store[] | null>(null);
   const [selected, setSelected] = useState(ALL);
   const [search, setSearch] = useState("");
@@ -64,7 +62,7 @@ export default function DirectoryScreen() {
   return (
     <FlatList
       style={styles.screen}
-      contentContainerStyle={[styles.content, { paddingTop: insets.top + spacing.md }]}
+      contentContainerStyle={styles.content}
       data={filtered}
       keyExtractor={(s) => s.id}
       keyboardShouldPersistTaps="handled"
@@ -88,7 +86,7 @@ export default function DirectoryScreen() {
             </ScrollView>
           )}
           {failed ? <SectionError message="No pudimos cargar los locales." onRetry={load} /> : null}
-          {!stores && !failed ? <ActivityIndicator color={colors.primary} accessibilityLabel="Cargando los locales" /> : null}
+          {!stores && !failed ? <ActivityIndicator accessible color={colors.primary} accessibilityLabel="Cargando los locales" /> : null}
         </View>
       }
       ListEmptyComponent={stores ? <EmptyText>{all.length === 0 ? "Todavía no hay locales participantes." : "No encontramos locales con ese filtro."}</EmptyText> : null}

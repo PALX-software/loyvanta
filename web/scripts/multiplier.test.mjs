@@ -12,14 +12,14 @@ test("el multiplicador se muestra con un decimal como máximo", () => {
   assert.equal(formatMultiplier(0.1 + 0.2), "0.3");
 });
 
-test("la insignia «★ GANA {n}x» aparece solo cuando el multiplicador es mayor que 1", () => {
+test("la insignia «Gana {n}x» aparece solo cuando el multiplicador es mayor que 1", () => {
   assert.equal(multiplierBadge(1), null);
   assert.equal(multiplierBadge(0.5), null);
   assert.equal(multiplierBadge(1.04), null);
   assert.equal(multiplierBadge(Number.NaN), null);
-  assert.equal(multiplierBadge(1.5), "★ GANA 1.5x");
-  assert.equal(multiplierBadge(2), "★ GANA 2x");
-  assert.equal(multiplierBadge(3.333), "★ GANA 3.3x");
+  assert.equal(multiplierBadge(1.5), "Gana 1.5x");
+  assert.equal(multiplierBadge(2), "Gana 2x");
+  assert.equal(multiplierBadge(3.333), "Gana 3.3x");
   assert.equal(hasMultiplier(1.05), true);
 });
 

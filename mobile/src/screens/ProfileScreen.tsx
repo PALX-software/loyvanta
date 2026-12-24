@@ -1,7 +1,6 @@
 import { useFocusEffect } from "@react-navigation/native";
 import React, { useCallback, useState } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api } from "../api/client";
 import { HistoryItem } from "../api/types";
 import MovementList from "../components/MovementList";
@@ -11,7 +10,6 @@ import { colors, spacing, text } from "../theme";
 
 export default function ProfileScreen() {
   const { user, logout } = useAuth();
-  const insets = useSafeAreaInsets();
   const [history, setHistory] = useState<HistoryItem[] | null>(null);
   const [historyError, setHistoryError] = useState(false);
 
@@ -32,7 +30,7 @@ export default function ProfileScreen() {
   );
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={[styles.content, { paddingTop: insets.top + spacing.md }]}>
+    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <Card style={styles.identity}>
         <Initial name={user?.name ?? ""} size={56} strong />
         <View style={styles.flex}>
@@ -45,7 +43,7 @@ export default function ProfileScreen() {
       <View style={styles.section}>
         <SectionHeader title="Historial" />
         {historyError ? <SectionError message="No pudimos cargar tu historial." onRetry={loadHistory} /> : null}
-        {!history && !historyError ? <ActivityIndicator color={colors.primary} accessibilityLabel="Cargando tu historial" /> : null}
+        {!history && !historyError ? <ActivityIndicator accessible color={colors.primary} accessibilityLabel="Cargando tu historial" /> : null}
         {history?.length === 0 ? <EmptyText>Todavía no tienes movimientos.</EmptyText> : null}
         {history && history.length > 0 ? <MovementList items={history} /> : null}
       </View>

@@ -9,7 +9,7 @@
     "ios": {
       "supportsTablet": true,
       "infoPlist": {
-        "NSLocationWhenInUseUsageDescription": "Loyvanta usa tu ubicación para confirmar tu visita a tiendas participantes y acreditarte puntos."
+        "NSLocationWhenInUseUsageDescription": "Loyvanta usa tu ubicación para registrar tu visita a locales participantes, acreditarte puntos y mostrarte a qué distancia están los locales."
       }
     },
     "android": {
@@ -29,7 +29,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Loyvanta usa tu ubicación para confirmar tu visita a tiendas participantes y acreditarte puntos."
+          "locationWhenInUsePermission": "Loyvanta usa tu ubicación para registrar tu visita a locales participantes, acreditarte puntos y mostrarte a qué distancia están los locales."
         }
       ],
       "expo-secure-store"

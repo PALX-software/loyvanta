@@ -48,7 +48,7 @@ export default function LoginScreen({ navigation }: Props) {
 
       {signedOutReason && !error ? <Notice message={signedOutReason} /> : null}
 
-      <PlazaPicker value={plazaSlug} onChange={setPlazaSlug} />
+      <PlazaPicker value={plazaSlug} onChange={setPlazaSlug} hint="Tu cuenta y tus puntos son de la plaza donde te registraste." />
       <Field
         label="Correo electrónico"
         value={email}

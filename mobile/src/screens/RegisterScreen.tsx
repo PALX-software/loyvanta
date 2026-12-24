@@ -41,7 +41,7 @@ export default function RegisterScreen({ navigation }: Props) {
 
   return (
     <AuthLayout headline="Hazte socio de tu plaza y acumula puntos">
-      <PlazaPicker value={plazaSlug} onChange={setPlazaSlug} />
+      <PlazaPicker value={plazaSlug} onChange={setPlazaSlug} hint="Tu cuenta y tus puntos son de la plaza donde te registras." />
       <Field label="Nombre completo" value={name} onChangeText={setName} autoCapitalize="words" autoComplete="name" textContentType="name" />
       <Field
         label="Correo electrónico"
