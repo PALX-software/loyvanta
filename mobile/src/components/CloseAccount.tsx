@@ -60,8 +60,8 @@ export default function CloseAccount({ onClosed }: { onClosed: () => Promise<voi
       />
       {error ? <Notice message={error} /> : null}
       <View style={styles.actions}>
-        <Button label="Conservar mi cuenta" variant="outline" onPress={dismiss} disabled={pending} />
-        <Button label="Sí, eliminar" onPress={submit} loading={pending} />
+        <Button label="Conservar mi cuenta" onPress={dismiss} disabled={pending} />
+        <Button label="Sí, eliminar" variant="outline" onPress={submit} loading={pending} />
       </View>
     </Card>
   );
