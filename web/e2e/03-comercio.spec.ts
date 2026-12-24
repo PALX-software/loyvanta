@@ -86,16 +86,20 @@ test("un comercio desactivado cierra la sesión del locatario y muestra el motiv
   await page.getByRole("button", { name: "Ingresar" }).click();
   await expect(page).toHaveURL(/\/comercio\/dashboard$/);
 
+  // Espera las consultas del panel: si una llegara ya con el local desactivado, cerraría la
+  // sesión antes de recargar y la recarga perdería el motivo.
+  await expect(page.getByRole("heading", { name: "Resumen de métricas" })).toBeVisible();
+  await page.waitForLoadState("networkidle");
   const off = await request.patch(`${E2E_API_URL}/admin/stores/${storeId}`, { headers: adminAuth, data: { active: false } });
   expect(off.status()).toBe(200);
   // The next request of the open panel is refused and the session closes.
   await page.reload();
   await expect(page).toHaveURL(/\/comercio$/);
-  await expect(page.getByRole("alert").filter({ hasText: "Tu comercio está desactivado. Comunícate con la administración de tu plaza." })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Tu local está desactivado. Comunícate con la administración de tu plaza." })).toBeVisible();
   // Signing in again is refused with the same reason until the store is reactivated.
   await page.getByLabel("Correo").fill("pausada.e2e@demo.com");
   await page.getByLabel("Contraseña").fill("pausada-2026");
   await page.getByRole("button", { name: "Ingresar" }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "Tu comercio está desactivado" }).first()).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Tu local está desactivado" }).first()).toBeVisible();
   await expect(page).toHaveURL(/\/comercio$/);
 });

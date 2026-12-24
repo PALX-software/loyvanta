@@ -7,7 +7,7 @@ import { outlineButton, page } from "../../../components/portal/styles";
 import { ADMIN_TOKEN_KEY } from "../../../lib/api";
 
 const suggestions = [
-  "¿Cuáles fueron las 5 tiendas con más puntos otorgados este mes?",
+  "¿Cuáles fueron los 5 locales con más puntos otorgados este mes?",
   "¿Cómo se distribuyen los socios por nivel?",
   "¿Cuántas visitas registró la plaza esta semana comparado con la anterior?",
   "¿Qué campañas de lealtad están activas y cómo van?",

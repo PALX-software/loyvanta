@@ -29,7 +29,7 @@ function ComercioDashboard({ children }: { children: React.ReactNode }) {
   const store = useApiResource<{ store: { name: string } }>("retailer", "/retailer/me").data?.store.name ?? null;
 
   return (
-    <SideShell root="/comercio/dashboard" name="Panel de comercio" navItems={navItems} onLogout={() => clearSession("retailer")}>
+    <SideShell root="/comercio/dashboard" name="Portal del locatario" navItems={navItems} onLogout={() => clearSession("retailer")}>
       <PortalContext.Provider value={{ store, plaza: plaza?.name ?? null }}>{children}</PortalContext.Provider>
     </SideShell>
   );
