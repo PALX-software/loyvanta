@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import PageHeader from "../../../components/portal/PageHeader";
+import { amberPill, card, filterButton, greenPill, outlineButton, page as pageLayout, tableHead } from "../../../components/portal/styles";
 import { ADMIN_TOKEN_KEY, apiFetch } from "../../../lib/api";
 import { LoadingState, useApiResource } from "../../../lib/resource";
 
@@ -126,113 +128,82 @@ export default function AlertasPage() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-8 py-10">
-      <h1 className="text-2xl font-bold text-mp-navy">Alertas de actividad</h1>
-      <p className="mt-2 max-w-2xl text-sm text-mp-navy/60">
-        Compras que alcanzaron un límite diario, registros repetidos en poco tiempo o tickets de monto alto. Revisa cada caso
-        con el locatario antes de marcarlo como revisado.
-      </p>
+    <div className={pageLayout}>
+      <PageHeader
+        title="Alertas de actividad"
+        description="Compras que alcanzaron un límite diario, registros repetidos en poco tiempo o tickets de monto alto. Revisa cada caso con el locatario antes de marcarlo como revisado."
+      />
 
-      <div className="mt-6 flex flex-wrap items-center gap-2" role="group" aria-label="Filtrar alertas">
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filtrar alertas">
         {STATUSES.map((s) => (
-          <button
-            key={s.key}
-            type="button"
-            onClick={() => changeStatus(s.key)}
-            aria-pressed={status === s.key}
-            className={`rounded-lg px-3 py-2 text-sm font-semibold ${
-              status === s.key ? "bg-mp-navy text-white" : "text-mp-navy/70 hover:bg-black/5"
-            }`}
-          >
+          <button key={s.key} type="button" onClick={() => changeStatus(s.key)} aria-pressed={status === s.key} className={filterButton(status === s.key)}>
             {s.label}
             {s.key === "open" && data ? ` (${number.format(data.open)})` : ""}
           </button>
         ))}
       </div>
 
-      {actionError && <p role="alert" className="mt-4 text-xs font-semibold text-red-600">{actionError}</p>}
+      {actionError && <p role="alert" className="text-body-md text-lv-error">{actionError}</p>}
 
-      <div className="mt-6 rounded-2xl bg-white p-6 shadow-sm">
+      <div className={`overflow-hidden ${card}`}>
         {!data ? (
-          <LoadingState resource={resource} label="las alertas" />
+          <div className="p-6"><LoadingState resource={resource} label="las alertas" /></div>
         ) : data.items.length === 0 ? (
-          <p className="text-sm text-mp-navy/50">
+          <p className="p-6 text-body-md text-lv-on-surface-variant">
             {status === "open" ? "No hay alertas pendientes de revisar." : "No hay alertas en esta vista."}
           </p>
         ) : (
           <>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead>
-                  <tr className="text-xs font-semibold text-mp-navy/40">
-                    <th className="pb-2">Fecha</th>
-                    <th className="pb-2">Tipo</th>
-                    <th className="pb-2">Tienda</th>
-                    <th className="pb-2">Socio</th>
-                    <th className="pb-2">Detalle</th>
-                    <th className="pb-2">Estatus</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.items.map((a) => (
-                    <tr key={a.id} className="border-t border-black/5 align-top">
-                      <td className="whitespace-nowrap py-2.5 text-mp-navy/70">
-                        {dateTime(a.createdAt)}
-                      </td>
-                      <td className="py-2.5 font-medium text-mp-navy">{KIND_LABELS[a.kind] ?? a.kind}</td>
-                      <td className="py-2.5 text-mp-navy/70">{a.store.name}</td>
-                      <td className="py-2.5 font-mono text-xs text-mp-navy/70">{a.member.memberCode}</td>
-                      <td className="py-2.5 text-xs text-mp-navy/60">{describe(a)}</td>
-                      <td className="py-2.5">
-                        <button
-                          type="button"
-                          disabled={savingId === a.id}
-                          onClick={() => setReviewed(a, !a.reviewedAt)}
-                          className={`rounded-full px-2.5 py-1 text-[11px] font-bold disabled:opacity-50 ${
-                            a.reviewedAt ? "bg-green-100 text-green-700" : "bg-amber-100 text-amber-800"
-                          }`}
-                          aria-label={a.reviewedAt ? "Volver a marcar como pendiente" : "Marcar como revisada"}
-                        >
-                          {a.reviewedAt ? "Revisada" : "Marcar revisada"}
+            {/* En pantallas angostas cada alerta se ve como una ficha; los roles conservan la tabla para lectores de pantalla. */}
+            <table role="table" className="block w-full text-left text-body-md xl:table">
+              <thead role="rowgroup" className={`sr-only xl:not-sr-only xl:table-header-group ${tableHead}`}>
+                <tr role="row">
+                  <th role="columnheader" scope="col" className="px-6 py-3">Fecha</th>
+                  <th role="columnheader" scope="col" className="px-4 py-3">Tipo</th>
+                  <th role="columnheader" scope="col" className="px-4 py-3">Tienda</th>
+                  <th role="columnheader" scope="col" className="px-4 py-3">Socio</th>
+                  <th role="columnheader" scope="col" className="px-4 py-3">Detalle</th>
+                  <th role="columnheader" scope="col" className="px-6 py-3">Estatus</th>
+                </tr>
+              </thead>
+              <tbody role="rowgroup" className="block divide-y divide-lv-outline-variant xl:table-row-group">
+                {data.items.map((a) => (
+                  <tr key={a.id} role="row" className="flex flex-col gap-1 p-4 align-top sm:p-6 xl:table-row xl:p-0">
+                    <td role="cell" className="whitespace-nowrap text-lv-on-surface-variant xl:px-6 xl:py-4">{dateTime(a.createdAt)}</td>
+                    <td role="cell" className="text-title-sm text-lv-on-surface xl:px-4 xl:py-4">{KIND_LABELS[a.kind] ?? a.kind}</td>
+                    <td role="cell" className="xl:px-4 xl:py-4">{a.store.name}</td>
+                    <td role="cell" className="whitespace-nowrap font-mono text-mono-md xl:px-4 xl:py-4">{a.member.memberCode}</td>
+                    <td role="cell" className="text-lv-on-surface-variant xl:px-4 xl:py-4">{describe(a)}</td>
+                    <td role="cell" className="pt-2 xl:px-6 xl:py-4">
+                      <div className="flex flex-wrap items-center gap-3 xl:flex-col xl:items-start">
+                        <span className={a.reviewedAt ? greenPill : amberPill}>{a.reviewedAt ? "Revisada" : "Pendiente"}</span>
+                        <button type="button" disabled={savingId === a.id} onClick={() => setReviewed(a, !a.reviewedAt)} aria-label={`${a.reviewedAt ? "Marcar pendiente" : "Marcar revisada"}: ${KIND_LABELS[a.kind] ?? a.kind}, ${a.store.name}`} className={`whitespace-nowrap ${outlineButton}`}>
+                          {a.reviewedAt ? "Marcar pendiente" : "Marcar revisada"}
                         </button>
-                        {a.history.length > 0 && (
-                          <ul className="mt-1.5 space-y-0.5 text-[11px] text-mp-navy/50">
-                            {a.history.slice(0, 2).map((h) => (
-                              <li key={`${h.action}-${h.at}`}>
-                                {HISTORY_LABELS[h.action]} {h.admin.email} · {dateTime(h.at)}
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                      </div>
+                      {a.history.length > 0 && (
+                        <ul className="mt-2 flex flex-col gap-1 text-body-sm text-lv-on-surface-variant">
+                          {a.history.slice(0, 2).map((h) => (
+                            <li key={`${h.action}-${h.at}`} className="wrap-anywhere">
+                              {HISTORY_LABELS[h.action]} {h.admin.email} · {dateTime(h.at)}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
 
-            <div className="mt-5 flex items-center justify-between text-sm text-mp-navy/60">
+            <div className="flex flex-wrap items-center justify-between gap-4 border-t border-lv-outline-variant bg-lv-surface-container-low px-4 py-3 text-body-md text-lv-on-surface-variant sm:px-6">
               <p>
-                Página <span className="font-bold text-mp-navy">{data.page}</span> de {totalPages} ·{" "}
+                Página <span className="text-lv-on-surface">{data.page}</span> de {totalPages} ·{" "}
                 {number.format(data.total)} alertas
               </p>
               <div className="flex gap-2">
-                <button
-                  type="button"
-                  disabled={page <= 1}
-                  onClick={() => setPage(page - 1)}
-                  className="rounded-lg border border-black/10 px-3 py-1.5 text-xs font-semibold text-mp-navy disabled:opacity-40"
-                >
-                  Anterior
-                </button>
-                <button
-                  type="button"
-                  disabled={page >= totalPages}
-                  onClick={() => setPage(page + 1)}
-                  className="rounded-lg border border-black/10 px-3 py-1.5 text-xs font-semibold text-mp-navy disabled:opacity-40"
-                >
-                  Siguiente
-                </button>
+                <button type="button" disabled={page <= 1} onClick={() => setPage(page - 1)} className={outlineButton}>Anterior</button>
+                <button type="button" disabled={page >= totalPages} onClick={() => setPage(page + 1)} className={outlineButton}>Siguiente</button>
               </div>
             </div>
           </>

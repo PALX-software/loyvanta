@@ -1,9 +1,9 @@
 "use client";
 
 import AssistantChat from "../../../components/AssistantChat";
+import PageHeader from "../../../components/portal/PageHeader";
 import { page } from "../../../components/portal/styles";
 import { RETAILER_TOKEN_KEY } from "../../../lib/api";
-import PageHeader from "../PageHeader";
 
 const suggestions = [
   "¿Cómo van mis promociones activas?",

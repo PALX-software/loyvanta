@@ -23,3 +23,14 @@ export const page = "mx-auto flex w-full max-w-7xl flex-col gap-8 px-4 py-6 sm:p
 
 export const greenPill = "inline-flex items-center rounded-lv-full bg-lv-surface-variant px-3 py-1 text-label-md text-lv-primary";
 export const outlinePill = "inline-flex items-center rounded-lv-full border border-lv-outline-variant bg-lv-surface-container-low px-3 py-1 text-label-md text-lv-on-surface-variant";
+export const errorPill = "inline-flex items-center rounded-lv-full bg-lv-error-container px-3 py-1 text-label-md text-lv-on-error-container";
+
+/** Botón de un grupo de filtros (`aria-pressed`). */
+export const filterButton = (selected: boolean) =>
+  `min-h-11 rounded-lv-full border px-4 text-label-lg transition-colors duration-150 ease-state-change ${focusRing} ${
+    selected
+      ? "border-lv-primary bg-lv-primary text-lv-on-primary"
+      : "border-lv-outline-variant bg-lv-surface-container-low text-lv-on-surface-variant hover:bg-lv-surface-container"
+  }`;
+
+export const tableHead = "border-b border-lv-outline-variant bg-lv-surface-container-low text-label-md text-lv-on-surface-variant";

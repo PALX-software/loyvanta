@@ -1,5 +1,7 @@
 "use client";
 
+import PageHeader from "../../../components/portal/PageHeader";
+import { card, page } from "../../../components/portal/styles";
 import { LoadingState, useApiResource } from "../../../lib/resource";
 
 interface Metrics {
@@ -9,44 +11,40 @@ interface Metrics {
   totalVisits: number;
 }
 
+const number = (value: number) => value.toLocaleString("es-MX");
+
 export default function ReportesPage() {
   const resource = useApiResource<Metrics>("admin", "/admin/metrics");
   const metrics = resource.data;
 
-  if (!metrics) return <div className="p-10"><LoadingState resource={resource} label="los reportes" /></div>;
-
-  const netLiability = metrics.pointsIssued - metrics.pointsRedeemed;
-
   return (
-    <div className="mx-auto max-w-6xl px-8 py-10">
-      <h1 className="text-2xl font-bold text-mp-navy">Reportes financieros</h1>
-      <p className="mt-2 text-sm text-mp-navy/60">
-        Resumen del pasivo de puntos y actividad económica del programa de lealtad.
-      </p>
+    <div className={page}>
+      <PageHeader title="Reportes" description="Resumen de los puntos del programa." />
 
-      <div className="mt-8 grid gap-5 sm:grid-cols-3">
-        <div className="rounded-2xl bg-white p-6 shadow-sm">
-          <p className="text-xs font-semibold text-mp-navy/50">Puntos emitidos (histórico)</p>
-          <p className="mt-2 text-3xl font-bold text-mp-navy">{metrics.pointsIssued.toLocaleString("es-MX")}</p>
-        </div>
-        <div className="rounded-2xl bg-white p-6 shadow-sm">
-          <p className="text-xs font-semibold text-mp-navy/50">Puntos canjeados (histórico)</p>
-          <p className="mt-2 text-3xl font-bold text-mp-navy">{metrics.pointsRedeemed.toLocaleString("es-MX")}</p>
-        </div>
-        <div className="rounded-2xl bg-mp-navy p-6 text-white shadow-sm">
-          <p className="text-xs font-semibold text-white/60">Pasivo neto de puntos</p>
-          <p className="mt-2 text-3xl font-bold text-mp-gold">{netLiability.toLocaleString("es-MX")}</p>
-          <p className="mt-1 text-[11px] text-white/40">Puntos en circulación aún no canjeados</p>
-        </div>
-      </div>
+      {!metrics ? (
+        <LoadingState resource={resource} label="los reportes" />
+      ) : (
+        <>
+          <div className="grid gap-6 md:grid-cols-3">
+            <Total label="Puntos emitidos (histórico)" value={metrics.pointsIssued} />
+            <Total label="Puntos canjeados (histórico)" value={metrics.pointsRedeemed} />
+            <Total label="Puntos en circulación" value={metrics.pointsIssued - metrics.pointsRedeemed} hint="Emitidos aún no canjeados" highlight />
+          </div>
+          <p className={`p-6 text-body-lg text-lv-on-surface ${card}`}>
+            Socios inscritos: {number(metrics.totalMembers)}. Visitas registradas en la plaza hasta la fecha: {number(metrics.totalVisits)}.
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
 
-      <div className="mt-8 rounded-2xl bg-white p-6 shadow-sm">
-        <p className="text-sm font-bold text-mp-navy">Nota</p>
-        <p className="mt-2 text-sm text-mp-navy/60">
-          {metrics.totalMembers.toLocaleString("es-MX")} socios han generado {metrics.totalVisits.toLocaleString("es-MX")}{" "}
-          visitas registradas en la plaza hasta la fecha.
-        </p>
-      </div>
+function Total({ label, value, hint, highlight = false }: { label: string; value: number; hint?: string; highlight?: boolean }) {
+  return (
+    <div className={`flex flex-col gap-2 p-6 ${card}`}>
+      <p className="text-body-md text-lv-on-surface-variant">{label}</p>
+      <p className={`font-display text-headline-lg tabular-nums ${highlight ? "text-lv-primary" : "text-lv-on-surface"}`}>{number(value)}</p>
+      {hint && <p className="text-body-md text-lv-on-surface-variant">{hint}</p>}
     </div>
   );
 }
