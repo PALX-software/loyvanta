@@ -14,12 +14,14 @@ interface Analytics {
   logoUrl: string | null;
   visits: number;
   uniqueCustomers: number;
-  repeatCustomers: number;
-  repeatRate: number;
+  /** Solo Plan Pro; null si el plan del local no lo incluye. */
+  repeatCustomers: number | null;
+  repeatRate: number | null;
   pointsIssued: number;
   pointsRedeemed: number;
   promotionRedemptions: number;
-  weeklyVisits: { day: string; visits: number }[];
+  /** Solo Plan Pro, igual que la recompra. */
+  weeklyVisits: { day: string; visits: number }[] | null;
   profileCompleteness: number;
   activePromotions: number;
 }
@@ -50,7 +52,7 @@ export default function ComercioAnalyticsPage() {
     );
   }
 
-  const maxWeekly = Math.max(...analytics.weeklyVisits.map((d) => d.visits), 1);
+  const maxWeekly = Math.max(...(analytics.weeklyVisits ?? []).map((d) => d.visits), 1);
   const missingProfile = [!analytics.logoUrl && "tu logotipo", !analytics.tagline && "tu lema"].filter(Boolean).join(" y ");
 
   const nextSteps = [
@@ -70,7 +72,9 @@ export default function ComercioAnalyticsPage() {
     },
     {
       title: "Analiza tu audiencia",
-      description: `${Math.round(analytics.repeatRate)}% de tus clientes son recurrentes. Pregunta al asistente qué más puedes saber de ellos.`,
+      description: analytics.repeatRate === null
+        ? `Tienes ${number(analytics.uniqueCustomers)} ${analytics.uniqueCustomers === 1 ? "cliente único" : "clientes únicos"}. Pregunta al asistente cómo van tus visitas.`
+        : `${Math.round(analytics.repeatRate)}% de tus clientes son recurrentes. Pregunta al asistente qué más puedes saber de ellos.`,
       href: "/comercio/dashboard/asistente",
       action: "Ir al Asistente",
       show: true,
@@ -88,7 +92,11 @@ export default function ComercioAnalyticsPage() {
         </div>
         <div className="grid gap-6 sm:grid-cols-3">
           <MetricCard label="Puntos canjeados" value={number(analytics.pointsRedeemed)} detail={`Otorgaste ${number(analytics.pointsIssued)} pts`} />
-          <MetricCard label="Clientes recurrentes" value={`${analytics.repeatRate.toFixed(1)}%`} detail={`${number(analytics.repeatCustomers)} de ${number(analytics.uniqueCustomers)} clientes`} />
+          {analytics.repeatRate === null || analytics.repeatCustomers === null ? (
+            <MetricCard label="Clientes únicos" value={number(analytics.uniqueCustomers)} detail={`Visitas registradas: ${number(analytics.visits)}`} />
+          ) : (
+            <MetricCard label="Clientes recurrentes" value={`${analytics.repeatRate.toFixed(1)}%`} detail={`${number(analytics.repeatCustomers)} de ${number(analytics.uniqueCustomers)} clientes`} />
+          )}
           <MetricCard label="Canjes de promociones" value={number(analytics.promotionRedemptions)} detail={`Promociones activas: ${number(analytics.activePromotions)}`} />
         </div>
       </section>
@@ -97,9 +105,14 @@ export default function ComercioAnalyticsPage() {
         <section aria-labelledby="visitas" className={`flex flex-col gap-6 p-6 ${card}`}>
           <div className="flex flex-col gap-1">
             <h2 id="visitas" className={sectionTitle}>Visitas por día de la semana</h2>
-            <p className="text-body-md text-lv-on-surface-variant">Todas las visitas registradas, en hora del centro de México.</p>
+            <p className="text-body-md text-lv-on-surface-variant">
+              {analytics.weeklyVisits
+                ? "Todas las visitas registradas, en hora del centro de México."
+                : "Con el Plan Pro ves qué días recibes más visitas y cuántos de tus clientes regresan. Tus datos se siguen guardando."}
+            </p>
           </div>
-          <ul className="flex h-52 items-stretch justify-between gap-2 sm:gap-4">
+          {!analytics.weeklyVisits && <Link href="/comercio/dashboard/elite" className={`self-start ${outlineButton}`}>Ver Plan Pro</Link>}
+          {analytics.weeklyVisits && <ul className="flex h-52 items-stretch justify-between gap-2 sm:gap-4">
             {analytics.weeklyVisits.map((d) => (
               <li key={d.day} className="flex flex-1 flex-col items-center gap-2 text-body-sm text-lv-on-surface-variant">
                 <span className="sr-only">{d.day}: {number(d.visits)} visitas</span>
@@ -111,7 +124,7 @@ export default function ComercioAnalyticsPage() {
                 <span aria-hidden>{d.day}</span>
               </li>
             ))}
-          </ul>
+          </ul>}
         </section>
 
         <section aria-label="Tu marca" className={`flex flex-col justify-between gap-6 p-6 ${card}`}>

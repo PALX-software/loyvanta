@@ -52,9 +52,22 @@ test("comercio: con la contratación abierta, un pago sin confirmar permite actu
   await page.getByRole("button", { name: "Actualizar estado" }).click();
   await expect(page.getByText("Se renueva el 24 de enero de 2099")).toBeVisible();
   await expect(page.getByRole("button", { name: /Contratar/ })).toHaveCount(0);
+  await expect(page.getByText(/Para cambiar de plan, cancela el actual/)).toBeVisible();
 
   await page.getByRole("button", { name: "Cancelar suscripción" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Cancelar suscripción" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Cancelaste tu suscripción. No se harán más cobros." })).toBeVisible();
   await expect(page.getByText("Conservas el plan hasta el 24 de enero de 2099")).toBeVisible();
+});
+
+test("comercio: sin Plan Pro, las analíticas muestran lo básico y llevan a los planes", async ({ page }) => {
+  await page.route(/\/retailer\/analytics$/, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), repeatCustomers: null, repeatRate: null, weeklyVisits: null } });
+  });
+  await login(page, "comercio");
+  await expect(page.getByText("Clientes únicos", { exact: true })).toBeVisible();
+  await expect(page.getByText("Clientes recurrentes")).toHaveCount(0);
+  await page.getByRole("link", { name: "Ver Plan Pro" }).click();
+  await expect(page).toHaveURL(/\/comercio\/dashboard\/elite$/);
 });

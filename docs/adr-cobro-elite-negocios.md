@@ -21,7 +21,7 @@ Fuente: `server/src/lib/businessPlans.ts`. La página pública y los portales us
 4. **Cancelar detiene los cobros de inmediato y conserva lo pagado** hasta el fin del periodo.
 5. **Cambiar de plan** es cancelar y contratar otro cuando termine el periodo pagado. No hay prorrateo.
 6. **Al desactivar un local o suspender una plaza se detiene la renovación**, porque nadie de ahí podría entrar a cancelarla. Si Mercado Pago no responde, se avisa y queda en el registro. Reactivar no reanuda el cobro.
-7. **Contratar no abre ni cierra funciones.** Hoy todos los locales y plazas usan lo mismo; limitar funciones por plan es una decisión comercial pendiente.
+7. **La recompra y las visitas por día de la semana son del Plan Pro**, en el portal y en el Asistente (`hasProFeatures`). El límite solo aplica con los cobros abiertos: mientras estén apagados, todos los locales ven todo. Un local sin plan ve lo mismo que uno con Plan Básico. No se borra ningún dato: al contratar Plan Pro se ve la historia completa. El Plan Plaza no limita nada todavía.
 8. **El correo del pagador se puede cambiar** antes de pagar: Mercado Pago rechaza el pago si no coincide con el de la cuenta que paga.
 
 ## API
