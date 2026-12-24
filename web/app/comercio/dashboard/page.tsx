@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import PageHeader from "../../components/portal/PageHeader";
+import PromotionStatus from "../../components/portal/PromotionStatus";
 import { amberPill, card, outlineButton, page, primaryButton, sectionTitle, textLink } from "../../components/portal/styles";
 import { LoadingState, useApiResource } from "../../lib/resource";
-import PageHeader from "./PageHeader";
-import PromotionStatus from "./PromotionStatus";
 import StoreCard from "./StoreCard";
 
 interface Analytics {

@@ -17,12 +17,12 @@ export default function SessionNotice() {
   return (
     <>
       {closedReason && (
-        <p role="alert" className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
+        <p role="alert" className="mt-4 rounded-lv-md bg-lv-error-container p-4 text-body-md text-lv-on-error-container">
           {closedReason}
         </p>
       )}
       {show && (
-        <p role="alert" className="mt-4 rounded-lg bg-mp-gold/15 px-3 py-2 text-xs font-semibold text-mp-gold-dark">
+        <p role="alert" className="mt-4 rounded-lv-md bg-lv-secondary-container p-4 text-body-md text-lv-on-secondary-container">
           Tu sesión se cerró mientras se procesaba una operación. Al volver a entrar, revisa si se completó antes de repetirla.
         </p>
       )}

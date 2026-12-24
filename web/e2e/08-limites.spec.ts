@@ -12,7 +12,7 @@ const MEMBER = { email: "ana@demo.com", code: "EV-4471-QW2" };
 const AWARD = "**/retailer/points/award";
 const LIMIT_MESSAGE =
   "Este socio alcanzó el límite diario de compras con puntos. Si es un error, contacta a la administración de la plaza.";
-const LIMIT_KIND = "Límite diario de compras en tienda";
+const LIMIT_KIND = "Límite diario de compras en un local";
 
 async function memberPoints(request: APIRequestContext) {
   const auth = await request.post(`${E2E_API_URL}/auth/login`, { data: { plazaSlug: DEMO_PLAZA, email: MEMBER.email, password: PASSWORD } });
@@ -107,6 +107,9 @@ test.describe("Portal de administración: alertas", () => {
     await expect(page.getByText("No hay alertas en esta vista.")).toBeVisible();
 
     await filters.getByRole("button", { name: /Pendientes/ }).click();
+    // On a phone the table is drawn as cards but keeps its rows and columns.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.getByRole("columnheader", { name: "Detalle" })).toHaveCount(1);
     // The cashier retried the same day: still a single limit alert for this member and store.
     const limitRows = page.getByRole("row").filter({ hasText: LIMIT_KIND }).filter({ hasText: MEMBER.code });
     await expect(limitRows).toHaveCount(1);
@@ -116,17 +119,17 @@ test.describe("Portal de administración: alertas", () => {
     await expect(page.getByText("Ana García")).toHaveCount(0);
     await expect(page.getByText(MEMBER.email)).toHaveCount(0);
 
-    await limitRows.getByRole("button", { name: "Marcar como revisada" }).click();
+    await limitRows.getByRole("button", { name: "Marcar revisada" }).click();
     await expect(limitRows).toHaveCount(0);
 
     await filters.getByRole("button", { name: "Revisadas" }).click();
     const reviewed = page.getByRole("row").filter({ hasText: LIMIT_KIND }).filter({ hasText: MEMBER.code });
     await expect(reviewed).toHaveCount(1);
-    await expect(reviewed.getByRole("button", { name: "Volver a marcar como pendiente" })).toHaveText("Revisada");
+    await expect(reviewed.getByText("Revisada", { exact: true })).toBeVisible();
 
     await expect(reviewed).toContainText("Revisada por admin@demo.com");
 
-    await reviewed.getByRole("button", { name: "Volver a marcar como pendiente" }).click();
+    await reviewed.getByRole("button", { name: "Marcar pendiente" }).click();
     await expect(page.getByText("No hay alertas en esta vista.")).toBeVisible();
     await filters.getByRole("button", { name: /Pendientes/ }).click();
     await expect(limitRows).toHaveCount(1);

@@ -12,11 +12,20 @@ test.describe("Portal de administración", () => {
     await expect(page.getByRole("heading", { name: "Ranking de locatarios" })).toBeVisible();
   });
 
+  test("filtra los locatarios por nivel", async ({ page }) => {
+    await page.goto("/admin/dashboard/locatarios");
+    await expect(page.getByRole("heading", { name: "Café La Ceiba" })).toBeVisible();
+    await page.getByRole("checkbox", { name: "Nivel 3" }).check();
+    await expect(page.getByRole("heading", { name: "Taller Digital" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Café La Ceiba" })).toHaveCount(0);
+    await expect(page.getByRole("status")).toHaveText(/^Mostrando 1 de /);
+  });
+
   test("abre las métricas del Asistente", async ({ page }) => {
     await page.goto("/admin/dashboard");
     await page.getByRole("link", { name: /Asistente/ }).first().click();
     await expect(page.getByRole("heading", { name: "Asistente Loyvanta" })).toBeVisible();
-    await page.getByRole("link", { name: /MÉTRICAS DEL ASISTENTE/ }).click();
+    await page.getByRole("link", { name: /métricas del asistente/ }).click();
     await expect(page).toHaveURL(/\/admin\/dashboard\/asistente\/metricas$/);
     await expect(page.getByRole("heading", { name: "Métricas del asistente" })).toBeVisible();
     await expect(page.getByRole("group", { name: "Periodo" })).toBeVisible();
@@ -37,7 +46,7 @@ test.describe("Portal de administración", () => {
     await page.getByLabel("Nombre comercial").fill("Florería Prueba");
     await page.getByLabel("Nombre del representante").fill("Responsable Florería");
     await page.getByLabel("Correo profesional").fill("floreria.e2e@demo.com");
-    await page.getByRole("button", { name: "REGISTRAR COMERCIO" }).click();
+    await page.getByRole("button", { name: "Registrar locatario" }).click();
     const temporary = page.getByTestId("retailer-temporary-password");
     await expect(temporary).toBeVisible();
     const password = (await temporary.textContent())?.trim() ?? "";

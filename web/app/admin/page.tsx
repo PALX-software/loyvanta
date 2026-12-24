@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import AuthFrame from "../components/portal/AuthFrame";
+import { card, field, fieldLabel, primaryButton } from "../components/portal/styles";
 import SessionNotice from "../components/SessionNotice";
 import { loginErrorMessage } from "../lib/loginError";
 import { ADMIN_TOKEN_KEY, apiFetch, setToken } from "../lib/api";
@@ -32,46 +34,45 @@ export default function AdminLoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-mp-navy px-6">
-      <form onSubmit={handleSubmit} className="w-full max-w-sm rounded-2xl bg-white p-8 shadow-xl">
-        <p className="text-xs font-bold tracking-wide text-mp-navy/50">LOYVANTA PLAZA</p>
-        <h1 className="mt-1 text-xl font-bold text-mp-navy">Portal de administración de la plaza</h1>
+    <AuthFrame headline="Administra el programa de lealtad de tu plaza" profile="plaza">
+      <form onSubmit={handleSubmit} className={`p-6 sm:p-8 ${card}`}>
+        <h1 className="font-display text-headline-md text-lv-on-surface">Portal de administración de la plaza</h1>
 
         <SessionNotice />
 
         <div className="mt-6 space-y-4">
           <div>
-            <label htmlFor="login-email" className="text-xs font-semibold text-mp-navy/70">Correo</label>
+            <label htmlFor="login-email" className={fieldLabel}>Correo</label>
             <input
               id="login-email"
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-black/10 px-3.5 py-2.5 text-sm outline-none focus:border-mp-navy"
+              className={field}
             />
           </div>
           <div>
-            <label htmlFor="login-password" className="text-xs font-semibold text-mp-navy/70">Contraseña</label>
+            <label htmlFor="login-password" className={fieldLabel}>Contraseña</label>
             <input
               id="login-password"
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-black/10 px-3.5 py-2.5 text-sm outline-none focus:border-mp-navy"
+              className={field}
             />
           </div>
 
-          {error && <p role="alert" className="text-xs font-semibold text-red-600">{error}</p>}
+          {error && <p role="alert" className="text-body-md text-lv-error">{error}</p>}
 
           <button
             type="submit"
             disabled={loading}
-            className="w-full rounded-lg bg-mp-navy py-3 text-sm font-bold text-white transition hover:bg-mp-navy-light disabled:opacity-60"
+            className={`w-full ${primaryButton}`}
           >
             {loading ? "Ingresando..." : "Ingresar"}
           </button>
         </div>
       </form>
-    </div>
+    </AuthFrame>
   );
 }

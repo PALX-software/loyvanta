@@ -2,9 +2,11 @@
 
 import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
+import { ArrowLeftIcon } from "../../../components/portal/icons";
+import { amberPill, card, dangerButton, greenPill, outlineButton, outlinePill, pageTitle, primaryButton, sectionTitle, textLink } from "../../../components/portal/styles";
 import { ApiError, apiFetch, SUPERADMIN_TOKEN_KEY } from "../../../lib/api";
 import { LoadingState, useApiResource } from "../../../lib/resource";
-import { Field, FormError, StatusBadge, TemporaryPassword } from "../../ui";
+import { count, Field, FormError, StatusBadge, TemporaryPassword } from "../../ui";
 
 interface Account {
   id: string;
@@ -53,8 +55,17 @@ function usePlazaId() {
 
 export default function SuperAdminPlazaDetailPage() {
   const id = usePlazaId();
-  if (!id) return <p className="text-sm text-mp-navy/70">Cargando…</p>;
-  return <PlazaDetailView id={id} />;
+  if (!id) return <p role="status" className="text-body-md text-lv-on-surface-variant">Cargando…</p>;
+  return <PlazaDetailView key={id} id={id} />;
+}
+
+function BackLink() {
+  return (
+    <Link href="/superadmin/plazas" className={`gap-1 ${textLink}`}>
+      <ArrowLeftIcon className="h-4 w-4" />
+      Plazas
+    </Link>
+  );
 }
 
 function PlazaDetailView({ id }: { id: string }) {
@@ -69,14 +80,18 @@ function PlazaDetailView({ id }: { id: string }) {
     setAnnouncement(`Contraseña temporal de ${item.who} lista para entregar`);
     plaza.reload();
   };
-  const p = plaza.data;
+  // Mientras se recarga se conserva lo último que llegó: así no se pierden el foco, el anuncio
+  // ni lo escrito en otros formularios.
+  const [latest, setLatest] = useState<PlazaDetail | null>(null);
+  if (plaza.data && plaza.data !== latest) setLatest(plaza.data);
+  const p = plaza.error?.status === 404 ? null : plaza.data ?? latest;
 
   if (!p) {
     return (
       <div className="space-y-4">
-        <Link href="/superadmin/plazas" className="text-xs font-bold text-mp-navy/70">← Plazas</Link>
+        <BackLink />
         {plaza.error?.status === 404 ? (
-          <p role="alert" className="text-sm text-mp-navy">Esta plaza no existe.</p>
+          <p role="alert" className="text-body-md text-lv-on-surface">Esta plaza no existe.</p>
         ) : (
           <LoadingState resource={plaza} label="la plaza" />
         )}
@@ -85,38 +100,38 @@ function PlazaDetailView({ id }: { id: string }) {
   }
 
   return (
-    <div className="space-y-8">
+    <div className="flex flex-col gap-6">
       <p role="status" aria-live="polite" className="sr-only">{announcement}</p>
       <div>
-        <Link href="/superadmin/plazas" className="text-xs font-bold text-mp-navy/70">← Plazas</Link>
-        <div className="mt-3 flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold text-mp-navy">{p.name}</h1>
-            <p className="text-sm text-mp-navy/70">{p.slug}{p.city ? ` · ${p.city}` : ""}</p>
-            <p className="mt-2 text-xs text-mp-navy/70">
-              {p.counts.members} socios · {p.counts.stores} locatarios. Los datos personales de los socios no se muestran aquí.
-            </p>
-          </div>
+        <BackLink />
+        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+          <h1 className={`wrap-anywhere ${pageTitle}`}>{p.name}</h1>
+          <p className="font-mono text-mono-md text-lv-on-surface-variant wrap-anywhere">{p.slug}</p>
           <StatusBadge status={p.status} />
         </div>
+        <p className="mt-1 text-body-md text-lv-on-surface-variant">
+          {count(p.counts.members, "socio", "socios")} · {count(p.counts.stores, "locatario", "locatarios")}. Los datos personales de los socios no se muestran aquí.
+        </p>
       </div>
 
       {issued.length > 0 && (
-        <div className="space-y-3">
+        <div className="flex flex-col gap-4">
           {issued.map((item) => (
             <TemporaryPassword key={item.id} {...item} onClose={() => setIssued((list) => list.filter((i) => i.id !== item.id))} />
           ))}
         </div>
       )}
 
+      {plaza.failed && <LoadingState resource={plaza} label="los cambios más recientes" />}
+
       <PlazaSettings plaza={p} onSaved={plaza.reload} />
 
-      <section className="rounded-2xl bg-white p-6 shadow-sm">
-        <h2 className="text-lg font-bold text-mp-navy">Administración de la plaza</h2>
+      <section className={`p-6 ${card}`}>
+        <h2 className={sectionTitle}>Administración de la plaza</h2>
         {p.admins.length === 0 ? (
-          <p className="mt-2 text-sm text-mp-navy/70">Sin cuentas todavía.</p>
+          <p className="mt-2 text-body-md text-lv-on-surface-variant">Sin cuentas todavía.</p>
         ) : (
-          <ul className="mt-3 divide-y divide-black/5 text-sm">
+          <ul className="mt-2 divide-y divide-lv-outline-variant">
             {p.admins.map((a) => (
               <AdminRow key={a.id} plazaId={p.id} admin={a} onIssued={addIssued} />
             ))}
@@ -125,12 +140,12 @@ function PlazaDetailView({ id }: { id: string }) {
         <NewAdminForm plazaId={p.id} onCreated={addIssued} />
       </section>
 
-      <section className="rounded-2xl bg-white p-6 shadow-sm">
-        <h2 className="text-lg font-bold text-mp-navy">Locatarios</h2>
+      <section className={`p-6 ${card}`}>
+        <h2 className={sectionTitle}>Locatarios</h2>
         {p.stores.length === 0 ? (
-          <p className="mt-2 text-sm text-mp-navy/70">Sin locatarios todavía.</p>
+          <p className="mt-2 text-body-md text-lv-on-surface-variant">Sin locatarios todavía.</p>
         ) : (
-          <ul className="mt-3 divide-y divide-black/5 text-sm">
+          <ul className="mt-2 divide-y divide-lv-outline-variant">
             {p.stores.map((s) => (
               <StoreRow key={s.id} plazaId={p.id} store={s} onChanged={plaza.reload} onIssued={addIssued} />
             ))}
@@ -162,21 +177,27 @@ function PlazaSettings({ plaza, onSaved }: { plaza: PlazaDetail; onSaved: () => 
   }
 
   return (
-    <section className="rounded-2xl bg-white p-6 shadow-sm">
-      <h2 className="text-lg font-bold text-mp-navy">Datos y estado</h2>
+    <section className={`p-6 ${card}`}>
+      <h2 className={sectionTitle}>Datos y estado</h2>
       <form
-        onSubmit={(e) => { e.preventDefault(); patch({ name, city }); }}
-        className="mt-3 grid gap-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const clean = { name: name.trim(), city: city.trim() };
+          setName(clean.name);
+          setCity(clean.city);
+          patch(clean);
+        }}
+        className="mt-4 grid gap-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end"
       >
         <Field id="edit-name" label="Nombre" value={name} onChange={setName} required errorId={error ? "settings-error" : undefined} />
         <Field id="edit-city" label="Ciudad" value={city} onChange={setCity} errorId={error ? "settings-error" : undefined} />
-        <button type="submit" disabled={busy} className="rounded-lg bg-mp-navy px-5 py-2.5 text-xs font-bold text-white disabled:opacity-60">
+        <button type="submit" disabled={busy} className={primaryButton}>
           Guardar
         </button>
       </form>
-      <div className="mt-5 flex flex-wrap gap-3">
+      <div className="mt-6 flex flex-wrap gap-3 border-t border-lv-outline-variant pt-6">
         {plaza.status !== "ACTIVE" && (
-          <button type="button" disabled={busy} onClick={() => patch({ status: "ACTIVE" })} className="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-bold text-white disabled:opacity-60">
+          <button type="button" disabled={busy} onClick={() => patch({ status: "ACTIVE" })} className={outlineButton}>
             Activar plaza
           </button>
         )}
@@ -187,7 +208,7 @@ function PlazaSettings({ plaza, onSaved }: { plaza: PlazaDetail; onSaved: () => 
             onClick={() => {
               if (window.confirm(`¿Suspender ${plaza.name}? Nadie de esta plaza podrá entrar hasta que la reactives.`)) patch({ status: "SUSPENDED" });
             }}
-            className="rounded-lg bg-red-700 px-4 py-2 text-xs font-bold text-white disabled:opacity-60"
+            className={dangerButton}
           >
             Suspender plaza
           </button>
@@ -219,15 +240,18 @@ function AdminRow({ plazaId, admin, onIssued }: { plazaId: string; admin: Accoun
   }
 
   return (
-    <li className="flex flex-wrap items-center justify-between gap-3 py-2">
-      <span className="text-mp-navy">
-        {admin.name} <span className="text-mp-navy/70">· {admin.email}</span>
-        {admin.mustChangePassword && <span className="ml-2 text-[11px] font-semibold text-mp-navy">Contraseña temporal sin cambiar</span>}
-      </span>
-      <button type="button" disabled={busy} onClick={reset} className="rounded-lg border border-black/10 px-3 py-1.5 text-xs font-bold text-mp-navy disabled:opacity-60">
+    <li className="flex flex-col gap-3 py-4 lg:flex-row lg:flex-wrap lg:items-center lg:justify-between">
+      <div className="min-w-0">
+        <p className="flex flex-wrap items-center gap-2 text-title-sm text-lv-on-surface wrap-anywhere">
+          {admin.name}
+          {admin.mustChangePassword && <span className={amberPill}>Contraseña temporal sin cambiar</span>}
+        </p>
+        <p className="text-body-md text-lv-on-surface-variant wrap-anywhere">{admin.email}</p>
+      </div>
+      <button type="button" disabled={busy} onClick={reset} className={outlineButton}>
         Generar nueva contraseña temporal<span className="sr-only"> para {admin.name}</span>
       </button>
-      {error && <p role="alert" className="w-full text-xs text-red-600">{error}</p>}
+      {error && <p role="alert" className="w-full text-body-md text-lv-error">{error}</p>}
     </li>
   );
 }
@@ -275,23 +299,26 @@ function StoreRow({ plazaId, store, onChanged, onIssued }: {
   }
 
   return (
-    <li className="flex flex-wrap items-center justify-between gap-3 py-2">
-      <span className="text-mp-navy">
-        <span className="font-semibold">{store.name}</span>
-        <span className="text-mp-navy/70"> · {store.category}{store.retailer ? ` · ${store.retailer.email}` : ""}</span>
-        {!store.active && <span className="ml-2 text-[11px] font-semibold text-red-700">Inactivo</span>}
-      </span>
-      <span className="flex flex-wrap gap-2">
+    <li className="flex flex-col gap-3 py-4 lg:flex-row lg:flex-wrap lg:items-center lg:justify-between">
+      <div className="min-w-0">
+        <p className="flex flex-wrap items-center gap-2 text-title-sm text-lv-on-surface wrap-anywhere">
+          {store.name}
+          <span className="text-body-sm text-lv-on-surface-variant">{store.category}</span>
+          <span className={store.active ? greenPill : outlinePill}>{store.active ? "Activo" : "Inactivo"}</span>
+        </p>
+        <p className="text-body-md text-lv-on-surface-variant wrap-anywhere">{store.retailer?.email ?? "Sin responsable asignado"}</p>
+      </div>
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
         {store.retailer && (
-          <button type="button" disabled={busy} onClick={reset} className="rounded-lg border border-black/10 px-3 py-1.5 text-xs font-bold text-mp-navy disabled:opacity-60">
+          <button type="button" disabled={busy} onClick={reset} className={outlineButton}>
             Generar nueva contraseña temporal<span className="sr-only"> para {store.name}</span>
           </button>
         )}
-        <button type="button" disabled={busy} onClick={toggle} className="rounded-lg border border-black/10 px-3 py-1.5 text-xs font-bold text-mp-navy disabled:opacity-60">
-          {store.active ? `Desactivar ${store.name}` : `Activar ${store.name}`}
+        <button type="button" disabled={busy} onClick={toggle} className={store.active ? outlineButton : primaryButton}>
+          {store.active ? "Desactivar" : "Activar"}<span className="sr-only"> {store.name}</span>
         </button>
-      </span>
-      {error && <p role="alert" className="w-full text-xs text-red-600">{error}</p>}
+      </div>
+      {error && <p role="alert" className="w-full text-body-md text-lv-error">{error}</p>}
     </li>
   );
 }
@@ -325,13 +352,13 @@ function NewAdminForm({ plazaId, onCreated }: { plazaId: string; onCreated: (iss
   }
 
   return (
-    <form onSubmit={submit} className="mt-5 grid gap-4 border-t border-black/5 pt-5 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+    <form onSubmit={submit} className="mt-2 grid gap-4 border-t border-lv-outline-variant pt-6 lg:grid-cols-[1fr_1fr_auto] lg:items-end">
       <Field id="admin-name" label="Nombre de quien administra" value={name} onChange={setName} required />
       <Field id="admin-email" label="Correo de quien administra" type="email" value={email} onChange={setEmail} required errorId={error?.field === "email" ? "new-admin-error" : undefined} />
-      <button type="submit" disabled={saving} className="rounded-lg bg-mp-navy px-5 py-2.5 text-xs font-bold text-white disabled:opacity-60">
-        {saving ? "Creando..." : "Crear cuenta de administración"}
+      <button type="submit" disabled={saving} className={primaryButton}>
+        {saving ? "Creando…" : "Crear cuenta de administración"}
       </button>
-      <FormError id="new-admin-error" message={error?.message ?? null} className="sm:col-span-3" />
+      <FormError id="new-admin-error" message={error?.message ?? null} className="lg:col-span-3" />
     </form>
   );
 }
@@ -372,18 +399,19 @@ function NewStoreForm({ plazaId, onCreated }: { plazaId: string; onCreated: (iss
   }
 
   return (
-    <form onSubmit={submit} className="mt-5 grid gap-4 border-t border-black/5 pt-5 sm:grid-cols-3">
+    <form onSubmit={submit} className="mt-2 grid gap-4 border-t border-lv-outline-variant pt-6 sm:grid-cols-2 lg:grid-cols-3">
+      <h3 className="font-display text-headline-sm text-lv-on-surface sm:col-span-2 lg:col-span-3">Nuevo locatario</h3>
       <Field id="store-name" label="Nombre del local" value={form.name} onChange={set("name")} required />
       <Field id="store-category" label="Categoría" value={form.category} onChange={set("category")} required />
       <Field id="store-location" label="Ubicación en la plaza" value={form.location} onChange={set("location")} />
       <Field id="retailer-name" label="Nombre del responsable" value={form.retailerName} onChange={set("retailerName")} required />
       <Field id="retailer-email" label="Correo del responsable" type="email" value={form.retailerEmail} onChange={set("retailerEmail")} required errorId={error?.field === "email" ? "new-store-error" : undefined} />
       <div className="flex items-end">
-        <button type="submit" disabled={saving} className="w-full rounded-lg bg-mp-navy px-5 py-2.5 text-xs font-bold text-white disabled:opacity-60">
-          {saving ? "Creando..." : "Crear locatario"}
+        <button type="submit" disabled={saving} className={`w-full ${primaryButton}`}>
+          {saving ? "Creando…" : "Crear locatario"}
         </button>
       </div>
-      <FormError id="new-store-error" message={error?.message ?? null} className="sm:col-span-3" />
+      <FormError id="new-store-error" message={error?.message ?? null} className="sm:col-span-2 lg:col-span-3" />
     </form>
   );
 }

@@ -101,3 +101,41 @@ export const UploadIcon = ({ className }: IconProps) => (
     <path d="M12 15V4M8 8l4-4 4 4M5 15v4h14v-4" />
   </svg>
 );
+
+export const BellIcon = ({ className }: IconProps) => (
+  <svg {...base} className={className}>
+    <path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15L6 16Z" />
+    <path d="M10 21h4" />
+  </svg>
+);
+
+export const BuildingIcon = ({ className }: IconProps) => (
+  <svg {...base} className={className}>
+    <path d="M4 20V5h9v15M13 10h7v10M3 20h18" />
+    <path d="M7 9h3M7 13h3M16 14h1" />
+  </svg>
+);
+
+export const ReportIcon = ({ className }: IconProps) => (
+  <svg {...base} className={className}>
+    <path d="M6 3h8l4 4v14H6V3Z" />
+    <path d="M14 3v4h4M9 13h6M9 17h4" />
+  </svg>
+);
+
+export const KeyIcon = ({ className }: IconProps) => (
+  <svg {...base} className={className}>
+    <circle cx="7.5" cy="12" r="4" />
+    <path d="M11.5 12H21M17.5 12v3.5M21 12v2.5" />
+  </svg>
+);
+export const ChevronRightIcon = ({ className }: IconProps) => (
+  <svg {...base} className={className}>
+    <path d="m9 5 7 7-7 7" />
+  </svg>
+);
+export const ArrowLeftIcon = ({ className }: IconProps) => (
+  <svg {...base} className={className}>
+    <path d="M20 12H4m7-7-7 7 7 7" />
+  </svg>
+);

@@ -3,7 +3,7 @@
 import { QRCodeSVG } from "qrcode.react";
 import { useState } from "react";
 import { RefreshIcon } from "../../../components/portal/icons";
-import { amberPill, card, focusRing, page, pageTitle, sectionTitle, textLink } from "../../../components/portal/styles";
+import { amberPill, card, filterButton, page, pageTitle, sectionTitle, textLink } from "../../../components/portal/styles";
 import { tierLabels } from "../../../lib/theme";
 import { activityDetail, activityTitle, movementDate, PointsAmount, spentLabel, type HistoryItem } from "../activity";
 import { CouponRow } from "../benefits";
@@ -81,11 +81,7 @@ export default function MemberWalletPage() {
                 type="button"
                 onClick={() => setFilter(f.key)}
                 aria-pressed={filter === f.key}
-                className={`min-h-11 rounded-lv-full border px-4 text-label-lg transition-colors duration-150 ease-state-change ${focusRing} ${
-                  filter === f.key
-                    ? "border-lv-primary bg-lv-primary text-lv-on-primary"
-                    : "border-lv-outline-variant bg-lv-surface-container-low text-lv-on-surface-variant hover:bg-lv-surface-container"
-                }`}
+                className={filterButton(filter === f.key)}
               >
                 {f.label}
               </button>

@@ -16,6 +16,13 @@ test.describe("Socio, locatario o plaza", () => {
     });
   }
 
+  test("el acceso de plaza dice para quién es", async ({ page }) => {
+    await page.goto("/admin");
+    await expect(page.getByRole("heading", { name: "Este acceso es para plazas" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Entrar como socio" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Entrar como locatario" })).toBeVisible();
+  });
+
   test("cada acceso dice para quién es y ofrece los otros dos", async ({ page }) => {
     await page.goto("/miembro");
     await expect(page.getByRole("heading", { name: "Este acceso es para socios" })).toBeVisible();

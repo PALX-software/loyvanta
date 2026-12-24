@@ -243,14 +243,14 @@ test("textos de bienvenida, directorio y paneles acordados", () => {
     assert.doesNotMatch(text, /GANAS|GANA \{s\.pointsPerUnit\}x/, page);
   }
   const admin = read("../app/admin/dashboard/page.tsx");
-  assert.match(admin, /"ALTA PARTICIPACIÓN"/);
+  // Los locales desactivados no «solicitaron» nada y las visitas son compras y check-ins registrados, no tráfico medido.
+  assert.doesNotMatch(admin, /Solicitó unirse|NUEVA SOLICITUD|Tráfico peatonal|saturación/);
   assert.doesNotMatch(admin, /ENGAGEMENT|REPORTE LISTO|Fin de Semana/);
   // Sin tarjetas de funciones que no existen ni enlaces rotos; el acceso rápido sí lleva a los reportes.
   assert.doesNotMatch(admin, /Importar Datos de Tráfico|integraciones API|\/admin\/dashboard\/ajustes/);
-  assert.match(admin, /title="Reportes financieros"[\s\S]{0,120}href="\/admin\/dashboard\/reportes"/);
+  assert.match(admin, /title="Reportes"\s+description="Puntos emitidos, canjeados y en circulación\."\s+href="\/admin\/dashboard\/reportes"/);
   assert.match(admin, /<Link href=\{href\}/);
   assert.doesNotMatch(read("../app/admin/dashboard/AdminShell.tsx"), /placeholder="Buscar/);
-  assert.match(admin, /label="ACCESO RÁPIDO"\s+title="Reportes financieros"\s+description="Consulta el resumen financiero del programa\."/);
   for (const text of [admin, read("../app/admin/dashboard/AdminShell.tsx"), read("../app/miembro/dashboard/MiembroShell.tsx")]) {
     assert.doesNotMatch(text, /GESTIÓN PREMIUM|PREMIUM ELITE|ecosistema premium/);
   }
@@ -273,7 +273,9 @@ test("el alta de locatarios y los paneles no prometen beneficios premium por mul
   assert.doesNotMatch(read("../app/admin/dashboard/locatarios/page.tsx"), /beneficios premium/);
   const alta = read("../app/admin/dashboard/locatarios/nuevo/page.tsx");
   assert.doesNotMatch(alta, /BENEFICIOS PLATINUM|VIP Special|Private Shopping|PLATINUM PARTNER|Loyvanta Malls|onboarding/);
-  assert.match(alta, /ALTA DE LOCATARIO/);
+  assert.match(alta, /title="Registrar locatario"/);
+  // Solo se piden datos que se guardan: la API no recibe teléfono del representante.
+  assert.doesNotMatch(alta, /Teléfono/);
   assert.match(alta, /integrar una nueva marca al programa de la plaza/);
   assert.match(alta, /para completar el alta\./);
   // Tuteo en todo el alta.

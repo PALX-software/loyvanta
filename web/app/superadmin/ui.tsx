@@ -2,9 +2,11 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { KeyIcon, LogoutIcon, StorefrontIcon } from "../components/portal/icons";
+import { amberPill, errorPill, field, fieldLabel, greenPill, outlineButton, primaryButton } from "../components/portal/styles";
 import { clearSession, useRoleSession } from "../lib/session";
 
-export function Field({ id, label, value, onChange, type = "text", autoComplete, inputMode, required, autoFocus, maxLength, errorId }: {
+export function Field({ id, label, value, onChange, type = "text", autoComplete, inputMode, required, autoFocus, maxLength, hint, mono, errorId }: {
   id: string;
   label: string;
   value: string;
@@ -15,12 +17,17 @@ export function Field({ id, label, value, onChange, type = "text", autoComplete,
   required?: boolean;
   autoFocus?: boolean;
   maxLength?: number;
+  /** Ayuda breve debajo del campo. */
+  hint?: string;
+  /** Códigos e identificadores: letra de ancho fijo. */
+  mono?: boolean;
   /** Id del mensaje de error (FormError) cuando se refiere a este campo: lo marca como inválido. */
   errorId?: string;
 }) {
+  const hintId = hint ? `${id}-ayuda` : undefined;
   return (
     <div>
-      <label htmlFor={id} className="text-xs font-semibold text-mp-navy/70">{label}</label>
+      <label htmlFor={id} className={fieldLabel}>{label}</label>
       <input
         id={id}
         type={type}
@@ -31,10 +38,11 @@ export function Field({ id, label, value, onChange, type = "text", autoComplete,
         autoFocus={autoFocus}
         maxLength={maxLength}
         aria-invalid={errorId ? true : undefined}
-        aria-describedby={errorId}
+        aria-describedby={[hintId, errorId].filter(Boolean).join(" ") || undefined}
         onChange={(e) => onChange(e.target.value)}
-        className="mt-1 w-full rounded-lg border border-black/10 px-3.5 py-2.5 text-sm outline-none focus:border-mp-navy"
+        className={`${field} ${mono ? "font-mono" : ""}`}
       />
+      {hint && <p id={hintId} className="mt-1 text-body-sm text-lv-on-surface-variant">{hint}</p>}
     </div>
   );
 }
@@ -42,7 +50,7 @@ export function Field({ id, label, value, onChange, type = "text", autoComplete,
 /** Mensaje de error de un formulario del portal; los campos inválidos lo enlazan con aria-describedby. */
 export function FormError({ id, message, className = "" }: { id: string; message: string | null; className?: string }) {
   if (!message) return null;
-  return <p id={id} role="alert" className={`text-xs font-semibold text-red-600 ${className}`}>{message}</p>;
+  return <p id={id} role="alert" className={`text-body-md text-lv-error ${className}`}>{message}</p>;
 }
 
 /**
@@ -61,35 +69,81 @@ export function TemporaryPassword({ id, who, email, password, onClose }: {
   const [copied, setCopied] = useState(false);
   const titleId = `temporary-password-title-${id}`;
   return (
-    <section aria-labelledby={titleId} data-testid="temporary-password-card" className="rounded-xl border-2 border-mp-gold bg-mp-gold/10 p-5">
-      <p id={titleId} className="text-sm font-bold text-mp-navy">
-        Contraseña temporal de {who} lista para entregar
+    <section aria-labelledby={titleId} data-testid="temporary-password-card" className="rounded-lv-lg border border-lv-outline-variant bg-lv-secondary-container p-6 text-lv-on-secondary-container">
+      <p id={titleId} className="flex items-start gap-2 font-display text-headline-sm">
+        <KeyIcon className="mt-1 h-5 w-5 shrink-0" />
+        <span className="min-w-0 wrap-anywhere">Contraseña temporal de {who} lista para entregar</span>
       </p>
-      <p className="mt-1 text-xs text-mp-navy/70">
-        Correo: <span className="font-semibold">{email}</span>
+      <p className="mt-1 text-body-md wrap-anywhere">
+        Correo: {email}
       </p>
-      <p className="mt-3 rounded-lg bg-white px-3 py-2">
+      <p className="mt-3 rounded-lv-md bg-lv-surface-container-lowest px-4 py-3">
         <span className="sr-only">Contraseña temporal: </span>
-        <span data-testid="temporary-password" className="select-all break-all font-mono text-base font-bold text-mp-navy">
+        <span data-testid="temporary-password" className="select-all break-all font-mono text-title-md text-lv-on-surface">
           {password}
         </span>
       </p>
-      <p className="mt-3 text-xs font-semibold text-mp-navy">
+      <p className="mt-3 text-body-md">
         Cópiala ahora: no se volverá a mostrar. Entrégala por un medio seguro; al entrar se le pedirá cambiarla.
       </p>
-      <div className="mt-3 flex gap-3">
+      <div className="mt-4 flex flex-wrap gap-3">
         <button
           type="button"
           onClick={() => navigator.clipboard?.writeText(password).then(() => setCopied(true), () => {})}
-          className="rounded-lg bg-mp-navy px-4 py-2 text-xs font-bold text-white"
+          className={primaryButton}
         >
           {copied ? "Copiada" : "Copiar"}
         </button>
-        <button type="button" onClick={onClose} className="rounded-lg border border-black/10 bg-white px-4 py-2 text-xs font-bold text-mp-navy">
+        <button type="button" onClick={onClose} className={outlineButton}>
           Ya la entregué
         </button>
       </div>
     </section>
+  );
+}
+
+/** Anillo de foco claro sobre la cabecera verde. */
+const onPrimaryFocus = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lv-on-primary";
+
+/** Cabecera verde de la plataforma; con sesión, el logotipo lleva a las plazas y se puede salir. */
+function PlatformHeader({ session = false }: { session?: boolean }) {
+  const brand = (
+    <>
+      <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lv-md bg-lv-primary-container text-lv-on-primary-container">
+        <StorefrontIcon className="h-5 w-5" />
+      </span>
+      <span className="font-display text-title-lg">Loyvanta</span>
+      <span className="rounded-lv-full bg-lv-primary-container px-3 py-1 text-label-md text-lv-on-primary-container">Plataforma</span>
+    </>
+  );
+  return (
+    <header className="flex min-h-16 items-center justify-between gap-3 bg-lv-primary px-4 py-2 text-lv-on-primary sm:px-8">
+      {session ? (
+        <Link href="/superadmin/plazas" className={`flex min-h-11 items-center gap-2 rounded-lv-md ${onPrimaryFocus}`}>{brand}</Link>
+      ) : (
+        <p className="flex min-h-11 items-center gap-2">{brand}</p>
+      )}
+      {session && (
+        <button
+          type="button"
+          onClick={() => clearSession("superadmin")}
+          className={`inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-lv-md px-2 text-label-lg hover:bg-lv-primary-container ${onPrimaryFocus}`}
+        >
+          <LogoutIcon className="h-5 w-5" />
+          <span className="max-sm:sr-only">Cerrar sesión</span>
+        </button>
+      )}
+    </header>
+  );
+}
+
+/** Marco de las pantallas de acceso de la plataforma. */
+export function PlatformAuth({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="flex min-h-screen flex-col bg-lv-background text-lv-on-surface">
+      <PlatformHeader />
+      <main className="flex flex-1 items-start justify-center px-4 py-8 sm:items-center">{children}</main>
+    </div>
   );
 }
 
@@ -98,20 +152,9 @@ export function SuperAdminShell({ children }: { children: React.ReactNode }) {
   const active = useRoleSession("superadmin");
   if (!active) return null;
   return (
-    <div className="min-h-screen bg-mp-surface">
-      <header className="flex items-center justify-between gap-4 border-b border-black/5 bg-white px-4 py-4 md:px-8">
-        <Link href="/superadmin/plazas" className="text-sm font-black tracking-tight text-mp-navy">
-          Loyvanta <span className="ml-2 text-xs font-bold tracking-wide text-mp-navy/70">PLATAFORMA</span>
-        </Link>
-        <button
-          type="button"
-          onClick={() => clearSession("superadmin")}
-          className="rounded-lg border border-black/10 px-4 py-2 text-xs font-bold text-mp-navy hover:bg-black/5"
-        >
-          Cerrar sesión
-        </button>
-      </header>
-      <main className="mx-auto max-w-5xl px-4 py-8 md:px-8">{children}</main>
+    <div className="min-h-screen bg-lv-background text-lv-on-surface">
+      <PlatformHeader session />
+      <main className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-8 sm:py-8">{children}</main>
     </div>
   );
 }
@@ -123,6 +166,11 @@ export const PLAZA_STATUS_LABELS: Record<string, string> = {
 };
 
 export function StatusBadge({ status }: { status: string }) {
-  const tone = status === "ACTIVE" ? "bg-emerald-100 text-emerald-800" : status === "SUSPENDED" ? "bg-red-100 text-red-800" : "bg-mp-gold/20 text-mp-gold-dark";
-  return <span className={`shrink-0 rounded-full px-3 py-1 text-[11px] font-bold ${tone}`}>{PLAZA_STATUS_LABELS[status] ?? status}</span>;
+  const pill = status === "ACTIVE" ? greenPill : status === "SUSPENDED" ? errorPill : amberPill;
+  return <span className={`shrink-0 ${pill}`}>{PLAZA_STATUS_LABELS[status] ?? status}</span>;
+}
+
+/** «1 socio», «4,820 socios». */
+export function count(n: number, one: string, many: string) {
+  return `${n.toLocaleString("es-MX")} ${n === 1 ? one : many}`;
 }

@@ -4,9 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { apiFetch, RETAILER_TOKEN_KEY } from "../../../lib/api";
 import { LoadingState } from "../../../lib/resource";
-import { card, field, fieldLabel, outlineButton, page, primaryButton, sectionTitle } from "../../../components/portal/styles";
-import PageHeader from "../PageHeader";
-import PromotionStatus from "../PromotionStatus";
+import PageHeader from "../../../components/portal/PageHeader";
+import TextField from "../../../components/portal/TextField";
+import PromotionStatus from "../../../components/portal/PromotionStatus";
+import { card, outlineButton, page, primaryButton, sectionTitle } from "../../../components/portal/styles";
 
 interface Promotion {
   id: string;
@@ -112,13 +113,14 @@ export default function PromotionsPage() {
       {showForm && (
         <form onSubmit={createPromotion} aria-labelledby="nueva-promocion" className={`grid gap-5 p-6 sm:grid-cols-2 lg:grid-cols-4 ${card}`}>
           <h2 id="nueva-promocion" className={`sm:col-span-2 lg:col-span-4 ${sectionTitle}`}>Nueva promoción</h2>
+          <p className="-mt-3 text-body-md text-lv-on-surface-variant sm:col-span-2 lg:col-span-4">Todos los campos son necesarios.</p>
           <div className="sm:col-span-2">
-            <Input label="Título de la oferta" value={form.title} onChange={(v) => setForm((f) => ({ ...f, title: v }))} required autoFocus />
+            <TextField label="Título de la oferta" value={form.title} onChange={(v) => setForm((f) => ({ ...f, title: v }))} required autoFocus />
           </div>
-          <Input label="Costo en puntos" type="number" min="1" max="1000000" value={form.pointsCost} onChange={(v) => setForm((f) => ({ ...f, pointsCost: v }))} required />
-          <Input label="Vigencia hasta" type="date" min={localToday()} value={form.expiresAt} onChange={(v) => setForm((f) => ({ ...f, expiresAt: v }))} required />
+          <TextField label="Costo en puntos" type="number" min="1" max="1000000" value={form.pointsCost} onChange={(v) => setForm((f) => ({ ...f, pointsCost: v }))} required />
+          <TextField label="Vigencia hasta" type="date" min={localToday()} value={form.expiresAt} onChange={(v) => setForm((f) => ({ ...f, expiresAt: v }))} required />
           <div className="sm:col-span-2 lg:col-span-4">
-            <Input label="Descripción" value={form.description} onChange={(v) => setForm((f) => ({ ...f, description: v }))} required />
+            <TextField label="Descripción" value={form.description} onChange={(v) => setForm((f) => ({ ...f, description: v }))} required />
           </div>
           <div className="flex flex-wrap gap-3 sm:col-span-2 lg:col-span-4">
             <button type="submit" className={primaryButton}>Publicar oferta</button>
@@ -180,23 +182,5 @@ export default function PromotionsPage() {
         )}
       </div>
     </div>
-  );
-}
-
-function Input({ label, value, onChange, type = "text", ...rest }: {
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-  type?: string;
-  required?: boolean;
-  min?: string;
-  max?: string;
-  autoFocus?: boolean;
-}) {
-  return (
-    <label className={`block ${fieldLabel}`}>
-      {label}
-      <input type={type} value={value} onChange={(e) => onChange(e.target.value)} className={field} {...rest} />
-    </label>
   );
 }

@@ -44,7 +44,7 @@ Loyvanta
 | Acción | Socio | Locatario | Plaza | Equipo de Loyvanta |
 |---|---|---|---|---|
 | Ver su saldo, nivel, movimientos y cupones | Sí | No | No | No |
-| Canjear puntos por recompensas | Sí | No | No | No |
+| Canjear puntos por recompensas y promociones | Sí | No | No | No |
 | Sumar puntos por visita (check-in en la app) | Sí, si el local tiene coordenadas | No | No | No |
 | Registrar una compra con el código del socio | No | Sí, en su local | No | No |
 | Publicar promociones | No | Sí, de su local | No | No |
@@ -88,7 +88,6 @@ se conservan para no romper enlaces ni datos.
 
 - **Alta de recompensas.** Ningún portal permite crear las recompensas del catálogo (`Coupon`); hoy
   solo las crean los datos de prueba.
-- **Promociones de los locatarios.** Se publican, pero los socios todavía no las ven ni las canjean.
 - **Check-in en locales nuevos.** Ningún portal captura las coordenadas del local, así que en los locales
   dados de alta desde los portales no se puede hacer check-in.
 - **Registro de socios en la web.** `/miembro` solo permite entrar; la cuenta se crea en la app móvil.

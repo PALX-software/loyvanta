@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CheckIcon } from "../../../components/portal/icons";
+import PageHeader from "../../../components/portal/PageHeader";
 import { card, field, fieldLabel, insetCard, outlineButton, page, primaryButton, sectionTitle, textLink } from "../../../components/portal/styles";
 import { ApiError, apiFetch, getToken, RETAILER_TOKEN_KEY } from "../../../lib/api";
 import { tierName } from "../../../lib/theme";
-import PageHeader from "../PageHeader";
 
 interface AwardResult {
   member: { name: string; memberCode: string; tier: string };

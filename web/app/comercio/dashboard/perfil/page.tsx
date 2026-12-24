@@ -2,10 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { UploadIcon } from "../../../components/portal/icons";
+import PageHeader from "../../../components/portal/PageHeader";
 import { card, field, fieldLabel, outlineButton, page, primaryButton } from "../../../components/portal/styles";
 import { apiFetch, RETAILER_TOKEN_KEY } from "../../../lib/api";
 import { LoadingState } from "../../../lib/resource";
-import PageHeader from "../PageHeader";
 import StoreCard, { StoreLogo } from "../StoreCard";
 
 interface StoreData {

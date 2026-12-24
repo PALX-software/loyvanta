@@ -13,7 +13,7 @@ Loyvanta no tiene costo para los socios: no pagas por tu cuenta, tus puntos ni t
 En la pantalla principal de la app, en la tarjeta de membresía. Ese código (o su QR) es el que se muestra en caja para acumular puntos.
 
 # No me llegaron los puntos de una compra
-Los puntos se registran cuando la tienda captura tu código en caja. Si no aparecen en tu historial, acude al módulo de atención de la plaza con tu ticket.
+Los puntos se registran cuando el local captura tu código en caja. Si no aparecen en tu historial, acude al módulo de atención de la plaza con tu ticket.
 
 # ¿Por qué no me dio puntos el check-in?
-Puede ser porque estás a más de 60 metros de la tienda, porque ya hiciste check-in en esa tienda en los últimos 30 minutos o porque la app no tiene permiso de ubicación.
+Puede ser porque estás a más de 60 metros del local, porque ya hiciste check-in en ese local en los últimos 30 minutos o porque la app no tiene permiso de ubicación.

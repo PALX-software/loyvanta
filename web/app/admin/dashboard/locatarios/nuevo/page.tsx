@@ -1,8 +1,12 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
-import { ADMIN_TOKEN_KEY, apiFetch, fileUrl } from "../../../../lib/api";
+import { useState } from "react";
+import ImageField from "../../../../components/portal/ImageField";
+import PageHeader from "../../../../components/portal/PageHeader";
+import { card, field, fieldLabel, filterButton, insetCard, outlineButton, page, primaryButton, sectionTitle } from "../../../../components/portal/styles";
+import TextField from "../../../../components/portal/TextField";
+import { ADMIN_TOKEN_KEY, apiFetch } from "../../../../lib/api";
 
 const categories = ["Moda & Accesorios", "Belleza", "Hogar", "Tecnología", "Comida", "Entretenimiento", "Bienestar"];
 const multipliers = [
@@ -22,15 +26,12 @@ export default function NuevoLocatarioPage() {
   const [unit, setUnit] = useState("");
   const [repName, setRepName] = useState("");
   const [repEmail, setRepEmail] = useState("");
-  const [repPhone, setRepPhone] = useState("");
   const [multiplier, setMultiplier] = useState(1);
   const [logoUrl, setLogoUrl] = useState("");
   const [coverUrl, setCoverUrl] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [credentials, setCredentials] = useState<{ email: string; password: string } | null>(null);
-  const logoInputRef = useRef<HTMLInputElement>(null);
-  const coverInputRef = useRef<HTMLInputElement>(null);
 
   async function uploadFile(setUrl: (url: string) => void, file: File) {
     setError(null);
@@ -68,10 +69,10 @@ export default function NuevoLocatarioPage() {
           retailer: { name: repName, email: repEmail },
         }),
       });
-      if (!created.temporaryPassword) throw new Error("El comercio se registró, pero no recibimos la contraseña temporal. Pide a la administración de la plataforma que genere una nueva.");
+      if (!created.temporaryPassword) throw new Error("El locatario se registró, pero no recibimos la contraseña temporal. Pide a la administración de la plataforma que genere una nueva.");
       setCredentials({ email: created.retailer?.email ?? repEmail, password: created.temporaryPassword });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "No se pudo registrar el comercio");
+      setError(err instanceof Error ? err.message : "No se pudo registrar el locatario");
     } finally {
       setSaving(false);
     }
@@ -79,235 +80,100 @@ export default function NuevoLocatarioPage() {
 
   if (credentials) {
     return (
-      <div className="mx-auto max-w-xl px-8 py-16 text-center">
-        <p className="text-sm font-bold text-mp-gold">★ ALTA DE LOCATARIO</p>
-        <h1 className="mt-2 text-2xl font-bold text-mp-navy">Comercio registrado con éxito</h1>
-        <div className="mt-6 rounded-2xl bg-white p-6 text-left shadow-sm">
-          <p role="status" className="text-sm text-mp-navy/70">
+      <div className={page}>
+        <PageHeader title="Locatario registrado con éxito" />
+        <section aria-label="Credenciales del locatario" className={`flex max-w-2xl flex-col gap-5 p-6 ${card}`}>
+          <p role="status" className="text-body-lg text-lv-on-surface">
             Entrega estas credenciales al locatario por un medio seguro. La contraseña temporal solo se muestra ahora;
-            al entrar al Panel de comercio se le pedirá cambiarla por una de al menos 8 caracteres.
+            al entrar al Portal del locatario se le pedirá cambiarla por una de al menos 8 caracteres.
           </p>
-          <div className="mt-4 rounded-lg bg-mp-surface p-4 text-sm">
-            <p><span className="font-semibold text-mp-navy">Correo:</span> {credentials.email}</p>
-            <p className="mt-1">
-              <span className="font-semibold text-mp-navy">Contraseña temporal:</span>{" "}
-              <span data-testid="retailer-temporary-password" className="select-all font-mono font-bold text-mp-navy">{credentials.password}</span>
-            </p>
-          </div>
-        </div>
-        <button
-          onClick={() => router.push("/admin/dashboard/locatarios")}
-          className="mt-8 rounded-lg bg-mp-navy px-6 py-3 text-xs font-bold tracking-wide text-white hover:bg-mp-navy-light"
-        >
-          VOLVER A GESTIÓN DE LOCATARIOS
-        </button>
+          <dl className={`flex flex-col gap-3 p-4 ${insetCard}`}>
+            <div>
+              <dt className="text-body-md text-lv-on-surface-variant">Correo</dt>
+              <dd className="text-title-md text-lv-on-surface wrap-anywhere">{credentials.email}</dd>
+            </div>
+            <div>
+              <dt className="text-body-md text-lv-on-surface-variant">Contraseña temporal</dt>
+              <dd data-testid="retailer-temporary-password" className="select-all font-mono text-title-md text-lv-primary wrap-anywhere">{credentials.password}</dd>
+            </div>
+          </dl>
+          <button type="button" onClick={() => router.push("/admin/dashboard/locatarios")} className={`self-start ${primaryButton}`}>
+            Volver a Locatarios
+          </button>
+        </section>
       </div>
     );
   }
 
   return (
-    <form onSubmit={handleSubmit} className="mx-auto max-w-4xl px-8 py-10">
-      <p className="flex items-center gap-1.5 text-xs font-bold tracking-wide text-mp-gold">
-        <span>★</span> ALTA DE LOCATARIO
-      </p>
-      <h1 className="mt-2 text-3xl font-bold text-mp-navy">Registrar nuevo locatario</h1>
-      <p className="mt-3 max-w-xl text-sm text-mp-navy/60">
-        Completa los datos para integrar una nueva marca al programa de la plaza. Asegúrate de que toda la
-        información legal y administrativa sea precisa para completar el alta.
-      </p>
+    <form onSubmit={handleSubmit} className={page}>
+      <PageHeader
+        title="Registrar locatario"
+        description="Completa los datos para integrar una nueva marca al programa de la plaza. Los campos con * son necesarios para completar el alta."
+      />
 
-      {/* 1 */}
-      <section className="mt-10 grid gap-8 md:grid-cols-[260px_1fr]">
-        <div>
-          <h2 className="font-bold text-mp-navy">Información del comercio</h2>
-          <p className="mt-1 text-sm text-mp-navy/50">Datos fiscales y de identidad de marca para el registro oficial.</p>
-        </div>
-        <div className="grid gap-6 rounded-2xl bg-white p-8 shadow-sm sm:grid-cols-2">
-          <Field label="Razón social del negocio" placeholder="Ej. Comercializadora Ejemplo S.A. de C.V." value={legalName} onChange={setLegalName} className="sm:col-span-2" />
-          <Field label="RFC / Identificación fiscal" placeholder="LRG900101-ABC" value={taxId} onChange={setTaxId} />
-          <Field label="Nombre comercial" placeholder="Ej. Casa Alameda" value={brandName} onChange={setBrandName} required />
-        </div>
-      </section>
+      <div className={`divide-y divide-lv-outline-variant px-6 ${card}`}>
+        <Section title="Información del locatario">
+          <TextField label="Razón social" placeholder="Ej. Comercializadora Ejemplo S.A. de C.V." value={legalName} onChange={setLegalName} className="sm:col-span-2" />
+          <TextField label="RFC" placeholder="Ej. LRG900101ABC" value={taxId} onChange={setTaxId} />
+          <TextField label="Nombre comercial" placeholder="Ej. Casa Alameda" value={brandName} onChange={setBrandName} required />
+        </Section>
 
-      {/* 2 */}
-      <section className="mt-10 grid gap-8 md:grid-cols-[260px_1fr]">
-        <div>
-          <h2 className="font-bold text-mp-navy">Clasificación y ubicación</h2>
-          <p className="mt-1 text-sm text-mp-navy/50">Define la categoría comercial y el espacio físico asignado dentro de la plaza.</p>
-        </div>
-        <div className="grid gap-6 rounded-2xl bg-white p-8 shadow-sm sm:grid-cols-3">
-          <label className="block">
-            <span className="text-xs font-bold uppercase tracking-wide text-mp-navy/50">Categoría</span>
-            <select
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              className="mt-2 w-full border-b border-black/10 bg-transparent pb-2 text-sm text-mp-navy outline-none focus:border-mp-navy"
-            >
+        <Section title="Clasificación y ubicación">
+          <label className={`sm:col-span-2 ${fieldLabel}`}>
+            Categoría
+            <select value={category} onChange={(e) => setCategory(e.target.value)} className={field}>
               {categories.map((c) => (
                 <option key={c} value={c}>{c}</option>
               ))}
             </select>
           </label>
-          <Field label="Nivel / piso" placeholder="Piso 2" value={floor} onChange={setFloor} />
-          <Field label="Local" placeholder="L-204" value={unit} onChange={setUnit} />
-        </div>
-      </section>
+          <TextField label="Nivel o piso" placeholder="Ej. Nivel 2" value={floor} onChange={setFloor} />
+          <TextField label="Local" placeholder="Ej. L204" value={unit} onChange={setUnit} />
+        </Section>
 
-      {/* 3 */}
-      <section className="mt-10 grid gap-8 md:grid-cols-[260px_1fr]">
-        <div>
-          <h2 className="font-bold text-mp-navy">Contacto administrativo</h2>
-          <p className="mt-1 text-sm text-mp-navy/50">Persona encargada de la comunicación operativa y financiera.</p>
-        </div>
-        <div className="grid gap-6 rounded-2xl bg-white p-8 shadow-sm sm:grid-cols-2">
-          <Field label="Nombre del representante" placeholder="Nombre completo" value={repName} onChange={setRepName} required className="sm:col-span-2" />
-          <Field label="Correo profesional" type="email" placeholder="representante@marca.com" value={repEmail} onChange={setRepEmail} required />
-          <Field label="Teléfono de contacto" placeholder="+52 55 0000 0000" value={repPhone} onChange={setRepPhone} />
-        </div>
-      </section>
+        <Section title="Contacto administrativo">
+          <TextField label="Nombre del representante" placeholder="Nombre completo" value={repName} onChange={setRepName} required className="sm:col-span-2" />
+          <TextField label="Correo profesional" type="email" placeholder="representante@marca.com" value={repEmail} onChange={setRepEmail} required className="sm:col-span-2" />
+        </Section>
 
-      {/* 4 */}
-      <section className="mt-10 grid gap-8 md:grid-cols-[260px_1fr]">
-        <div>
-          <h2 className="font-bold text-mp-navy">Configuración de recompensas</h2>
-          <p className="mt-1 text-sm text-mp-navy/50">Define los incentivos iniciales para los socios del programa de la plaza.</p>
-        </div>
-        <div className="rounded-2xl bg-white p-8 shadow-sm">
-          <p className="text-xs font-bold uppercase tracking-wide text-mp-navy/50">Multiplicador de puntos inicial</p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {multipliers.map((m) => (
-              <button
-                type="button"
-                key={m.label}
-                onClick={() => setMultiplier(m.value)}
-                className={`rounded-lg px-4 py-2.5 text-sm font-semibold transition ${
-                  multiplier === m.value ? "bg-mp-navy text-white" : "border border-black/10 text-mp-navy/70 hover:border-mp-navy/30"
-                }`}
-              >
-                {m.label}
-              </button>
-            ))}
+        <Section title="Puntos">
+          <div role="group" aria-labelledby="multiplicador" className="flex flex-col gap-3 sm:col-span-2">
+            <p id="multiplicador" className={fieldLabel}>Multiplicador de puntos inicial</p>
+            <div className="flex flex-wrap gap-2">
+              {multipliers.map((m) => (
+                <button type="button" key={m.label} aria-pressed={multiplier === m.value} onClick={() => setMultiplier(m.value)} className={filterButton(multiplier === m.value)}>
+                  {m.label}
+                </button>
+              ))}
+            </div>
+            <p className="text-body-md text-lv-on-surface-variant">Con 1.0x, el socio gana 1 punto por cada peso de compra.</p>
           </div>
-        </div>
-      </section>
+        </Section>
 
-      {/* 5 */}
-      <section className="mt-10 grid gap-8 md:grid-cols-[260px_1fr]">
-        <div>
-          <h2 className="font-bold text-mp-navy">Imágenes del comercio</h2>
-          <p className="mt-1 text-sm text-mp-navy/50">Logotipo y fotografía de portada para el perfil digital en la app de Loyvanta.</p>
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <UploadBox
-            label="Logo de marca"
-            hint="SVG o PNG transparente (500x500px)"
-            preview={fileUrl(logoUrl)}
-            inputRef={logoInputRef}
-            onFile={(f) => uploadFile(setLogoUrl, f)}
-          />
-          <UploadBox
-            label="Foto de portada"
-            hint="JPG Alta Resolución (1920x1080px)"
-            preview={fileUrl(coverUrl)}
-            inputRef={coverInputRef}
-            onFile={(f) => uploadFile(setCoverUrl, f)}
-          />
-        </div>
-      </section>
+        <Section title="Imágenes">
+          <ImageField label="Logo de marca" hint="PNG o JPG cuadrado, ideal 500 × 500 px." url={logoUrl} onFile={(f) => uploadFile(setLogoUrl, f)} />
+          <ImageField label="Foto de portada" hint="PNG o JPG horizontal, ideal 1920 × 1080 px." url={coverUrl} onFile={(f) => uploadFile(setCoverUrl, f)} />
+        </Section>
+      </div>
 
-      {error && <p className="mt-6 text-sm font-semibold text-red-600">{error}</p>}
+      {error && <p role="alert" className="text-body-md text-lv-error">{error}</p>}
 
-      <div className="mt-12 flex items-center justify-end gap-4 border-t border-black/5 pt-8">
-        <button
-          type="button"
-          onClick={() => router.push("/admin/dashboard/locatarios")}
-          className="text-xs font-bold tracking-wide text-mp-navy/50 hover:text-mp-navy"
-        >
-          CANCELAR REGISTRO
-        </button>
-        <button
-          type="submit"
-          disabled={saving}
-          className="rounded-lg bg-mp-navy px-6 py-3 text-xs font-bold tracking-wide text-white transition hover:bg-mp-navy-light disabled:opacity-60"
-        >
-          {saving ? "REGISTRANDO..." : "REGISTRAR COMERCIO"}
+      <div className="flex flex-wrap justify-end gap-3">
+        <button type="button" onClick={() => router.push("/admin/dashboard/locatarios")} className={outlineButton}>Cancelar</button>
+        <button type="submit" disabled={saving} className={primaryButton}>
+          {saving ? "Registrando…" : "Registrar locatario"}
         </button>
       </div>
     </form>
   );
 }
 
-function Field({
-  label,
-  placeholder,
-  value,
-  onChange,
-  type = "text",
-  required,
-  className = "",
-}: {
-  label: string;
-  placeholder: string;
-  value: string;
-  onChange: (v: string) => void;
-  type?: string;
-  required?: boolean;
-  className?: string;
-}) {
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <label className={`block ${className}`}>
-      <span className="text-xs font-bold uppercase tracking-wide text-mp-navy/50">{label}</span>
-      <input
-        type={type}
-        value={value}
-        required={required}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
-        className="mt-2 w-full border-b border-black/10 pb-2 text-sm text-mp-navy outline-none placeholder:text-mp-navy/30 focus:border-mp-navy"
-      />
-    </label>
-  );
-}
-
-function UploadBox({
-  label,
-  hint,
-  preview,
-  inputRef,
-  onFile,
-}: {
-  label: string;
-  hint: string;
-  preview: string | null;
-  inputRef: React.RefObject<HTMLInputElement | null>;
-  onFile: (file: File) => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={() => inputRef.current?.click()}
-      className="relative flex aspect-[4/3] flex-col items-center justify-center overflow-hidden rounded-xl border-2 border-dashed border-black/15 bg-white text-center transition hover:border-mp-navy/40"
-    >
-      <input
-        ref={inputRef}
-        type="file"
-        accept="image/*"
-        className="hidden"
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          if (file) onFile(file);
-        }}
-      />
-      {preview ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={preview} alt={label} className="absolute inset-0 h-full w-full object-cover" />
-      ) : (
-        <>
-          <span className="text-2xl text-mp-navy/40">🖼️</span>
-          <p className="mt-3 text-sm font-semibold text-mp-navy">{label}</p>
-          <p className="mt-1 max-w-[70%] text-xs text-mp-navy/40">{hint}</p>
-        </>
-      )}
-    </button>
+    <section className="grid gap-5 py-6 lg:grid-cols-[240px_1fr]">
+      <h2 className={sectionTitle}>{title}</h2>
+      <div className="grid gap-5 sm:grid-cols-2">{children}</div>
+    </section>
   );
 }

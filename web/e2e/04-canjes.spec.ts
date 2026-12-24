@@ -58,4 +58,20 @@ test.describe("Canjes del miembro", () => {
     await other.getByRole("button", { name: "Confirmar uso" }).click();
     await expect(other.getByRole("alert")).toContainText("Este cupón ya no está disponible");
   });
+
+  test("obtiene la promoción de un locatario y la recibe como cupón", async ({ page }) => {
+    await login(page, "miembro");
+    await page.goto("/miembro/dashboard/campanas");
+    await page.getByRole("button", { name: "Obtener por 1,500 pts" }).click();
+    const dialog = page.getByRole("dialog", { name: "Sesión de spa con 20% de descuento" });
+    await expect(dialog).toContainText("Raíz Bienestar");
+    await dialog.getByRole("button", { name: "Confirmar por 1,500 pts" }).click();
+    await expect(dialog.getByRole("status")).toContainText("Guardamos el cupón en tu billetera");
+    await dialog.getByRole("button", { name: "Listo" }).click();
+
+    await expect(page.getByRole("button", { name: "Obtener por 1,500 pts" })).toHaveCount(0);
+    const coupon = page.getByTestId("wallet-coupon").filter({ hasText: "Sesión de spa con 20% de descuento" });
+    await expect(coupon).toContainText("Raíz Bienestar");
+    await expect(coupon.getByRole("button", { name: "Usar cupón" })).toBeVisible();
+  });
 });

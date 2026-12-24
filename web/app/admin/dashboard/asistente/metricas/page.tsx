@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { formatLatency, formatUsd, toolLabel } from "../../../../components/AssistantChat";
+import PageHeader from "../../../../components/portal/PageHeader";
+import { card, errorPill, filterButton, focusRing, greenPill, page, sectionTitle, textLink } from "../../../../components/portal/styles";
 import { ADMIN_TOKEN_KEY, ApiError, apiFetch } from "../../../../lib/api";
 
 /* ---------- API contract: GET /admin/assistant/metrics?days=N ---------- */
@@ -60,7 +62,7 @@ const PERIODS = [7, 30] as const;
 
 const roleLabels: Record<string, string> = {
   admin: "Administración",
-  retailer: "Comercio",
+  retailer: "Locatario",
   member: "Socio",
 };
 
@@ -100,39 +102,32 @@ export default function AsistenteMetricasPage() {
   const loading = !result || result.days !== days;
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-8 sm:py-10">
-      <Link href="/admin/dashboard/asistente" className="text-xs font-semibold text-mp-navy/50 hover:text-mp-navy">
-        ← Volver al asistente
-      </Link>
-      <div className="mt-2 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-mp-navy">Métricas del asistente</h1>
-          <p className="mt-2 text-sm text-mp-navy/60">Uso, latencia, costo y herramientas del Asistente Loyvanta.</p>
-        </div>
-        <div className="flex rounded-lg bg-white p-1 shadow-sm" role="group" aria-label="Periodo">
-          {PERIODS.map((p) => (
-            <button
-              key={p}
-              onClick={() => setDays(p)}
-              aria-pressed={days === p}
-              className={`rounded-md px-4 py-1.5 text-xs font-bold transition ${
-                days === p ? "bg-mp-navy text-white" : "text-mp-navy/50 hover:text-mp-navy"
-              }`}
-            >
-              {p} días
-            </button>
-          ))}
-        </div>
+    <div className={page}>
+      <div>
+        <Link href="/admin/dashboard/asistente" className={textLink}>Volver al asistente</Link>
+        <PageHeader
+          title="Métricas del asistente"
+          description="Uso, latencia, costo y herramientas del Asistente Loyvanta."
+          action={
+            <div className="flex gap-2" role="group" aria-label="Periodo">
+              {PERIODS.map((p) => (
+                <button key={p} type="button" onClick={() => setDays(p)} aria-pressed={days === p} className={filterButton(days === p)}>
+                  {p} días
+                </button>
+              ))}
+            </div>
+          }
+        />
       </div>
 
-      {loading && <p className="mt-10 text-mp-navy/60">Cargando...</p>}
+      {loading && <p role="status" className="text-body-md text-lv-on-surface-variant">Cargando las métricas…</p>}
 
       {!loading && result && "error" in result && (
-        <div className="mt-8 rounded-2xl bg-white p-8 text-center shadow-sm">
-          <p className="text-sm font-bold text-mp-navy">
+        <div className={`p-8 text-center ${card}`}>
+          <h2 className={sectionTitle}>
             {result.unavailable ? "El asistente aún no está disponible" : "No se pudieron cargar las métricas"}
-          </p>
-          <p className="mt-1 text-xs text-mp-navy/60">
+          </h2>
+          <p className="mt-1 text-body-md text-lv-on-surface-variant">
             {result.unavailable ? "Las métricas aparecerán aquí cuando el asistente esté configurado." : result.error}
           </p>
         </div>
@@ -149,8 +144,8 @@ function MetricsView({ m }: { m: AssistantMetrics }) {
 
   return (
     <>
-      <div className="mt-8 grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
-        <Kpi label="Consultas" value={m.runs.toLocaleString("es-MX")} hint={`Últimos ${m.days} días`} dark />
+      <div className="grid gap-4 sm:grid-cols-2 sm:gap-6 xl:grid-cols-4">
+        <Kpi label="Consultas" value={m.runs.toLocaleString("es-MX")} hint={`Últimos ${m.days} días`} />
         <Kpi label="Tasa de error" value={pct(m.errorRate)} hint={`${Math.round(m.errorRate * m.runs)} con error`} />
         <Kpi label="Latencia p50 / p95" value={formatLatency(m.p50LatencyMs)} hint={`p95: ${formatLatency(m.p95LatencyMs)}`} />
         <Kpi label="Aciertos de caché" value={pct(m.cacheHitRate)} hint="Tokens de entrada servidos desde caché" />
@@ -160,7 +155,7 @@ function MetricsView({ m }: { m: AssistantMetrics }) {
         <Kpi label="Tokens salida (prom.)" value={Math.round(m.avgOutputTokens).toLocaleString("es-MX")} />
       </div>
 
-      <div className="mt-6 grid gap-5 lg:grid-cols-2">
+      <div className="grid gap-6 lg:grid-cols-2">
         <BarChart
           title="Consultas por día"
           data={m.daily.map((d) => ({ key: d.date, label: shortDate(d.date), value: d.runs }))}
@@ -173,29 +168,29 @@ function MetricsView({ m }: { m: AssistantMetrics }) {
         />
       </div>
 
-      <div className="mt-6 grid gap-5 lg:grid-cols-2">
+      <div className="grid gap-6 lg:grid-cols-2">
         <Card title="Uso de herramientas">
           {tools.length === 0 ? (
             <Empty />
           ) : (
-            <table className="w-full text-sm">
+            <table className="w-full text-body-md">
               <thead>
-                <tr className="text-left text-[11px] font-semibold uppercase tracking-wide text-mp-navy/40">
-                  <th className="pb-2 font-semibold">Herramienta</th>
-                  <th className="pb-2 text-right font-semibold">Usos</th>
+                <tr className="text-left text-label-md text-lv-on-surface-variant">
+                  <th scope="col" className="pb-2">Herramienta</th>
+                  <th scope="col" className="pb-2 pl-4 text-right">Usos</th>
                 </tr>
               </thead>
               <tbody>
                 {tools.map((t) => (
-                  <tr key={t.name} className="border-t border-black/5">
+                  <tr key={t.name} className="border-t border-lv-outline-variant">
                     <td className="py-2 pr-3">
-                      <p className="font-semibold text-mp-navy">{toolLabel(t.name)}</p>
-                      <p className="font-mono text-[10px] text-mp-navy/40">{t.name}</p>
-                      <div className="mt-1 h-1.5 rounded-full bg-mp-surface">
-                        <div className="h-1.5 rounded-full bg-mp-navy" style={{ width: `${(t.count / maxToolCount) * 100}%` }} />
+                      <p className="text-title-sm text-lv-on-surface">{toolLabel(t.name)}</p>
+                      <p className="font-mono text-mono-sm text-lv-on-surface-variant">{t.name}</p>
+                      <div className="mt-1 h-2 overflow-hidden rounded-lv-full bg-lv-surface-container-highest">
+                        <div className="h-full rounded-lv-full bg-lv-primary" style={{ width: `${(t.count / maxToolCount) * 100}%` }} />
                       </div>
                     </td>
-                    <td className="py-2 text-right font-semibold tabular-nums text-mp-navy">{t.count.toLocaleString("es-MX")}</td>
+                    <td className="py-2 pl-4 text-right tabular-nums text-lv-on-surface">{t.count.toLocaleString("es-MX")}</td>
                   </tr>
                 ))}
               </tbody>
@@ -207,70 +202,72 @@ function MetricsView({ m }: { m: AssistantMetrics }) {
           {m.byRole.length === 0 ? (
             <Empty />
           ) : (
-            <table className="w-full text-sm">
+            <div className="-mx-6 overflow-x-auto px-6">
+            <table className="w-full text-body-md">
               <thead>
-                <tr className="text-left text-[11px] font-semibold uppercase tracking-wide text-mp-navy/40">
-                  <th className="pb-2 font-semibold">Rol</th>
-                  <th className="pb-2 text-right font-semibold">Consultas</th>
-                  <th className="pb-2 text-right font-semibold">Costo prom.</th>
-                  <th className="pb-2 text-right font-semibold">p50</th>
+                <tr className="text-left text-label-md text-lv-on-surface-variant">
+                  <th scope="col" className="pb-2">Rol</th>
+                  <th scope="col" className="pb-2 pl-2 text-right sm:pl-4">Consultas</th>
+                  <th scope="col" className="pb-2 pl-2 text-right sm:pl-4">Costo prom.</th>
+                  <th scope="col" className="pb-2 pl-2 text-right sm:pl-4">p50</th>
                 </tr>
               </thead>
               <tbody>
                 {m.byRole.map((r) => (
-                  <tr key={r.role} className="border-t border-black/5 text-mp-navy">
-                    <td className="py-2.5 font-semibold">{roleLabels[r.role] ?? r.role}</td>
-                    <td className="py-2.5 text-right tabular-nums">{r.runs.toLocaleString("es-MX")}</td>
-                    <td className="py-2.5 text-right tabular-nums">{formatUsd(r.avgCostUsd)}</td>
-                    <td className="py-2.5 text-right tabular-nums">{formatLatency(r.p50LatencyMs)}</td>
+                  <tr key={r.role} className="border-t border-lv-outline-variant text-lv-on-surface">
+                    <td className="py-3">{roleLabels[r.role] ?? r.role}</td>
+                    <td className="py-3 pl-2 text-right sm:pl-4 tabular-nums">{r.runs.toLocaleString("es-MX")}</td>
+                    <td className="py-3 pl-2 text-right sm:pl-4 tabular-nums">{formatUsd(r.avgCostUsd)}</td>
+                    <td className="py-3 pl-2 text-right sm:pl-4 tabular-nums">{formatLatency(r.p50LatencyMs)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
+            </div>
           )}
         </Card>
       </div>
 
-      <div className="mt-6">
+      <div>
         <Card title="Consultas recientes">
           {m.recent.length === 0 ? (
             <Empty />
           ) : (
             <div className="-mx-6 overflow-x-auto px-6">
-              <table className="w-full min-w-[720px] text-sm">
+              <table className="w-full min-w-[720px] text-body-md">
                 <thead>
-                  <tr className="text-left text-[11px] font-semibold uppercase tracking-wide text-mp-navy/40">
-                    <th className="pb-2 font-semibold">Fecha</th>
-                    <th className="pb-2 font-semibold">Rol</th>
-                    <th className="pb-2 font-semibold">Pregunta</th>
-                    <th className="pb-2 font-semibold">Herramientas</th>
-                    <th className="pb-2 text-right font-semibold">Latencia</th>
-                    <th className="pb-2 text-right font-semibold">Costo</th>
-                    <th className="pb-2 text-right font-semibold">Estado</th>
+                  <tr className="text-left text-label-md text-lv-on-surface-variant">
+                    <th scope="col" className="pb-2">Fecha</th>
+                    <th scope="col" className="pb-2">Rol</th>
+                    <th scope="col" className="pb-2">Pregunta</th>
+                    <th scope="col" className="pb-2">Herramientas</th>
+                    <th scope="col" className="pb-2 pl-4 text-right">Latencia</th>
+                    <th scope="col" className="pb-2 pl-4 text-right">Costo</th>
+                    <th scope="col" className="pb-2 pl-4 text-right">Estado</th>
                   </tr>
                 </thead>
                 <tbody>
                   {m.recent.map((r) => (
-                    <tr key={r.id} className="border-t border-black/5 align-top text-mp-navy">
-                      <td className="whitespace-nowrap py-2.5 pr-3 text-xs text-mp-navy/60">{dateTime(r.createdAt)}</td>
-                      <td className="whitespace-nowrap py-2.5 pr-3 text-xs font-semibold">{roleLabels[r.role] ?? r.role}</td>
-                      <td className="max-w-xs py-2.5 pr-3">
+                    <tr key={r.id} className="border-t border-lv-outline-variant align-top text-lv-on-surface">
+                      <td className="whitespace-nowrap py-3 pr-3 text-lv-on-surface-variant">{dateTime(r.createdAt)}</td>
+                      <td className="whitespace-nowrap py-3 pr-3">{roleLabels[r.role] ?? r.role}</td>
+                      <td className="max-w-xs py-3 pr-3">
                         <p className="line-clamp-2" title={r.question}>
                           {r.question}
                         </p>
                       </td>
-                      <td className="py-2.5 pr-3 text-xs text-mp-navy/60">
+                      <td className="py-3 pr-3 text-lv-on-surface-variant">
                         {r.toolCalls.length ? r.toolCalls.map(toolLabel).join(", ") : "—"}
                       </td>
-                      <td className="whitespace-nowrap py-2.5 text-right tabular-nums">{formatLatency(r.latencyMs)}</td>
-                      <td className="whitespace-nowrap py-2.5 text-right tabular-nums">{formatUsd(r.costUsd)}</td>
-                      <td className="whitespace-nowrap py-2.5 pl-3 text-right">
+                      <td className="whitespace-nowrap py-3 pl-4 text-right tabular-nums">{formatLatency(r.latencyMs)}</td>
+                      <td className="whitespace-nowrap py-3 pl-4 text-right tabular-nums">{formatUsd(r.costUsd)}</td>
+                      <td className="whitespace-nowrap py-3 pl-4 text-right">
                         {r.error ? (
-                          <span className="rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-700" title={r.error}>
-                            ✕ Error
+                          <span className={errorPill} title={r.error}>
+                            Error
                           </span>
                         ) : (
-                          <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">✓ OK</span>
+                          <span className={greenPill}>Correcta</span>
                         )}
                       </td>
                     </tr>
@@ -285,27 +282,27 @@ function MetricsView({ m }: { m: AssistantMetrics }) {
   );
 }
 
-function Kpi({ label, value, hint, dark = false }: { label: string; value: string; hint?: string; dark?: boolean }) {
+function Kpi({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
-    <div className={`rounded-2xl p-4 shadow-sm sm:p-6 ${dark ? "bg-mp-navy text-white" : "bg-white"}`}>
-      <p className={`text-xs font-semibold ${dark ? "text-white/60" : "text-mp-navy/50"}`}>{label}</p>
-      <p className={`mt-2 text-xl font-bold tabular-nums sm:text-3xl ${dark ? "text-mp-gold" : "text-mp-navy"}`}>{value}</p>
-      {hint && <p className={`mt-1 text-[11px] ${dark ? "text-white/40" : "text-mp-navy/40"}`}>{hint}</p>}
+    <div className={`flex flex-col gap-1 p-5 sm:p-6 ${card}`}>
+      <p className="text-body-md text-lv-on-surface-variant">{label}</p>
+      <p className="font-display text-headline-md tabular-nums text-lv-on-surface">{value}</p>
+      {hint && <p className="text-body-md text-lv-on-surface-variant">{hint}</p>}
     </div>
   );
 }
 
 function Card({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="rounded-2xl bg-white p-6 shadow-sm">
-      <p className="mb-4 text-sm font-bold text-mp-navy">{title}</p>
+    <section className={`min-w-0 p-6 ${card}`}>
+      <h2 className={`mb-4 ${sectionTitle}`}>{title}</h2>
       {children}
-    </div>
+    </section>
   );
 }
 
 function Empty() {
-  return <p className="text-sm text-mp-navy/50">Sin datos en este periodo.</p>;
+  return <p className="text-body-md text-lv-on-surface-variant">Sin datos en este periodo.</p>;
 }
 
 interface BarDatum {
@@ -325,10 +322,10 @@ function BarChart({ title, data, format }: { title: string; data: BarDatum[]; fo
 
   return (
     <Card title={title}>
-      <p className="-mt-2 mb-3 h-4 text-xs text-mp-navy/50">
+      <p className="-mt-2 mb-3 min-h-5 text-body-md text-lv-on-surface-variant">
         {shown ? (
           <>
-            <span className="font-semibold text-mp-navy">{shown.label}:</span> {format(shown.value)}
+            <span className="text-lv-on-surface">{shown.label}:</span> {format(shown.value)}
           </>
         ) : (
           <>Total del periodo: {format(total)}</>
@@ -338,10 +335,10 @@ function BarChart({ title, data, format }: { title: string; data: BarDatum[]; fo
         <Empty />
       ) : (
         <>
-          <div className="relative flex h-40 items-end gap-[2px] border-b border-black/10" onMouseLeave={() => setActive(null)}>
+          <div className="relative flex h-40 items-end gap-[2px] border-b border-lv-outline-variant" onMouseLeave={() => setActive(null)}>
             {/* recessive gridlines */}
-            <div className="pointer-events-none absolute inset-x-0 top-0 border-t border-dashed border-black/5" />
-            <div className="pointer-events-none absolute inset-x-0 top-1/2 border-t border-dashed border-black/5" />
+            <div className="pointer-events-none absolute inset-x-0 top-0 border-t border-dashed border-lv-outline-variant" />
+            <div className="pointer-events-none absolute inset-x-0 top-1/2 border-t border-dashed border-lv-outline-variant" />
             {data.map((d) => {
               const h = max > 0 ? (d.value / max) * 100 : 0;
               const isActive = active === d.key;
@@ -354,11 +351,11 @@ function BarChart({ title, data, format }: { title: string; data: BarDatum[]; fo
                   onFocus={() => setActive(d.key)}
                   onBlur={() => setActive(null)}
                   onClick={() => setActive(d.key)}
-                  className="group flex h-full min-w-0 flex-1 items-end outline-none"
+                  className={`flex h-full min-w-0 flex-1 items-end ${focusRing}`}
                 >
                   <span
-                    className={`block w-full rounded-t-[4px] transition-colors ${
-                      isActive ? "bg-mp-gold" : "bg-mp-navy group-focus-visible:bg-mp-gold"
+                    className={`block w-full rounded-t-lv-sm transition-colors ${
+                      isActive ? "bg-lv-outline" : "bg-lv-primary"
                     }`}
                     style={{ height: `${h}%`, minHeight: d.value > 0 ? 2 : 0 }}
                   />
@@ -368,12 +365,12 @@ function BarChart({ title, data, format }: { title: string; data: BarDatum[]; fo
           </div>
           <div className="mt-1.5 flex gap-[2px]">
             {data.map((d, i) => (
-              <span key={d.key} className="min-w-0 flex-1 truncate text-center text-[10px] text-mp-navy/40">
+              <span key={d.key} className="min-w-0 flex-1 truncate text-center text-body-sm text-lv-on-surface-variant">
                 {i % labelEvery === 0 ? d.label : ""}
               </span>
             ))}
           </div>
-          <p className="mt-2 text-[10px] text-mp-navy/40">Máximo diario: {format(max)}</p>
+          <p className="mt-2 text-body-sm text-lv-on-surface-variant">Máximo diario: {format(max)}</p>
         </>
       )}
     </Card>
