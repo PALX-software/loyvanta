@@ -25,7 +25,7 @@ const STEPS = [
   },
   {
     title: "Canjes dentro de la plaza",
-    description: "El socio canjea sus puntos por recompensas del catálogo. La plaza ve visitas y puntos por local, y cada locatario ve sus clientes únicos y recompras.",
+    description: "El socio canjea sus puntos por recompensas del catálogo. La plaza ve visitas y puntos por local, y cada locatario ve las visitas y los clientes únicos de su local.",
   },
 ];
 

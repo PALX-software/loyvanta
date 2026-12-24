@@ -4,6 +4,7 @@ import { addMonths, isBusinessBillingOpen, stopRenewals } from "../src/lib/busin
 import { planTotalCents } from "../src/lib/businessPlans";
 import { assertProductionEnvironment } from "../src/lib/productionConfig";
 import { prisma } from "../src/lib/prisma";
+import { runTool } from "../src/assistant/tools";
 import { api, bearer, createAdmin, createRetailer, createStore, resetDb, TEST_PLAZA_ID } from "./helpers";
 
 // Valores de prueba: no hay credenciales reales y ninguna petición sale del proceso.
@@ -332,6 +333,50 @@ describe("cancelar", () => {
 
   it("sin plan responde 409", async () => {
     expect((await cancel()).body.code).toBe("NO_SUBSCRIPTION");
+  });
+});
+
+describe("funciones del Plan Pro", () => {
+  const analytics = async () => (await api().get("/retailer/analytics").set(bearer(retailer))).body;
+  const limited = { repeatRate: null, repeatCustomers: null, weeklyVisits: null };
+
+  it("con los cobros apagados, todos los locales ven todo", async () => {
+    vi.stubEnv("BUSINESS_BILLING", "off");
+    expect(await analytics()).toMatchObject({ repeatRate: 0, repeatCustomers: 0 });
+    expect((await analytics()).weeklyVisits).toHaveLength(7);
+  });
+
+  it("con los cobros abiertos, sin plan o con Plan Básico no se envían", async () => {
+    expect(await analytics()).toMatchObject({ ...limited, visits: 0, uniqueCustomers: 0 });
+    await subscribe();
+    expect(await analytics()).toMatchObject(limited);
+  });
+
+  it("Plan Pro las muestra al pagarse, durante la gracia y, si se cancela, hasta el fin de lo pagado", async () => {
+    await checkout({ ...choice, plan: "PRO" });
+    expect(await analytics()).toMatchObject(limited);
+    await notify(charge("pre1"));
+    expect((await analytics()).weeklyVisits).toHaveLength(7);
+
+    const endedAgo = (days: number, cancelAtPeriodEnd = false) =>
+      prisma.businessSubscription.updateMany({ data: { currentPeriodEnd: new Date(Date.now() - days * DAY), cancelAtPeriodEnd } });
+    await endedAgo(1);
+    expect((await analytics()).weeklyVisits).toHaveLength(7);
+    await endedAgo(4);
+    expect(await analytics()).toMatchObject(limited);
+    await endedAgo(-1, true);
+    expect((await analytics()).weeklyVisits).toHaveLength(7);
+    await endedAgo(1, true);
+    expect(await analytics()).toMatchObject(limited);
+  });
+
+  it("el Asistente tampoco entrega esos datos sin Plan Pro", async () => {
+    const { id: actorId } = await prisma.retailer.findFirstOrThrow({ where: { storeId } });
+    const ask = async () => JSON.stringify((await runTool({ role: "retailer", actorId, plazaId: TEST_PLAZA_ID }, "get_my_store_performance", { period_days: 30 })).data);
+    expect(await ask()).not.toMatch(/repeat|visitsByWeekday/);
+    expect(await ask()).toContain("Plan Pro");
+    vi.stubEnv("BUSINESS_BILLING", "off");
+    expect(await ask()).toMatch(/repeatRatePct.*visitsByWeekday/);
   });
 });
 

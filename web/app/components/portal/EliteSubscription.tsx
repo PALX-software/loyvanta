@@ -122,6 +122,13 @@ function Elite({ role, base, data, refresh }: Shared & { data: EliteData }) {
             ))}
           </div>
         </div>
+        {available && current?.status === "ACTIVE" && data.plans.length > 1 && (
+          <p className="max-w-2xl text-body-md text-lv-on-surface-variant">
+            {current.cancelAtPeriodEnd
+              ? "Podrás contratar otro plan cuando termine el periodo pagado."
+              : "Para cambiar de plan, cancela el actual y contrata el otro cuando termine el periodo pagado."}
+          </p>
+        )}
         <div className="grid gap-6 lg:grid-cols-2">
           {data.plans.map((p) => (
             <PlanCard
