@@ -1,6 +1,6 @@
 "use client";
 
-import { BellIcon, BuildingIcon, ChartIcon, ChatIcon, ReportIcon, StorefrontIcon, TagIcon } from "../../components/portal/icons";
+import { BellIcon, BuildingIcon, ChartIcon, ChatIcon, MedalIcon, ReportIcon, StorefrontIcon, TagIcon } from "../../components/portal/icons";
 import { PortalContext } from "../../components/portal/PageHeader";
 import SideShell from "../../components/portal/SideShell";
 import { useSessionPlaza } from "../../lib/plaza";
@@ -14,6 +14,7 @@ const navItems = [
   { href: "/admin/dashboard/alertas", icon: BellIcon, label: "Alertas" },
   { href: "/admin/dashboard/asistente", icon: ChatIcon, label: "Asistente" },
   { href: "/admin/plaza", icon: BuildingIcon, label: "Perfil de la plaza" },
+  { href: "/admin/dashboard/elite", icon: MedalIcon, label: "Loyvanta Elite" },
 ];
 
 export default function AdminShell({ children }: { children: React.ReactNode }) {

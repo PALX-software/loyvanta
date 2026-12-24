@@ -24,6 +24,7 @@ import subscriptionRouter from "./routes/subscription";
 import { handleStripeWebhook } from "./routes/subscriptionWebhook";
 import walletRouter from "./routes/wallet";
 import memberEliteRouter from "./routes/memberElite";
+import { adminEliteRouter, retailerEliteRouter } from "./routes/businessElite";
 import { handleMercadoPagoWebhook } from "./routes/mercadopagoWebhook";
 import { allowedOrigins } from "./lib/productionConfig";
 import { prisma } from "./lib/prisma";
@@ -114,9 +115,11 @@ app.use("/admin/auth", adminAuthRouter);
 app.use("/admin/plaza", adminPlazaRouter);
 app.use("/admin/assistant", assistantAdminRouter);
 app.use("/admin/fraud-alerts", adminFraudAlertsRouter);
+app.use("/admin/elite", adminEliteRouter);
 app.use("/admin", adminRouter);
 
 app.use("/retailer/auth", retailerAuthRouter);
+app.use("/retailer/elite", retailerEliteRouter);
 app.use("/retailer", retailerRouter);
 
 // Platform superadmin (own token audience; see docs/adr-multitenant.md).

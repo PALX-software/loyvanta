@@ -64,10 +64,13 @@ export default function LocatariosPage() {
   async function toggleActive(store: StoreRow) {
     setActionError(null);
     try {
-      await apiFetch(`/admin/stores/${store.id}`, ADMIN_TOKEN_KEY, {
+      const { renewalsNotStopped } = await apiFetch<{ renewalsNotStopped?: number }>(`/admin/stores/${store.id}`, ADMIN_TOKEN_KEY, {
         method: "PATCH",
         body: JSON.stringify({ active: !store.active }),
       });
+      if (renewalsNotStopped) {
+        setActionError(`${store.name} quedó inactivo, pero no pudimos detener la renovación de su plan. Actívalo y vuelve a desactivarlo para intentarlo de nuevo.`);
+      }
     } catch (err) {
       setActionError(err instanceof Error ? err.message : "No se pudo actualizar el locatario.");
     }

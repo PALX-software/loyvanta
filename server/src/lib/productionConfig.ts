@@ -54,6 +54,11 @@ export function assertProductionEnvironment(env: NodeJS.ProcessEnv = process.env
       throw new Error("Set both MERCADOPAGO_ACCESS_TOKEN and MERCADOPAGO_WEBHOOK_SECRET (at least 16 characters) to enable Mercado Pago.");
     }
   }
+  // Real charges to stores and plazas need an explicit value and working credentials.
+  if (env.BUSINESS_BILLING && !["on", "off"].includes(env.BUSINESS_BILLING)) throw new Error("BUSINESS_BILLING must be on or off.");
+  if (env.BUSINESS_BILLING === "on" && !env.MERCADOPAGO_ACCESS_TOKEN) {
+    throw new Error("BUSINESS_BILLING=on needs MERCADOPAGO_ACCESS_TOKEN and MERCADOPAGO_WEBHOOK_SECRET.");
+  }
   const storage = imageStorageSettings(env);
   if (storage.provider === "supabase" && new URL(storage.origin).hostname === sharedProjectRef + ".supabase.co") {
     throw new Error("Use a separate, audited Loyvanta Storage project; the shared Zeqhora Auth policies have not been cleared.");

@@ -5,6 +5,7 @@
 const FIELD_LABELS: Record<string, string> = {
   name: "Nombre",
   email: "Correo",
+  payerEmail: "Correo de Mercado Pago",
   password: "Contraseña",
   phone: "Teléfono",
   company: "Plaza, local o empresa",

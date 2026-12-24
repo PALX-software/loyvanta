@@ -167,8 +167,11 @@ function PlazaSettings({ plaza, onSaved }: { plaza: PlazaDetail; onSaved: () => 
     setError(null);
     setBusy(true);
     try {
-      await apiFetch(`/superadmin/plazas/${encodeURIComponent(plaza.id)}`, SUPERADMIN_TOKEN_KEY, { method: "PATCH", body: JSON.stringify(body) });
+      const { renewalsNotStopped } = await apiFetch<{ renewalsNotStopped?: number }>(`/superadmin/plazas/${encodeURIComponent(plaza.id)}`, SUPERADMIN_TOKEN_KEY, { method: "PATCH", body: JSON.stringify(body) });
       onSaved();
+      if (renewalsNotStopped) {
+        setError(`La plaza cambió de estado, pero no pudimos detener la renovación de ${count(renewalsNotStopped, "suscripción", "suscripciones")} de Loyvanta Elite. Cancélalas en Mercado Pago.`);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "No pudimos guardar los cambios.");
     } finally {
@@ -269,11 +272,12 @@ function StoreRow({ plazaId, store, onChanged, onIssued }: {
     setBusy(true);
     setError(null);
     try {
-      await apiFetch(`/superadmin/plazas/${encodeURIComponent(plazaId)}/stores/${encodeURIComponent(store.id)}`, SUPERADMIN_TOKEN_KEY, {
+      const { renewalsNotStopped } = await apiFetch<{ renewalsNotStopped?: number }>(`/superadmin/plazas/${encodeURIComponent(plazaId)}/stores/${encodeURIComponent(store.id)}`, SUPERADMIN_TOKEN_KEY, {
         method: "PATCH",
         body: JSON.stringify({ active: !store.active }),
       });
       onChanged();
+      if (renewalsNotStopped) setError("El local quedó inactivo, pero no pudimos detener la renovación de su plan. Cancélala en Mercado Pago.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "No pudimos cambiar el locatario.");
     } finally {

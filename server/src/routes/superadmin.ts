@@ -1,5 +1,6 @@
 import { NextFunction, Response, Router } from "express";
 import { z } from "zod";
+import { stopRenewals } from "../lib/businessBilling";
 import { validationErrorBody } from "../lib/validationError";
 import { prisma } from "../lib/prisma";
 import { slugSchema, PLAZA_STATUSES } from "../lib/plazas";
@@ -118,7 +119,10 @@ router.patch("/plazas/:plazaId", plazaParam, async (req: SuperAdminRequest, res)
     }
     return updated;
   });
-  res.json(summary(plaza));
+  // En borrador solo entra la administración: los locatarios no podrían cancelar lo suyo.
+  const renewalsNotStopped = status === "SUSPENDED" ? await stopRenewals({ plazaId })
+    : status === "DRAFT" ? await stopRenewals({ plazaId, storeId: { not: null } }) : 0;
+  res.json({ ...summary(plaza), renewalsNotStopped });
 });
 
 const accountSchema = z.object({ name: z.string().trim().min(2).max(120), email: z.string().trim().email().max(254) });
@@ -209,7 +213,8 @@ router.patch("/plazas/:plazaId/stores/:storeId", plazaParam, async (req: SuperAd
     return tx.store.findUniqueOrThrow({ where: { id: storeId }, select: { id: true, name: true, active: true } });
   });
   if (!store) return res.status(404).json({ error: "Locatario no encontrado" });
-  res.json(store);
+  const renewalsNotStopped = parsed.data.active ? 0 : await stopRenewals({ plazaId, storeId });
+  res.json({ ...store, renewalsNotStopped });
 });
 
 export default router;

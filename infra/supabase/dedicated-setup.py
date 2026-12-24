@@ -41,6 +41,7 @@ GRANTS["FraudAlertEvent"] = ("SELECT", "INSERT")
 GRANTS["Lead"] = ("INSERT",)
 # Suscripciones Elite: nunca se borran (se cierran con status CANCELED).
 GRANTS["Subscription"] = ("SELECT", "INSERT", "UPDATE")
+GRANTS["BusinessSubscription"] = ("SELECT", "INSERT", "UPDATE")
 # Superadministradores de plataforma: se crean solo por CLI con la conexión de operador (el
 # runtime no puede insertar) y nunca se borran. El runtime lee la cuenta y actualiza TOTP,
 # contraseña y último paso TOTP (el verificador no admite permisos por columna).
