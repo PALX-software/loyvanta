@@ -3,10 +3,11 @@ import React, { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { serverMessage } from "../api/client";
 import AuthLayout from "../components/AuthLayout";
+import MemberNotice, { PublishedNotice } from "../components/MemberNotice";
 import PlazaPicker from "../components/PlazaPicker";
 import { Button, Field, Notice, TextLink } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
-import { registerError } from "../lib/authValidation";
+import { noticeError, registerError } from "../lib/authValidation";
 import { AuthStackParamList } from "../navigation/types";
 
 type Props = NativeStackScreenProps<AuthStackParamList, "Register">;
@@ -17,12 +18,16 @@ export default function RegisterScreen({ navigation }: Props) {
   const [plazaSlug, setPlazaSlug] = useState<string | null>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [notice, setNotice] = useState<PublishedNotice | null>(null);
+  const [adult, setAdult] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   async function handleRegister() {
     if (loading) return;
-    const invalid = plazaSlug ? registerError(name, email, password) : "Elige tu plaza.";
+    const invalid = plazaSlug
+      ? registerError(name, email, password) ?? noticeError(notice, adult)
+      : "Elige tu plaza.";
     if (invalid) {
       setError(invalid);
       return;
@@ -30,7 +35,7 @@ export default function RegisterScreen({ navigation }: Props) {
     setError(null);
     setLoading(true);
     try {
-      await register(plazaSlug as string, name.trim(), email.trim(), password);
+      await register(plazaSlug as string, name.trim(), email.trim(), password, notice?.version ? { noticeVersion: notice.version, adult } : undefined);
     } catch (e) {
       // `serverMessage` solo devuelve textos: un cuerpo con objeto (p. ej. errores de zod) no llega a <Text>.
       setError(serverMessage(e) ?? "No se pudo crear la cuenta. Intenta de nuevo.");
@@ -66,6 +71,8 @@ export default function RegisterScreen({ navigation }: Props) {
         onSubmitEditing={handleRegister}
         returnKeyType="go"
       />
+
+      <MemberNotice notice={notice} onLoad={setNotice} adult={adult} onAdultChange={setAdult} />
 
       {error ? <Notice message={error} /> : null}
 

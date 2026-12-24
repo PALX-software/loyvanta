@@ -1,37 +1,25 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import AuthFrame from "../components/portal/AuthFrame";
+import PlazaSelect from "../components/portal/PlazaSelect";
 import { card, field, fieldLabel, primaryButton, textLink } from "../components/portal/styles";
 import SessionNotice from "../components/SessionNotice";
 import { loginErrorMessage } from "../lib/loginError";
 import { apiFetch, MEMBER_TOKEN_KEY, setToken } from "../lib/api";
-import { preferredPlaza, rememberPlaza, usePublicPlazas } from "../lib/plaza";
+import { useMemberNotice } from "../lib/memberNotice";
+import { rememberPlaza, withPlaza } from "../lib/plaza";
 
 export default function MemberLoginPage() {
   const router = useRouter();
-  const plazas = usePublicPlazas();
+  const signUpOpen = useMemberNotice().state === "open";
   const [plazaSlug, setPlazaSlug] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [unavailable, setUnavailable] = useState(false);
-
-  // Preselecciona la plaza de `?plaza=` o la última usada, si sigue disponible; con una sola plaza, esa.
-  useEffect(() => {
-    const list = plazas.plazas;
-    if (!list) return;
-    const preferred = preferredPlaza();
-    // La plaza de `?plaza=` o la recordada ya no está en la lista (suspendida o dada de baja):
-    // se avisa y no se preselecciona otra, aunque solo haya una; la persona elige.
-    const gone = !!preferred && !list.some((p) => p.slug === preferred);
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- la lista llega de la API
-    setUnavailable(gone);
-    const match = gone ? undefined : list.find((p) => p.slug === preferred) ?? (list.length === 1 ? list[0] : undefined);
-    if (match) setPlazaSlug((current) => current || match.slug);
-  }, [plazas.plazas]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -65,42 +53,7 @@ export default function MemberLoginPage() {
         <SessionNotice />
 
         <div className="mt-6 space-y-4">
-          <div>
-            <label htmlFor="login-plaza" className={fieldLabel}>Plaza</label>
-            <select
-              id="login-plaza"
-              value={plazaSlug}
-              onChange={(e) => {
-                setPlazaSlug(e.target.value);
-                if (e.target.value) setUnavailable(false);
-              }}
-              disabled={!plazas.plazas || plazas.plazas.length === 0}
-              aria-describedby={unavailable ? "login-plaza-unavailable" : undefined}
-              className={field}
-            >
-              <option value="">{plazas.plazas ? "Elige tu plaza" : "Cargando plazas…"}</option>
-              {plazas.plazas?.map((p) => (
-                <option key={p.slug} value={p.slug}>
-                  {p.city ? `${p.name} · ${p.city}` : p.name}
-                </option>
-              ))}
-            </select>
-            {unavailable && (
-              <p id="login-plaza-unavailable" role="status" className="mt-1 text-body-md text-lv-error">
-                La plaza que elegiste ya no está disponible. Elige otra o comunícate con la administración de tu plaza.
-              </p>
-            )}
-            {plazas.plazas?.length === 0 && (
-              <p role="status" className="mt-1 text-body-md text-lv-on-surface-variant">Todavía no hay plazas disponibles.</p>
-            )}
-            {plazas.failed && (
-              <p role="alert" className="mt-1 text-body-md text-lv-error">
-                No pudimos cargar las plazas.{" "}
-                <button type="button" onClick={plazas.reload} className={`${textLink} underline`}>Reintentar</button>
-              </p>
-            )}
-            <p className="mt-1 text-body-md text-lv-on-surface-variant">Tu cuenta y tus puntos son de la plaza donde te registraste.</p>
-          </div>
+          <PlazaSelect value={plazaSlug} onChange={setPlazaSlug} hint="Tu cuenta y tus puntos son de la plaza donde te registraste." />
           <div>
             <label htmlFor="login-email" className={fieldLabel}>Correo</label>
             <input
@@ -131,6 +84,12 @@ export default function MemberLoginPage() {
           >
             {loading ? "Ingresando..." : "Ingresar"}
           </button>
+          {signUpOpen && (
+            <p className="text-center text-body-md text-lv-on-surface-variant">
+              ¿Aún no eres socio?{" "}
+              <Link href={withPlaza("/miembro/registro", plazaSlug)} className={textLink}>Crea tu cuenta gratis</Link>
+            </p>
+          )}
         </div>
       </form>
     </AuthFrame>

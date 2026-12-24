@@ -79,20 +79,19 @@ test("de la plaza nueva al cupón usado en caja", async ({ browser, request }) =
   const email = "socia.recorrido@demo.com";
   let code = "";
   await test.step("la socia se registra, hace check-in y ve su código", async () => {
-    // El registro y el check-in son de la app móvil: aquí se usan las mismas peticiones.
-    const registered = await request.post(`${E2E_API_URL}/auth/register`, {
-      data: { plazaSlug: "plaza-recorrido", name: "Renata Recorrido", email, password: PASSWORD },
-    });
-    expect(registered.status()).toBe(201);
-    const headers = { Authorization: `Bearer ${(await registered.json()).token}` };
+    await member.goto("/miembro/registro?plaza=plaza-recorrido");
+    await expect(member.getByLabel("Plaza")).toHaveValue("plaza-recorrido");
+    await member.getByLabel("Nombre completo").fill("Renata Recorrido");
+    await member.getByLabel("Correo").fill(email);
+    await member.getByLabel(/^Contraseña/).fill(PASSWORD);
+    await member.getByLabel("Tengo 18 años o más.").check();
+    const registered = member.waitForResponse(/\/auth\/register$/);
+    await member.getByRole("button", { name: "Crear cuenta" }).click();
+    // El check-in es de la app móvil: aquí se usa la misma petición.
+    const headers = { Authorization: `Bearer ${(await (await registered).json()).token}` };
     const checkin = await (await request.post(`${E2E_API_URL}/points/checkin`, { headers, data: HERE })).json();
     expect(checkin).toMatchObject({ checkedIn: true, store: { name: "Café Recorrido" } });
 
-    await member.goto("/miembro?plaza=plaza-recorrido");
-    await expect(member.getByLabel("Plaza")).toHaveValue("plaza-recorrido");
-    await member.getByLabel("Correo").fill(email);
-    await member.getByLabel("Contraseña").fill(PASSWORD);
-    await member.getByRole("button", { name: "Ingresar" }).click();
     await expect(member.getByRole("heading", { name: "Hola, Renata" })).toBeVisible();
     await member.getByRole("link", { name: "Perfil" }).first().click();
     code = (await member.getByText(/^EV-\d{4}-[A-Z0-9]{3}$/).first().textContent())!.trim();

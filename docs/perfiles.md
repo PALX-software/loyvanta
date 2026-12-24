@@ -34,7 +34,7 @@ Loyvanta
 
 | Perfil | Entra en | Quién crea la cuenta |
 |---|---|---|
-| Socio | App móvil o `/miembro` | La propia persona, en la app móvil |
+| Socio | App móvil o `/miembro` | La propia persona, en la app móvil o en `/miembro/registro` |
 | Locatario | `/comercio` | La plaza o el equipo de Loyvanta, con contraseña temporal |
 | Plaza | `/admin` | El equipo de Loyvanta, con contraseña temporal |
 | Equipo de Loyvanta | `/superadmin` | Por línea de comandos, con segundo factor obligatorio |
@@ -100,5 +100,7 @@ se conservan para no romper enlaces ni datos.
 
 ## Lo que todavía falta
 
-- **Registro de socios en la web.** `/miembro` solo permite entrar; la cuenta se crea en la app móvil.
+- **Aviso de privacidad para socios.** La página y la constancia de versión están construidas y cerradas
+  (`MEMBER_NOTICE_VERSION`, ver `DEPLOYMENT.md`). Mientras no se publique, `/miembro/registro` tampoco se abre
+  y la cuenta se crea en la app móvil.
 - **Activar el cobro a locatarios y plazas.** Está construido, pero apagado; hoy se contrata por cotización.

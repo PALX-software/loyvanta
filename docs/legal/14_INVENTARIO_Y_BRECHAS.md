@@ -27,10 +27,10 @@ Revisión estática sobre `c63e1e9`. No acredita despliegue, contratación con p
 ## Brechas verificables
 
 1. El aviso en `web/app/aviso-de-privacidad/page.tsx` es para el formulario de demo. No cubre integralmente cuentas, movimientos, ubicación, suscripciones ni consultas.
-2. El registro revisado acepta plaza, nombre, correo y contraseña, sin evidencia de términos o versión de aviso en User. Lead registra fecha de aceptación, pero no versión.
+2. El registro revisado acepta plaza, nombre, correo y contraseña, y ahora guarda en User la versión del aviso para socios y su fecha, cuando está publicado; sigue sin evidencia de aceptación de términos. Lead registra fecha de aceptación, pero no versión.
 3. Al construir el cobro a locatarios y plazas: el checkout existente, hoy cerrado, no guarda versión contractual ni autorización separada en el esquema local. No confundir autenticación con aceptación de condiciones.
 4. También para ese cobro: no se identificó un mecanismo local de aviso previo a la renovación. Verificar los servicios de los proveedores antes de concluir que ningún aviso existe.
-5. El socio puede eliminar su cuenta (`docs/perfiles.md`, "Baja de un socio"). No se localizó una política ejecutable de conservación para todos los modelos. Cancelar Elite solo atiende la suscripción.
+5. El socio puede eliminar su cuenta (`docs/perfiles.md`, "Baja de un socio"). La conservación de cuentas de socio y de sus preguntas al Asistente tiene una tarea, apagada (`server/src/lib/memberRetention.ts`); los demás modelos siguen sin política ejecutable. Cancelar Elite solo atiende la suscripción.
 6. `docs/operacion/leads.md` establece purga mensual y 12 meses, pero requiere operador y bitácora; el código por sí solo no prueba que se ejecute. No generalizar 12 meses a todo el producto.
 7. La asignación de responsabilidad plaza/comercio/operador, la entrega de recompensas y las reglas de salida requieren contrato; no se deducen de los nombres de roles técnicos.
 8. El código confirma reglas de puntos. El titular decidió que los socios no pagan nada. El código no resuelve por sí mismo RFC, contratos de clientes, elegibilidad de menores o precio comercial B2B.

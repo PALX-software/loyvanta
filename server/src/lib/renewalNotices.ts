@@ -1,7 +1,7 @@
 import { BusinessSubscription, Prisma } from "@prisma/client";
 import { syncBusinessSubscription } from "./businessBilling";
 import { BusinessPlanId, PLAN_NAMES } from "./businessPlans";
-import { escapeHtml, isMailConfigured, Mail, sendMail } from "./mail";
+import { isMailConfigured, longDate, Mail, mailBody, sendMail } from "./mail";
 import { prisma } from "./prisma";
 
 // Aviso de cada renovación automática de Loyvanta Elite, para que quien paga pueda cancelar antes
@@ -73,8 +73,6 @@ async function claim(sub: BusinessSubscription, renewsAt: Date, recipients: stri
   });
 }
 
-const longDate = (date: Date) =>
-  date.toLocaleDateString("es-MX", { day: "numeric", month: "long", year: "numeric", timeZone: "America/Mexico_City" });
 const pesos = (cents: number) =>
   `$${(cents / 100).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MXN`;
 
@@ -87,17 +85,9 @@ export function renewalMail(input: { plan: string; period: string; amountCents: 
     `Ese día Mercado Pago cobrará ${pesos(input.amountCents)}, IVA incluido, por ${input.period === "ANNUAL" ? "un año" : "un mes"} más. Si quieres continuar, no tienes que hacer nada.`,
     `Si no quieres renovar, cancela antes de esa fecha desde tu portal, sin penalización.${input.keptUntil ? ` Conservas el plan hasta el ${longDate(input.keptUntil)}.` : ""}`,
   ];
-  const help = "¿Tienes dudas? Escríbenos a hola@loyvanta.com.mx.";
   return {
     subject: `Tu ${plan} de Loyvanta se renueva el ${date}`,
-    text: [...lines, `Ver o cancelar tu plan: ${url}`, help].join("\n\n"),
-    html: `<!doctype html><html lang="es"><body style="margin:0;padding:24px;background:#f8faf8;font-family:Arial,sans-serif;font-size:16px;line-height:1.5;color:#191c1b">
-<div style="max-width:560px;margin:0 auto;padding:24px;background:#ffffff;border:1px solid #c0c9c3;border-radius:12px">
-<p style="margin:0 0 16px;font-size:20px;font-weight:bold;color:#003925">Loyvanta</p>
-${lines.map((line) => `<p style="margin:0 0 16px">${escapeHtml(line)}</p>`).join("\n")}
-<p style="margin:0 0 16px"><a href="${escapeHtml(url)}" style="display:inline-block;padding:12px 20px;background:#003925;color:#ffffff;text-decoration:none;border-radius:8px">Ver o cancelar mi plan</a></p>
-<p style="margin:0;font-size:14px;color:#404944">${escapeHtml(help)}</p>
-</div></body></html>`,
+    ...mailBody(lines, { label: "Ver o cancelar mi plan", url }),
   };
 }
 

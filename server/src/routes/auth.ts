@@ -4,6 +4,7 @@ import { randomInt } from "crypto";
 import { Router } from "express";
 import { z } from "zod";
 import { validationErrorBody } from "../lib/validationError";
+import { memberNoticeVersion } from "../lib/memberNotice";
 import { isReservedEmail } from "../lib/memberAccount";
 import { prisma } from "../lib/prisma";
 import { AuthedRequest, PLAZA_SUSPENDED_BODY, requireAuth, requireRole, signAuthToken } from "../middleware/auth";
@@ -19,7 +20,13 @@ const registerSchema = z.object({
   name: z.string().min(2),
   email: z.string().email().refine((email) => !isReservedEmail(email), "Escribe un correo válido."),
   password: z.string().min(6),
+  // Required only once the member privacy notice is published (memberNoticeVersion).
+  noticeVersion: z.string().max(20).optional(),
+  adult: z.boolean().optional(),
 });
+
+const NOTICE_REQUIRED = { error: "Actualiza la app o vuelve a cargar la página para ver el aviso de privacidad vigente.", code: "NOTICE_REQUIRED" };
+const ADULT_REQUIRED = { error: "Para registrarte debes tener al menos 18 años.", code: "ADULT_REQUIRED" };
 
 const CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 function generateMemberCode() {
@@ -44,7 +51,10 @@ router.post("/register", registerRateLimit, async (req, res) => {
   if (!parsed.success) {
     return res.status(400).json(validationErrorBody(parsed.error));
   }
-  const { plazaSlug, name, email, password } = parsed.data;
+  const { plazaSlug, name, email, password, noticeVersion, adult } = parsed.data;
+  const notice = memberNoticeVersion();
+  if (notice && noticeVersion !== notice) return res.status(400).json(NOTICE_REQUIRED);
+  if (notice && !adult) return res.status(400).json(ADULT_REQUIRED);
 
   // Only plazas listed in GET /public/plazas accept new members.
   const plaza = await prisma.plaza.findFirst({ where: { slug: plazaSlug, status: "ACTIVE" }, select: PUBLIC_PLAZA_SELECT });
@@ -64,7 +74,10 @@ router.post("/register", registerRateLimit, async (req, res) => {
   for (let attempt = 0; ; attempt++) {
     try {
       user = await prisma.user.create({
-        data: { plazaId: plaza.id, name, email, passwordHash, memberCode: generateMemberCode(), validUntil },
+        data: {
+          plazaId: plaza.id, name, email, passwordHash, memberCode: generateMemberCode(), validUntil,
+          ...(notice ? { privacyNoticeVersion: notice, privacyNoticeAt: new Date() } : {}),
+        },
       });
       break;
     } catch (err) {

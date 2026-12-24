@@ -414,8 +414,6 @@ def incremental_sql(name):
     raw = applied[-1][1]
     previous = [n for n, _ in applied[:-1]]
     tables = created_tables(raw)
-    if not tables:
-        raise SystemExit("La migración no crea tablas; este modo solo cubre tablas nuevas")
     unknown = sorted(set(tables) - set(GRANTS))
     if unknown:
         raise SystemExit(f"Tablas sin entrada en GRANTS: {unknown}")
@@ -425,6 +423,10 @@ def incremental_sql(name):
     checksum = hashlib.sha256(raw).hexdigest()
     all_exist = " AND ".join(f"to_regclass('loyvanta.\"{t}\"') IS NOT NULL" for t in tables)
     none_exist = " AND ".join(f"to_regclass('loyvanta.\"{t}\"') IS NULL" for t in tables)
+    if not tables:
+        # Solo cambia tablas que ya existen: manda el registro. Repetirla sin él fallaría al
+        # agregar columnas que ya están, y la transacción se revierte.
+        all_exist = none_exist = "true"
     prev = ",".join(f"'{n}'" for n in previous)
     p = [f"""-- Migración incremental {name} para el proyecto Supabase dedicado de Loyvanta.
 -- Generado con: python3 infra/supabase/dedicated-setup.py --incremental {name}
@@ -475,7 +477,8 @@ END $policy$;""")
     if "SuperAdmin" in tables:
         p.append(guard_sql())
     revokes = "\n".join(f'    REVOKE ALL ON loyvanta."{t}" FROM anon, authenticated;' for t in tables)
-    p.append(f"""DO $$ BEGIN
+    if tables:
+        p.append(f"""DO $$ BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
 {revokes}
   END IF;

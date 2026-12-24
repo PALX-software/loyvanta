@@ -30,14 +30,16 @@ export async function lockOpenAccount(tx: Prisma.TransactionClient, userId: stri
 /**
  * Closes a member's account for good: removes name, e-mail, code, password, balance and
  * assistant conversations, cancels unused coupons and ends every session. The same e-mail can
- * register again and starts from zero. Returns false if it was already closed.
+ * register again and starts from zero. Returns false if it was already closed,
+ * or if the account no longer matches `stillApplies` (it was used in the meantime).
  */
-export async function closeMemberAccount(plazaId: string, userId: string) {
+export async function closeMemberAccount(plazaId: string, userId: string, stillApplies?: Prisma.UserWhereInput) {
   return prisma.$transaction(
     async (tx) => {
       // Same order as a purchase: its lock first, then the member's row.
       await lockMemberPurchases(tx, userId);
       if (!(await lockOpenAccount(tx, userId))) return false;
+      if (stillApplies && !(await tx.user.count({ where: { AND: [{ id: userId }, stillApplies] } }))) return false;
       // Members are not charged any more, but a subscription from before could still renew, and the
       // payment provider keeps the name and e-mail of its customer: support closes both first.
       const charging = await tx.user.findFirst({

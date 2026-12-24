@@ -56,3 +56,6 @@ function totp(secret: string, now = Date.now()) {
 }
 
 export const superadminCode = () => totp(DEMO_TOTP_SECRET);
+
+/** Lo que exige el registro con el aviso para socios publicado (playwright.config.ts). */
+export const NOTICE = { noticeVersion: "2026-12-24", adult: true };

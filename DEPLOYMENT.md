@@ -288,10 +288,27 @@ El Dockerfile está fuera del directorio raíz (`../../server/Dockerfile`). Si W
 | API | `BUSINESS_TERMS_VERSION` / `BUSINESS_TERMS_URL` | Versión y página (HTTPS) de las condiciones de contratación publicadas. Obligatorias con `BUSINESS_BILLING=on`. |
 | API | `SMTP_URL` / `MAIL_FROM` | Servidor (`smtps://` o `smtp://` con STARTTLS) y remitente del correo saliente. Sin las dos no se envía nada. Obligatorias con `BUSINESS_BILLING=on`. `SMTP_URL` es un secreto. |
 | API | `JOBS_SECRET` | Secreto de la tarea diaria que avisa las renovaciones. Obligatorio con `BUSINESS_BILLING=on`. |
+| API | `MEMBER_NOTICE_VERSION` | Publica el aviso de privacidad para socios y abre el registro en la web. Debe ser la fecha del texto (`NOTICE_TEXT_VERSION` en `web/app/lib/memberNotice.ts`). Sin definir: cerrados. |
+| API | `MEMBER_RETENTION` | `on` activa la eliminación por antigüedad de cuentas y preguntas de socios. Necesita correo y `JOBS_SECRET`. |
 | API | `MERCADOPAGO_WEBHOOK_SECRET` | Clave secreta de las notificaciones (webhooks) de Mercado Pago; obligatoria si hay access token. Secreto. |
 | API | `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | No configurar todavía (el cobro a socios está cerrado). El webhook necesita los tres eventos de la sección de Stripe. Secretos. |
 
 Stripe y el asistente permanecen deshabilitados mientras no existan claves configuradas de forma segura. Los proveedores de imágenes local y Supabase están implementados. Antes de usar el proveedor Supabase, completa la configuración y las pruebas reales de [Storage privado](infra/supabase/storage-setup.md). El frontend mantiene las URLs `/uploads/<nombre>` y nunca recibe credenciales de Storage.
+
+## Aviso de privacidad para socios, registro en la web y conservación
+
+La página `/aviso-de-privacidad/socios` y el registro `/miembro/registro` están construidos y **cerrados**. Antes de desplegar esta versión de la API, aplica `infra/supabase/migrations-manual/20261230000000_member_notice.sql` (rol `postgres`, primero en desarrollo y luego en producción).
+
+Para publicarlos, con autorización expresa del titular:
+
+1. Texto revisado por una persona abogada. Si cambia, actualiza también `NOTICE_TEXT_VERSION` y publica la web.
+2. La plaza no puede leer las preguntas al Asistente: el texto dice que solo ve totales. Comprueba que ese cambio ya está desplegado.
+3. Define `MEMBER_NOTICE_VERSION` con esa misma fecha en Cloud Run. Desde ese momento la API exige a cada registro nuevo la versión del aviso y la confirmación de 18 años, y las guarda en `User`. Las versiones de la app anteriores a este cambio ya no podrán registrar cuentas: publica antes la nueva.
+4. Enciende la conservación: el aviso promete los plazos, así que no lo publiques sin poder cumplirlos. Con el correo y `JOBS_SECRET` configurados (pasos de Loyvanta Elite, punto 5), define `MEMBER_RETENTION=on` y crea otra tarea diaria igual a la de renovaciones con `/jobs/member-retention`.
+
+La tarea borra las preguntas de socios de más de 12 meses; avisa por correo a quien lleva 24 meses sin entrar, comprar ni hacer check-in, y 30 días después elimina la cuenta como en una baja. En los registros, `[conservacion]` marca lo que hay que revisar a mano. Los socios de plazas que no están activas se saltan.
+
+Cambio de texto: con una versión nueva, los registros nuevos guardan esa versión. A quien ya tenía cuenta se le avisa aparte; todavía no hay un aviso dentro de la app.
 
 ## Loyvanta Elite: cobro a locatarios y plazas
 

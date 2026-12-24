@@ -1,6 +1,18 @@
 # Aviso integral de privacidad de Loyvanta
 
-**Borrador 0.2, no publicado.** Contrastado estáticamente con el repositorio `c63e1e9`. Completar contratos, retención y configuración real antes de adoptarlo. El aviso del formulario de demo conserva su alcance separado; este texto cubre la aplicación.
+**Borrador 0.2, no publicado.**
+
+> **Socios.** El aviso de las cuentas de socio ya tiene texto propio, con las siete decisiones que José Luis aceptó el 24 de diciembre de 2026: `web/app/aviso-de-privacidad/socios/MemberNotice.tsx`. Está cerrado hasta la revisión legal y se publica con `MEMBER_NOTICE_VERSION` (`DEPLOYMENT.md`). Este documento queda como base para lo que falta: representantes, locatarios, datos fiscales y pagos.
+
+| Decisión para socios | Acordado |
+|---|---|
+| Responsable | Solo Loyvanta. Debe coincidir con el contrato de cada plaza |
+| Edad mínima | 18 años, confirmada al registrarse |
+| Conservación | Cuenta: 24 meses sin uso, aviso por correo y 30 días para entrar. Preguntas al Asistente: 12 meses |
+| Baja | En la app, en la web y por correo |
+| Asistente | Se dice que es automático y que lo procesa un proveedor en Estados Unidos, sin su marca |
+| Publicidad | No se envía |
+| Contacto | Domicilio publicado y hola@loyvanta.com.mx; contesta José Luis |
 
 ## Responsable y alcance
 
