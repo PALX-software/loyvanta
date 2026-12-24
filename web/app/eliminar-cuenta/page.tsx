@@ -39,7 +39,7 @@ export default function EliminarCuenta() {
           <ul className="list-disc space-y-1 pl-6 text-body-md text-lv-on-surface-variant">
             <li>Se borran tu nombre, tu correo, tu código de socio, tu contraseña y tus conversaciones con el Asistente.</li>
             <li>Pierdes tus puntos y tus cupones sin usar. No se puede deshacer.</li>
-            <li>Tus compras y canjes se conservan sin tu nombre ni tu correo, para los totales de la plaza.</li>
+            <li>Tus compras, visitas y canjes, y las alertas de compras atípicas, se conservan sin tu nombre ni tu correo, para los totales y la seguridad de la plaza.</li>
             <li>Si tienes cuenta en más de una plaza, cada una se elimina por separado.</li>
           </ul>
         </section>

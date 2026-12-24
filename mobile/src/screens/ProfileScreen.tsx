@@ -31,7 +31,12 @@ export default function ProfileScreen() {
   );
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+    <ScrollView
+      style={styles.screen}
+      contentContainerStyle={styles.content}
+      keyboardShouldPersistTaps="handled"
+      automaticallyAdjustKeyboardInsets
+    >
       <Card style={styles.identity}>
         <Initial name={user?.name ?? ""} size={56} strong />
         <View style={styles.flex}>

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { validationErrorBody } from "../lib/validationError";
 import { hasProFeatures } from "../lib/businessBilling";
 import { DAILY_LIMIT_MESSAGE, DailyLimitError, plazaWeekdayAndHour, recordLimitAlert } from "../lib/fraud";
+import { ClosedAccountError } from "../lib/memberAccount";
 import { awardLedgerId, awardPoints, BalanceLimitError, InactiveStoreError, MAX_POINTS } from "../lib/points";
 import { plazaOf, scoped, TenantClient } from "../lib/tenant";
 import { expiresAtSchema } from "../lib/expiry";
@@ -11,6 +12,7 @@ import { imageUrlSchema } from "../lib/imageStorage";
 import { requireImageUploads, saveUpload, upload } from "../lib/upload";
 import { AuthedRequest, requireRole, STORE_INACTIVE_BODY } from "../middleware/auth";
 
+const MEMBER_NOT_FOUND_BODY = { error: "Socio no encontrado", code: "MEMBER_NOT_FOUND" };
 const router = Router();
 router.use(requireRole("retailer"));
 
@@ -257,7 +259,7 @@ router.post("/points/award", async (req: AuthedRequest, res) => {
   }
 
   if (!store.active) return res.status(403).json(STORE_INACTIVE_BODY);
-  if (!member) return res.status(404).json({ error: "Socio no encontrado", code: "MEMBER_NOT_FOUND" });
+  if (!member) return res.status(404).json(MEMBER_NOT_FOUND_BODY);
 
   const pointsEarned = Math.round(amountSpent * store.pointsPerUnit);
   if (!Number.isSafeInteger(pointsEarned) || pointsEarned > MAX_POINTS) {
@@ -284,6 +286,7 @@ router.post("/points/award", async (req: AuthedRequest, res) => {
     });
   } catch (err) {
     if (err instanceof InactiveStoreError) return res.status(403).json(STORE_INACTIVE_BODY);
+    if (err instanceof ClosedAccountError) return res.status(404).json(MEMBER_NOT_FOUND_BODY);
     if (err instanceof DailyLimitError) {
       // Nothing was credited; leave a trace for the plaza's review (ids only).
       // A failure to record the alert must not hide the limit from the cashier.

@@ -1,6 +1,8 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { recordRun } from "../src/assistant/runs";
 import type { AgentResult } from "../src/assistant/agent";
+import { ClosedAccountError } from "../src/lib/memberAccount";
+import { awardPoints } from "../src/lib/points";
 import { prisma } from "../src/lib/prisma";
 import { api, bearer, createAdmin, createPlaza, createRetailer, createStore, registerUser, resetDb, TEST_PLAZA_ID, TEST_PLAZA_SLUG } from "./helpers";
 
@@ -78,6 +80,10 @@ describe("baja de cuenta del socio", () => {
     await prisma.subscription.create({ data: { userId, provider: "MERCADOPAGO", status: "ACTIVE" } });
     expect((await close(token).expect(409)).body.code).toBe("OPEN_SUBSCRIPTION");
     await prisma.subscription.updateMany({ data: { status: "CANCELED" } });
+    // El proveedor conserva el nombre y el correo de su cliente: lo cierra soporte.
+    await prisma.user.update({ where: { id: userId }, data: { stripeCustomerId: "cus_1" } });
+    expect((await close(token).expect(409)).body.code).toBe("OPEN_SUBSCRIPTION");
+    await prisma.user.update({ where: { id: userId }, data: { stripeCustomerId: null } });
     await close(token).expect(200);
   });
 
@@ -88,5 +94,24 @@ describe("baja de cuenta del socio", () => {
     expect(statuses.every((s) => s === 200 || s === 401 || s === 400)).toBe(true);
     await recordRun({ role: "user", actorId: userId, plazaId: TEST_PLAZA_ID }, "Soy Ana", run);
     expect(await prisma.assistantRun.findFirstOrThrow()).toMatchObject({ question: "", reply: "", costUsd: 0.01 });
+  });
+
+  it("una compra o visita que iba en camino no acredita puntos a una cuenta eliminada", async () => {
+    const { token, userId } = await registerUser();
+    const store = await createStore();
+    await close(token).expect(200);
+    const purchase = { storeId: store.id, amountSpent: 100, purchase: true };
+    await expect(awardPoints(TEST_PLAZA_ID, userId, 100, "Compra en tienda", purchase)).rejects.toBeInstanceOf(ClosedAccountError);
+    await expect(awardPoints(TEST_PLAZA_ID, userId, 10, "Visita", { storeId: store.id })).rejects.toBeInstanceOf(ClosedAccountError);
+    expect(await prisma.pointsTransaction.count()).toBe(0);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: userId } })).points).toBe(0);
+  });
+
+  it("nadie se registra con el dominio reservado de las cuentas eliminadas", async () => {
+    const data = { plazaSlug: TEST_PLAZA_SLUG, name: "Ana", password: "secret123" };
+    for (const email of ["x@cuenta-eliminada.invalid", "x@Cuenta-Eliminada.INVALID"]) {
+      await api().post("/auth/register").send({ ...data, email }).expect(400);
+    }
+    expect(await prisma.user.count()).toBe(0);
   });
 });

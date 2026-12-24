@@ -28,6 +28,7 @@ export default function CloseAccount() {
     e.preventDefault();
     if (pending) return;
     if (!password) return setError("Escribe tu contraseña para confirmar.");
+    const retrying = error === UNKNOWN;
     setError(null);
     setPending(true);
     try {
@@ -35,10 +36,12 @@ export default function CloseAccount() {
         method: "DELETE",
         body: JSON.stringify({ password }),
         signal: AbortSignal.timeout(20000),
+        outcomeUnknown: retrying,
       });
       setClosed(true);
     } catch (err) {
       setError(err instanceof ApiError && err.status < 500 ? err.message : UNKNOWN);
+      dialog.current?.querySelector("input")?.focus();
     } finally {
       setPending(false);
     }
@@ -56,6 +59,9 @@ export default function CloseAccount() {
         ref={dialog}
         aria-labelledby={titleId}
         onCancel={(event) => { event.preventDefault(); dismiss(); }}
+        // El segundo Escape cierra el diálogo aunque se cancele el primero: la baja en curso no se oculta.
+        onKeyDown={(event) => { if (event.key === "Escape" && pending) event.preventDefault(); }}
+        onClose={() => { if (pending || closed) dialog.current?.showModal(); }}
         className="m-auto w-[calc(100%-2rem)] max-w-md rounded-lv-xl bg-lv-surface-container-lowest p-6 text-left text-lv-on-surface shadow-xl backdrop:bg-lv-primary-dark/60"
       >
         {closed ? (
@@ -72,7 +78,7 @@ export default function CloseAccount() {
               <li>Pierdes tus puntos y tus cupones sin usar.</li>
               <li>Tus compras se conservan sin tu nombre ni tu correo, para los totales de la plaza.</li>
             </ul>
-            <TextField label="Escribe tu contraseña para confirmar" type="password" autoComplete="current-password" value={password} onChange={setPassword} disabled={pending} className="mt-5" />
+            <TextField label="Escribe tu contraseña para confirmar" type="password" autoComplete="current-password" value={password} onChange={setPassword} readOnly={pending} className="mt-5" />
             {error && <p role="alert" className="mt-3 text-body-md text-lv-error">{error}</p>}
             <div className="mt-5 flex flex-wrap gap-3">
               <button type="button" disabled={pending} onClick={dismiss} className={outlineButton}>Conservar mi cuenta</button>

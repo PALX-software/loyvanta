@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { api, isNoResponse, serverMessage } from "../api/client";
+import { api, isNoResponse, isUnauthorized, serverMessage } from "../api/client";
 import { notify } from "../lib/dialogs";
 import { colors, spacing, text } from "../theme";
 import { Button, Card, Field, Notice, TextLink } from "./ui";
@@ -26,11 +26,17 @@ export default function CloseAccount({ onClosed }: { onClosed: () => Promise<voi
       setError("Escribe tu contraseña para confirmar.");
       return;
     }
+    const retrying = error === UNKNOWN;
     setError(null);
     setPending(true);
     try {
       await api.delete("/member/account", { data: { password } });
     } catch (e) {
+      // El primer intento quedó sin confirmar y la sesión ya no existe: esta pantalla se cierra.
+      if (retrying && isUnauthorized(e)) {
+        notify("Tu sesión se cerró", "Intenta entrar de nuevo: si ya no puedes, tu cuenta se eliminó.");
+        return;
+      }
       setError(isNoResponse(e) ? UNKNOWN : serverMessage(e) ?? UNKNOWN);
       setPending(false);
       return;

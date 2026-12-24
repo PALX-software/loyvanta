@@ -27,7 +27,7 @@ router.delete("/", accountCloseRateLimit, async (req: AuthedRequest, res) => {
   } catch (err) {
     if (!(err instanceof OpenSubscriptionError)) throw err;
     return res.status(409).json({
-      error: "Tienes una suscripción anterior sin cerrar. Escribe a hola@loyvanta.com.mx para cancelarla y eliminar tu cuenta.",
+      error: "Tu cuenta tiene un cobro anterior sin cerrar. Escribe a hola@loyvanta.com.mx para cerrarlo y eliminar tu cuenta.",
       code: "OPEN_SUBSCRIPTION",
     });
   }

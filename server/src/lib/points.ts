@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { eliteWhere, isEliteNow, notEliteWhere } from "./elite";
 import { Prisma } from "@prisma/client";
 import { assertWithinDailyLimits, lockMemberPurchases, recordPurchaseAlerts } from "./fraud";
+import { ClosedAccountError, lockOpenAccount } from "./memberAccount";
 import { prisma } from "./prisma";
 import { tierForPoints } from "./tiers";
 
@@ -111,6 +112,8 @@ export async function awardPointsInTx(
     // error below (replay or "Ticket ya registrado"), never a limit error, and never count twice.
     if (id && (await tx.pointsTransaction.findUnique({ where: { id }, select: { id: true } }))) checkLimits = false;
   }
+  // The member may have closed the account since the caller read it: nothing is credited to it.
+  if (!(await lockOpenAccount(tx, userId))) throw new ClosedAccountError();
   // Taken after the lock: the day and window are those of the moment the purchase lands.
   const now = new Date();
   const credited = await creditBalance(tx, plazaId, userId, amount, purchase);

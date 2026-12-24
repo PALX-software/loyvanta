@@ -4,6 +4,7 @@ import { validationErrorBody } from "../lib/validationError";
 import { AuthedRequest, requireRole } from "../middleware/auth";
 import { distanceMeters } from "../lib/geo";
 import { awardPointsInTx, BalanceLimitError } from "../lib/points";
+import { ClosedAccountError } from "../lib/memberAccount";
 import { prisma } from "../lib/prisma";
 import { plazaOf, scoped } from "../lib/tenant";
 
@@ -69,6 +70,7 @@ router.post("/checkin", requireRole("user"), async (req: AuthedRequest, res) => 
       return awardPointsInTx(tx, plazaId, userId, earned, CHECKIN_DESCRIPTION, { storeId });
     });
   } catch (err) {
+    if (err instanceof ClosedAccountError) return res.status(401).json({ error: "Tu sesión terminó. Vuelve a iniciar sesión." });
     if (err instanceof BalanceLimitError) {
       return res.status(409).json({ error: "El saldo excedería el límite permitido", code: "BALANCE_LIMIT" });
     }

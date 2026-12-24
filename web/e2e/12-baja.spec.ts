@@ -27,6 +27,29 @@ test("un socio elimina su cuenta desde su perfil", async ({ page, request }) => 
   await expect(page.getByRole("alert").filter({ hasText: "Correo o contraseña incorrectos" })).toBeVisible();
 });
 
+test("Escape no oculta una baja en curso y, si no se confirma, se puede reintentar", async ({ page }) => {
+  await login(page, "miembro");
+  await page.goto("/miembro/dashboard/perfil");
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(/\/member\/account$/, async (route) => {
+    if (route.request().method() !== "DELETE") return route.fallback();
+    await held;
+    await route.abort();
+  });
+  await page.getByRole("button", { name: "Eliminar mi cuenta" }).click();
+  const dialog = page.getByRole("dialog", { name: "¿Eliminar tu cuenta?" });
+  const password = dialog.getByLabel("Escribe tu contraseña para confirmar");
+  await password.fill("cualquiera");
+  await password.press("Enter");
+  await expect(dialog.getByRole("button", { name: "Eliminando…" })).toBeVisible();
+  for (let i = 0; i < 3; i++) await page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+  release();
+  await expect(dialog.getByRole("alert")).toContainText("No pudimos confirmar si tu cuenta se eliminó");
+  await expect(password).toBeFocused();
+});
+
 test("la página pública explica cómo eliminar la cuenta", async ({ page }) => {
   await page.goto("/eliminar-cuenta");
   await expect(page.getByRole("heading", { level: 1, name: "Eliminar tu cuenta de socio" })).toBeVisible();

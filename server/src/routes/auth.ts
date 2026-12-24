@@ -4,6 +4,7 @@ import { randomInt } from "crypto";
 import { Router } from "express";
 import { z } from "zod";
 import { validationErrorBody } from "../lib/validationError";
+import { isReservedEmail } from "../lib/memberAccount";
 import { prisma } from "../lib/prisma";
 import { AuthedRequest, PLAZA_SUSPENDED_BODY, requireAuth, signAuthToken } from "../middleware/auth";
 import { loginRateLimit, plazaSlugOf, registerRateLimit } from "../lib/authRateLimit";
@@ -15,7 +16,7 @@ const router = Router();
 const registerSchema = z.object({
   plazaSlug: slugSchema,
   name: z.string().min(2),
-  email: z.string().email(),
+  email: z.string().email().refine((email) => !isReservedEmail(email), "Escribe un correo válido."),
   password: z.string().min(6),
 });
 

@@ -12,7 +12,14 @@ const CLOSED_EMAIL_DOMAIN = "@cuenta-eliminada.invalid";
 /** Members with an open account: use it wherever members are counted. */
 export const OPEN_ACCOUNT = { NOT: { email: { endsWith: CLOSED_EMAIL_DOMAIN } } } satisfies Prisma.UserWhereInput;
 
+/** The account may still have an old subscription, or a customer record at the payment provider. */
 export class OpenSubscriptionError extends Error {}
+
+/** The account was closed while the operation was on its way. */
+export class ClosedAccountError extends Error {}
+
+/** Nobody can register with the domain that marks closed accounts. */
+export const isReservedEmail = (email: string) => email.toLowerCase().endsWith(CLOSED_EMAIL_DOMAIN);
 
 /** Whether the account is still open. Locks its row, so it cannot be closed until `tx` ends. */
 export async function lockOpenAccount(tx: Prisma.TransactionClient, userId: string) {
@@ -31,12 +38,14 @@ export async function closeMemberAccount(plazaId: string, userId: string) {
       // Same order as a purchase: its lock first, then the member's row.
       await lockMemberPurchases(tx, userId);
       if (!(await lockOpenAccount(tx, userId))) return false;
-      // Members are not charged any more, but a subscription from before could still renew.
+      // Members are not charged any more, but a subscription from before could still renew, and the
+      // payment provider keeps the name and e-mail of its customer: support closes both first.
       const charging = await tx.user.findFirst({
         where: {
           id: userId,
           OR: [
-            { stripeSubscriptionId: { not: null }, subscriptionStatus: { in: ["ACTIVE", "PAST_DUE"] } },
+            { stripeSubscriptionId: { not: null } },
+            { stripeCustomerId: { not: null } },
             { subscriptions: { some: { status: { in: ["PENDING", "ACTIVE", "PAST_DUE"] } } } },
           ],
         },
@@ -60,8 +69,6 @@ export async function closeMemberAccount(plazaId: string, userId: string) {
           subscriptionStatus: "NONE",
           subscriptionRenewsAt: null,
           subscriptionCancelAtPeriodEnd: false,
-          stripeCustomerId: null,
-          stripeSubscriptionId: null,
         },
       });
       return true;
