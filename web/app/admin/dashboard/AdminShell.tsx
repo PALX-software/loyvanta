@@ -9,6 +9,7 @@ import { ADMIN_TOKEN_KEY, clearSession, useRoleSession } from "../../lib/session
 const navItems = [
   { href: "/admin/dashboard", icon: ChartIcon, label: "Analíticas" },
   { href: "/admin/dashboard/locatarios", icon: StorefrontIcon, label: "Locatarios" },
+  { href: "/admin/dashboard/recompensas", icon: MedalIcon, label: "Recompensas" },
   { href: "/admin/dashboard/campanas", icon: TagIcon, label: "Campañas" },
   { href: "/admin/dashboard/reportes", icon: ReportIcon, label: "Reportes" },
   { href: "/admin/dashboard/alertas", icon: BellIcon, label: "Alertas" },

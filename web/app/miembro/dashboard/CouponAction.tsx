@@ -108,6 +108,7 @@ export default function CouponAction({ benefit, className, refreshList }: Props)
           </>
         ) : (
           <>
+            {benefit.value && <p className="mt-3 text-title-md">{benefit.value}</p>}
             <p className="mt-3 text-body-lg">{benefit.description}</p>
             <p className="mt-1 text-body-md text-lv-on-surface-variant">Vence el {expires.toLocaleString("es-MX")}</p>
             <p className="mt-4 text-body-md">

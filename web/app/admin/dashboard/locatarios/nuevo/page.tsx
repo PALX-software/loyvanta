@@ -3,10 +3,12 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import ImageField from "../../../../components/portal/ImageField";
+import LocationField from "../../../../components/portal/LocationField";
 import PageHeader from "../../../../components/portal/PageHeader";
 import { card, field, fieldLabel, filterButton, insetCard, outlineButton, page, primaryButton, sectionTitle } from "../../../../components/portal/styles";
 import TextField from "../../../../components/portal/TextField";
-import { ADMIN_TOKEN_KEY, apiFetch } from "../../../../lib/api";
+import { ADMIN_TOKEN_KEY, apiFetch, errorText } from "../../../../lib/api";
+import { parseCoordinates } from "../../../../lib/coordinates";
 
 const categories = ["Moda & Accesorios", "Belleza", "Hogar", "Tecnología", "Comida", "Entretenimiento", "Bienestar"];
 const multipliers = [
@@ -24,6 +26,7 @@ export default function NuevoLocatarioPage() {
   const [category, setCategory] = useState(categories[0]);
   const [floor, setFloor] = useState("");
   const [unit, setUnit] = useState("");
+  const [coordinates, setCoordinates] = useState("");
   const [repName, setRepName] = useState("");
   const [repEmail, setRepEmail] = useState("");
   const [multiplier, setMultiplier] = useState(1);
@@ -44,13 +47,15 @@ export default function NuevoLocatarioPage() {
       });
       setUrl(result.url);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "No se pudo subir la imagen");
+      setError(errorText(err));
     }
   }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    const position = parseCoordinates(coordinates);
+    if (coordinates.trim() && !position) return setError("Escribe las coordenadas como «19.041400, -98.206300» o deja el campo vacío.");
     setSaving(true);
     try {
       // La contraseña temporal la genera la API; se muestra solo aquí y el locatario debe
@@ -63,16 +68,17 @@ export default function NuevoLocatarioPage() {
           taxId,
           category,
           location: [floor, unit].filter(Boolean).join(" - "),
+          ...position,
           logoUrl: logoUrl || undefined,
           coverUrl: coverUrl || undefined,
           pointsPerUnit: multiplier,
           retailer: { name: repName, email: repEmail },
         }),
       });
-      if (!created.temporaryPassword) throw new Error("El locatario se registró, pero no recibimos la contraseña temporal. Pide a la administración de la plataforma que genere una nueva.");
+      if (!created.temporaryPassword) return setError("El locatario se registró, pero no recibimos la contraseña temporal. Pide a la administración de la plataforma que genere una nueva.");
       setCredentials({ email: created.retailer?.email ?? repEmail, password: created.temporaryPassword });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "No se pudo registrar el locatario");
+      setError(errorText(err));
     } finally {
       setSaving(false);
     }
@@ -130,6 +136,7 @@ export default function NuevoLocatarioPage() {
           </label>
           <TextField label="Nivel o piso" placeholder="Ej. Nivel 2" value={floor} onChange={setFloor} />
           <TextField label="Local" placeholder="Ej. L204" value={unit} onChange={setUnit} />
+          <LocationField value={coordinates} onChange={setCoordinates} className="sm:col-span-2" />
         </Section>
 
         <Section title="Contacto administrativo">

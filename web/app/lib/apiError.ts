@@ -32,6 +32,14 @@ const FIELD_LABELS: Record<string, string> = {
   memberCode: "Código de socio",
   pointsCost: "Puntos",
   pointsPerUnit: "Puntos por peso",
+  title: "Título",
+  description: "Descripción",
+  value: "Qué recibe el socio",
+  type: "Tipo",
+  storeId: "Dónde se usa",
+  expiresAt: "Vigencia",
+  latitude: "Coordenadas",
+  longitude: "Coordenadas",
 };
 
 // Mensajes predeterminados de zod (en inglés): se sustituyen por uno genérico en español.

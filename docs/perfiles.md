@@ -51,6 +51,8 @@ Loyvanta
 | Editar logotipo, lema y servicios del local | No | Sí, del suyo | No | No |
 | Dar de alta locatarios | No | No | Sí | Sí |
 | Definir cuántos puntos da cada local | No | No | Sí | No |
+| Publicar y retirar recompensas del catálogo | No | No | Sí | No |
+| Capturar las coordenadas del local para el check-in | No | No | Sí | No |
 | Activar o desactivar un local | No | No | Sí | Sí |
 | Ver métricas | No | Solo de su local | De toda la plaza | Solo conteos |
 | Revisar alertas de compras atípicas | No | No | Sí | No |
@@ -86,9 +88,5 @@ se conservan para no romper enlaces ni datos.
 
 ## Lo que todavía falta
 
-- **Alta de recompensas.** Ningún portal permite crear las recompensas del catálogo (`Coupon`); hoy
-  solo las crean los datos de prueba.
-- **Check-in en locales nuevos.** Ningún portal captura las coordenadas del local, así que en los locales
-  dados de alta desde los portales no se puede hacer check-in.
 - **Registro de socios en la web.** `/miembro` solo permite entrar; la cuenta se crea en la app móvil.
 - **Cobro a locatarios y plazas.** No existe; se contrata por cotización.

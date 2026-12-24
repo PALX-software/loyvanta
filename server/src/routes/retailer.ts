@@ -5,6 +5,7 @@ import { validationErrorBody } from "../lib/validationError";
 import { DAILY_LIMIT_MESSAGE, DailyLimitError, plazaWeekdayAndHour, recordLimitAlert } from "../lib/fraud";
 import { awardLedgerId, awardPoints, BalanceLimitError, InactiveStoreError, MAX_POINTS } from "../lib/points";
 import { plazaOf, scoped, TenantClient } from "../lib/tenant";
+import { expiresAtSchema } from "../lib/expiry";
 import { imageUrlSchema } from "../lib/imageStorage";
 import { requireImageUploads, saveUpload, upload } from "../lib/upload";
 import { AuthedRequest, requireRole, STORE_INACTIVE_BODY } from "../middleware/auth";
@@ -116,13 +117,7 @@ const createPromotionSchema = z.object({
   title: z.string().min(2),
   description: z.string().min(2),
   pointsCost: z.number().int().positive().max(1_000_000),
-  // Today or later. The web sends the end of the chosen local day; clients that send UTC
-  // midnight need one day of time-zone lag before "today" in UTC.
-  expiresAt: z.string().refine((value) => {
-    const time = new Date(value).getTime();
-    const startOfUtcDay = new Date(new Date().toISOString().slice(0, 10)).getTime();
-    return Number.isFinite(time) && time >= startOfUtcDay - 24 * 60 * 60 * 1000;
-  }, "La vigencia debe ser una fecha válida a partir de hoy"),
+  expiresAt: expiresAtSchema,
 });
 
 router.post("/promotions", async (req: AuthedRequest, res) => {
