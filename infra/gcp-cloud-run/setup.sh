@@ -38,7 +38,7 @@ readonly DEFAULT_CLIENT_URL="https://loyvanta.zeqhora.com"
 # Proyecto Supabase dedicado de Loyvanta (pooler de sesión, puerto 5432).
 readonly DB_HOST="${LOYVANTA_DB_HOST:-aws-2-us-east-1.pooler.supabase.com}"
 readonly DB_PORT="5432"
-readonly DB_USER="${LOYVANTA_DB_USER:-loyvanta_api.vysrbcgyvezvoguwgbxb}"
+readonly DB_USER="${LOYVANTA_DB_USER:-loyvanta_api.edagpnwgzstcjnlcgllv}"
 readonly DB_NAME="postgres"
 # loyvanta_api tiene CONNECTION LIMIT 5. Una instancia × 2 conexiones = 2; durante un
 # despliegue conviven por un momento la revisión anterior y la nueva: 4 ≤ 5.
