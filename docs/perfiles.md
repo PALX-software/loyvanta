@@ -70,8 +70,8 @@ Loyvanta
 
 Los socios no pagan nada. Loyvanta Elite es el nombre de los planes de locatarios (Básico y Pro, por
 local) y plazas (Plan Plaza). Los precios vigentes están en
-`web/app/components/landing/Pricing.tsx`. Hoy se contratan por cotización: no existe cobro
-automático.
+`web/app/components/landing/Pricing.tsx`. Hoy se contratan por cotización: el cobro
+en línea está construido, pero apagado (ver `DEPLOYMENT.md`).
 
 ## Cómo nombrarlos
 
@@ -89,4 +89,4 @@ se conservan para no romper enlaces ni datos.
 ## Lo que todavía falta
 
 - **Registro de socios en la web.** `/miembro` solo permite entrar; la cuenta se crea en la app móvil.
-- **Cobro a locatarios y plazas.** No existe; se contrata por cotización.
+- **Activar el cobro a locatarios y plazas.** Está construido, pero apagado; hoy se contrata por cotización.

@@ -16,4 +16,4 @@ En la app, en la pestaña Billetera. Ese código (o su QR) es el que se muestra 
 Los puntos se registran cuando el local captura tu código en caja. Si no aparecen en tu historial, acude al módulo de atención de la plaza con tu ticket.
 
 # ¿Por qué no me dio puntos el check-in?
-Puede ser porque estás a más de 60 metros del local, porque ya hiciste check-in en ese local en los últimos 30 minutos o porque ese local todavía no tiene su ubicación registrada o porque la app no tiene permiso de ubicación.
+Puede ser porque estás a más de 60 metros del local, porque ya hiciste check-in en ese local en los últimos 30 minutos, porque ese local todavía no tiene su ubicación registrada o porque la app no tiene permiso de ubicación.

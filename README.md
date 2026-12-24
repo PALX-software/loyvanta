@@ -118,9 +118,9 @@ El código TOTP de la cuenta demo de superadministración se genera con el secre
 
 ## Loyvanta Elite (suscripción)
 
-Los socios no pagan nada. Loyvanta Elite es el nombre de los planes que contratan locatarios (Plan Básico y Plan Pro) y plazas (Plan Plaza), con los precios de la página pública (`web/app/components/landing/Pricing.tsx`). Hoy se contratan por cotización: todavía no existe un cobro automático a locatarios o plazas.
+Los socios no pagan nada. Loyvanta Elite es el nombre de los planes que contratan locatarios (Plan Básico y Plan Pro) y plazas (Plan Plaza), con los precios de la página pública (`web/app/components/landing/Pricing.tsx`). Hoy se contratan por cotización: el cobro en línea a locatarios y plazas está construido, pero apagado (ver [DEPLOYMENT.md](DEPLOYMENT.md)).
 
-La integración con Mercado Pago y Stripe se construyó para cobrar al socio. Ese cobro está cerrado en `server/src/lib/memberBilling.ts`: la API responde 410 al intentar pagar o reanudar. El código se conserva como base para el cobro a locatarios y plazas.
+La integración con Mercado Pago y Stripe se construyó para cobrar al socio. Ese cobro está cerrado en `server/src/lib/memberBilling.ts`: la API responde 410 al intentar pagar o reanudar.
 
 Consulta [la decisión y configuración de suscripciones](docs/adr-suscripciones-elite.md) antes de realizar pruebas de integración. La presencia del código no confirma que el proveedor esté habilitado en producción.
 
