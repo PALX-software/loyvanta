@@ -82,7 +82,8 @@ cancelan y todas sus sesiones se cierran. La fila queda sin datos personales, po
 alertas apuntan a ella, y deja de contar como socio (`server/src/lib/memberAccount.ts`). El mismo correo
 puede registrarse otra vez y empieza de cero. Con la plaza suspendida el socio no puede entrar: la baja se
 pide por correo. También si tiene una suscripción o un cliente de Stripe de cuando el socio pagaba: la API
-responde 409 y soporte cierra eso con el proveedor antes de la baja.
+responde 409. Soporte cancela la suscripción y elimina al cliente en Stripe, deja en `NULL`
+`stripeCustomerId` y `stripeSubscriptionId` de esa fila de `User`, y el socio repite la baja.
 
 ## Cómo nombrarlos
 

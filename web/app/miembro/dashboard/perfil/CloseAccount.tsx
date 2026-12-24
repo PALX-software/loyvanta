@@ -10,6 +10,8 @@ const UNKNOWN = "No pudimos confirmar si tu cuenta se eliminó. Cierra sesión e
 
 export default function CloseAccount() {
   const dialog = useRef<HTMLDialogElement>(null);
+  // Un intento quedó sin confirmar: si el siguiente encuentra la sesión cerrada, se pide verificar.
+  const unconfirmed = useRef(false);
   const titleId = useId();
   const [password, setPassword] = useState("");
   const [pending, setPending] = useState(false);
@@ -28,7 +30,6 @@ export default function CloseAccount() {
     e.preventDefault();
     if (pending) return;
     if (!password) return setError("Escribe tu contraseña para confirmar.");
-    const retrying = error === UNKNOWN;
     setError(null);
     setPending(true);
     try {
@@ -36,11 +37,13 @@ export default function CloseAccount() {
         method: "DELETE",
         body: JSON.stringify({ password }),
         signal: AbortSignal.timeout(20000),
-        outcomeUnknown: retrying,
+        outcomeUnknown: unconfirmed.current,
       });
       setClosed(true);
     } catch (err) {
-      setError(err instanceof ApiError && err.status < 500 ? err.message : UNKNOWN);
+      const rejected = err instanceof ApiError && err.status < 500;
+      if (!rejected) unconfirmed.current = true;
+      setError(rejected ? err.message : UNKNOWN);
       dialog.current?.querySelector("input")?.focus();
     } finally {
       setPending(false);

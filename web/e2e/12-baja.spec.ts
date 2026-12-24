@@ -30,10 +30,12 @@ test("un socio elimina su cuenta desde su perfil", async ({ page, request }) => 
 test("Escape no oculta una baja en curso y, si no se confirma, se puede reintentar", async ({ page }) => {
   await login(page, "miembro");
   await page.goto("/miembro/dashboard/perfil");
+  let attempts = 0;
   let release = () => {};
   const held = new Promise<void>((resolve) => { release = resolve; });
   await page.route(/\/member\/account$/, async (route) => {
     if (route.request().method() !== "DELETE") return route.fallback();
+    if (++attempts > 1) return route.fulfill({ status: 401, headers: { "access-control-allow-origin": "*" }, json: { error: "Sesión no válida" } });
     await held;
     await route.abort();
   });
@@ -41,13 +43,19 @@ test("Escape no oculta una baja en curso y, si no se confirma, se puede reintent
   const dialog = page.getByRole("dialog", { name: "¿Eliminar tu cuenta?" });
   const password = dialog.getByLabel("Escribe tu contraseña para confirmar");
   await password.fill("cualquiera");
-  await password.press("Enter");
+  await dialog.getByRole("button", { name: "Sí, eliminar" }).click();
   await expect(dialog.getByRole("button", { name: "Eliminando…" })).toBeVisible();
   for (let i = 0; i < 3; i++) await page.keyboard.press("Escape");
   await expect(dialog).toBeVisible();
   release();
   await expect(dialog.getByRole("alert")).toContainText("No pudimos confirmar si tu cuenta se eliminó");
   await expect(password).toBeFocused();
+  // El primer intento sí se aplicó: al repetirlo la sesión ya no existe y el acceso pide verificar.
+  await dialog.getByRole("button", { name: "Conservar mi cuenta" }).click();
+  await page.getByRole("button", { name: "Eliminar mi cuenta" }).click();
+  await password.fill("cualquiera");
+  await password.press("Enter");
+  await expect(page).toHaveURL(/\/miembro\/?\?verificar=1$/);
 });
 
 test("la página pública explica cómo eliminar la cuenta", async ({ page }) => {

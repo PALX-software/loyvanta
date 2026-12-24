@@ -1,6 +1,7 @@
-import React, { useState } from "react";
+import { isAxiosError } from "axios";
+import React, { useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { api, isNoResponse, isUnauthorized, serverMessage } from "../api/client";
+import { api, isNoResponse, serverMessage } from "../api/client";
 import { notify } from "../lib/dialogs";
 import { colors, spacing, text } from "../theme";
 import { Button, Card, Field, Notice, TextLink } from "./ui";
@@ -9,6 +10,8 @@ const UNKNOWN = "No pudimos confirmar si tu cuenta se eliminó. Cierra sesión e
 
 /** Baja de la cuenta de socio, con su contraseña. */
 export default function CloseAccount({ onClosed }: { onClosed: () => Promise<void> }) {
+  // Un intento quedó sin confirmar: si el siguiente encuentra la sesión cerrada, se explica.
+  const unconfirmed = useRef(false);
   const [open, setOpen] = useState(false);
   const [password, setPassword] = useState("");
   const [pending, setPending] = useState(false);
@@ -26,18 +29,19 @@ export default function CloseAccount({ onClosed }: { onClosed: () => Promise<voi
       setError("Escribe tu contraseña para confirmar.");
       return;
     }
-    const retrying = error === UNKNOWN;
     setError(null);
     setPending(true);
     try {
       await api.delete("/member/account", { data: { password } });
     } catch (e) {
-      // El primer intento quedó sin confirmar y la sesión ya no existe: esta pantalla se cierra.
-      if (retrying && isUnauthorized(e)) {
+      // La sesión ya no existe y esta pantalla se cierra.
+      if (unconfirmed.current && isAxiosError(e) && e.response?.status === 401) {
         notify("Tu sesión se cerró", "Intenta entrar de nuevo: si ya no puedes, tu cuenta se eliminó.");
         return;
       }
-      setError(isNoResponse(e) ? UNKNOWN : serverMessage(e) ?? UNKNOWN);
+      const reason = isNoResponse(e) ? null : serverMessage(e);
+      if (!reason) unconfirmed.current = true;
+      setError(reason ?? UNKNOWN);
       setPending(false);
       return;
     }
