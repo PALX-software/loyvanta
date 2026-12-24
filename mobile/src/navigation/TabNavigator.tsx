@@ -41,8 +41,8 @@ export default function TabNavigator() {
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.onSurfaceVariant,
         tabBarActiveBackgroundColor: colors.surfaceVariant,
-        tabBarLabel: ({ color, children }) => (
-          <Text numberOfLines={1} maxFontSizeMultiplier={MAX_LABEL_SCALE} style={{ fontFamily: text.labelSm.fontFamily, fontSize: labelSize, color }}>
+        tabBarLabel: ({ color, children, position }) => (
+          <Text numberOfLines={1} maxFontSizeMultiplier={MAX_LABEL_SCALE} style={{ fontFamily: text.labelSm.fontFamily, fontSize: labelSize, color, marginStart: position === "beside-icon" ? 5 : 0 }}>
             {children}
           </Text>
         ),

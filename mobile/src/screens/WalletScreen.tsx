@@ -57,10 +57,13 @@ export default function WalletScreen({ navigation, route }: BottomTabScreenProps
 
   // Desde Inicio se llega a las recompensas, que quedan debajo de los cupones.
   useEffect(() => {
-    if (section !== "recompensas" || rewardsY === null) return;
-    scrollRef.current?.scrollTo({ y: rewardsY, animated: true });
+    if (section !== "recompensas" || rewardsY === null || !scrollRef.current) return;
+    scrollRef.current.scrollTo({ y: rewardsY, animated: true });
     navigation.setParams({ section: undefined });
   }, [section, rewardsY, navigation]);
+
+  // A request got no answer: until a reload succeeds, the data on screen may be wrong.
+  const uncertain = useRef(false);
 
   /** "superseded": otra recarga más nueva escribirá el resultado. */
   const load = useCallback(async (): Promise<"ok" | "failed" | "superseded"> => {
@@ -78,6 +81,7 @@ export default function WalletScreen({ navigation, route }: BottomTabScreenProps
         rewardsReq,
       ]);
       if (seq !== loadSeq.current) return "superseded";
+      uncertain.current = false;
       setWallet(walletRes.data);
       setHistory(historyRes.data.slice(0, 5));
       setRewards(rewardsData);
@@ -86,6 +90,10 @@ export default function WalletScreen({ navigation, route }: BottomTabScreenProps
     } catch {
       if (seq !== loadSeq.current) return "superseded";
       setError("No se pudo cargar tu billetera. Verifica tu conexión.");
+      if (uncertain.current) {
+        setWallet(null);
+        setRewardsY(null);
+      }
       return "failed";
     } finally {
       if (seq === loadSeq.current) {
@@ -109,9 +117,8 @@ export default function WalletScreen({ navigation, route }: BottomTabScreenProps
    * member what to look at; if that fails too, hides the old data behind the retry screen.
    */
   async function reloadUncertain() {
-    const result = await load();
-    if (result === "failed") setWallet(null);
-    return result === "ok" ? "Actualizamos tu billetera" : "Cuando tengas conexión, actualiza tu billetera";
+    uncertain.current = true;
+    return (await load()) === "ok" ? "Actualizamos tu billetera" : "Cuando tengas conexión, actualiza tu billetera";
   }
 
   // One reload at a time from the catalog's retry link.

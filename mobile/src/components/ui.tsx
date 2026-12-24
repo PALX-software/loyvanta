@@ -181,13 +181,18 @@ export function EmptyText({ children }: { children: string }) {
   return <Text style={styles.empty}>{children}</Text>;
 }
 
+function ScreenError({ message }: { message: string }) {
+  useAnnounce(message);
+  return <Text style={styles.errorText} accessibilityRole="alert">{message}</Text>;
+}
+
 /** Carga o error con reintento, a pantalla completa. */
 export function ScreenState({ error, onRetry }: { error: string | null; onRetry: () => void }) {
   return (
     <View style={styles.center}>
       {error ? (
         <>
-          <Text style={styles.errorText} accessibilityRole="alert">{error}</Text>
+          <ScreenError message={error} />
           <Button label="Reintentar" onPress={onRetry} />
         </>
       ) : (

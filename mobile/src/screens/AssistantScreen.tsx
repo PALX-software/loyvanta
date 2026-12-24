@@ -11,6 +11,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import FormattedText from "../components/FormattedText";
 import {
   ChatError,
@@ -31,6 +32,7 @@ const SUGGESTIONS = [
 ];
 
 export default function AssistantScreen() {
+  const insets = useSafeAreaInsets();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -83,6 +85,8 @@ export default function AssistantScreen() {
     <KeyboardAvoidingView
       style={styles.screen}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
+      // The navigator already leaves the top inset above this view; without it iOS pads short.
+      keyboardVerticalOffset={insets.top}
     >
       <View style={styles.header}>
         <PageHeader
