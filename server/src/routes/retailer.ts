@@ -9,7 +9,7 @@ import { DAILY_LIMIT_MESSAGE, DailyLimitError, plazaWeekdayAndHour, recordLimitA
 import { ClosedAccountError } from "../lib/memberAccount";
 import { awardLedgerId, awardPoints, BalanceLimitError, InactiveStoreError, MAX_POINTS } from "../lib/points";
 import { plazaOf, scoped, TenantClient } from "../lib/tenant";
-import { expiresAtSchema } from "../lib/expiry";
+import { availablePromotion } from "../lib/campaigns";
 import { imageUrlSchema } from "../lib/imageStorage";
 import { requireImageUploads, saveUpload, upload } from "../lib/upload";
 import { AuthedRequest, requireRole, STORE_INACTIVE_BODY } from "../middleware/auth";
@@ -93,7 +93,7 @@ router.get("/analytics", async (req: AuthedRequest, res) => {
   );
 
   const pro = await hasProFeatures(store.plazaId, store.id);
-  const activePromotions = await db.promotion.count({ where: { storeId: store.id, active: true, expiresAt: { gt: new Date() } } });
+  const activePromotions = await db.promotion.count({ where: { storeId: store.id, ...availablePromotion() } });
 
   res.json({
     storeName: store.name,
@@ -114,69 +114,6 @@ router.get("/analytics", async (req: AuthedRequest, res) => {
     profileCompleteness,
     activePromotions,
   });
-});
-
-router.get("/promotions", async (req: AuthedRequest, res) => {
-  const promotions = await scoped(req).promotion.findMany({
-    where: { retailerId: req.userId },
-    include: { _count: { select: { redemptions: true } } },
-    orderBy: { createdAt: "desc" },
-  });
-  res.json(
-    promotions.map((p) => ({
-      id: p.id,
-      title: p.title,
-      description: p.description,
-      pointsCost: p.pointsCost,
-      active: p.active,
-      expiresAt: p.expiresAt,
-      redemptions: p._count.redemptions,
-    }))
-  );
-});
-
-const createPromotionSchema = z.object({
-  title: z.string().min(2),
-  description: z.string().min(2),
-  pointsCost: z.number().int().positive().max(1_000_000),
-  expiresAt: expiresAtSchema,
-});
-
-router.post("/promotions", async (req: AuthedRequest, res) => {
-  const parsed = createPromotionSchema.safeParse(req.body);
-  if (!parsed.success) return res.status(400).json(validationErrorBody(parsed.error));
-
-  const store = await getOwnStore(req);
-  const promotion = await scoped(req).promotion.create({
-    data: {
-      plazaId: plazaOf(req),
-      retailerId: req.userId as string,
-      storeId: store.id,
-      title: parsed.data.title,
-      description: parsed.data.description,
-      pointsCost: parsed.data.pointsCost,
-      expiresAt: new Date(parsed.data.expiresAt),
-    },
-  });
-  res.status(201).json(promotion);
-});
-
-router.patch("/promotions/:id", async (req: AuthedRequest, res) => {
-  const schema = z.object({ active: z.boolean() });
-  const parsed = schema.safeParse(req.body);
-  if (!parsed.success) return res.status(400).json(validationErrorBody(parsed.error));
-
-  const db = scoped(req);
-  const promotion = await db.promotion.findUnique({ where: { id: req.params.id } });
-  if (!promotion || promotion.retailerId !== req.userId) {
-    return res.status(404).json({ error: "Promoción no encontrada" });
-  }
-
-  const updated = await db.promotion.update({
-    where: { id: req.params.id },
-    data: { active: parsed.data.active },
-  });
-  res.json(updated);
 });
 
 router.patch("/store", async (req: AuthedRequest, res) => {

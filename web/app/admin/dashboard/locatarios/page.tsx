@@ -11,6 +11,7 @@ import { ADMIN_TOKEN_KEY, apiFetch, errorText } from "../../../lib/api";
 import { formatCoordinates, parseCoordinates } from "../../../lib/coordinates";
 import { multiplierBadge } from "../../../lib/multiplier";
 import { LoadingState } from "../../../lib/resource";
+import StoreAccess from "./StoreAccess";
 
 interface StoreRow {
   id: string;
@@ -228,9 +229,10 @@ export default function LocatariosPage() {
                     {s.location && (
                       <p className="flex items-center gap-2"><PinIcon className="h-4 w-4 shrink-0" />{s.location}</p>
                     )}
-                    <p className="wrap-anywhere">{s.retailer ? `Locatario: ${s.retailer.name}` : "Sin locatario asignado"}</p>
+                    {s.retailer && <p className="wrap-anywhere">Locatario: {s.retailer.name}</p>}
                     <p>{s.latitude === null ? "Sin coordenadas: los socios no pueden hacer check-in aquí." : s.active ? "Check-in disponible para los socios." : "Con coordenadas. El check-in no está disponible mientras el local esté inactivo."}</p>
                   </div>
+                  <StoreAccess store={s} onChanged={load} />
                   {editing?.id === s.id && (
                     <form onSubmit={saveLocation} aria-label={`Ubicación de ${s.name}`} className="flex flex-col gap-3 border-t border-lv-outline-variant pt-4">
                       <LocationField value={editing.coordinates} onChange={(coordinates) => setEditing((prev) => prev?.id === s.id ? { ...prev, coordinates } : prev)} />

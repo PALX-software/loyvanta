@@ -4,6 +4,7 @@ import { z } from "zod";
 import { hasProFeatures } from "../lib/businessBilling";
 import { OPEN_ACCOUNT } from "../lib/memberAccount";
 import { prisma } from "../lib/prisma";
+import { availablePromotion, promotionStatus } from "../lib/campaigns";
 import { tenantDb } from "../lib/tenant";
 import { nextTierInfo } from "../lib/tiers";
 import { Role, Tier } from "../types";
@@ -46,6 +47,9 @@ const POINTS_PER_MXN = 10;
 const TIMEZONE = "America/Mexico_City";
 /** Calendar day (YYYY-MM-DD) in the plaza's time zone: a promotion ends at local end of day. */
 const plazaDate = (date: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: TIMEZONE }).format(date);
+const PROMOTION_STATUS_LABEL = {
+  DRAFT: "borrador", SCHEDULED: "programada", ACTIVE: "activa", SOLD_OUT: "agotada", PAUSED: "pausada", ENDED: "terminada",
+} as const;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const periodSchema = z.number().int().min(1).max(365);
@@ -238,18 +242,18 @@ const getMyPromotions = defineTool({
   async run(ctx) {
     const promotions = await tenantDb(ctx.plazaId).promotion.findMany({
       where: { retailerId: ctx.actorId },
-      include: { _count: { select: { redemptions: true } } },
       orderBy: { createdAt: "desc" },
       take: 50,
     });
-    const now = new Date();
     return {
       data: promotions.map((p) => ({
         title: p.title,
         pointsCost: p.pointsCost,
-        status: !p.active ? "pausada" : p.expiresAt < now ? "vencida" : "activa",
+        status: PROMOTION_STATUS_LABEL[promotionStatus(p)],
+        startsAt: plazaDate(p.startsAt),
         expiresAt: plazaDate(p.expiresAt),
-        redemptions: p._count.redemptions,
+        couponLimit: p.maxClaims,
+        redemptions: p.claimed,
       })),
     };
   },
@@ -432,9 +436,9 @@ const getPromotionPerformance = defineTool({
   },
   async run(ctx, { limit, only_active }) {
     const promotions = await tenantDb(ctx.plazaId).promotion.findMany({
-      where: only_active ? { active: true, expiresAt: { gt: new Date() }, store: { active: true } } : {},
-      include: { store: { select: { name: true, active: true } }, _count: { select: { redemptions: true } } },
-      orderBy: { redemptions: { _count: "desc" } },
+      where: only_active ? availablePromotion() : { draft: false },
+      include: { store: { select: { name: true, active: true } } },
+      orderBy: [{ claimed: "desc" }, { id: "asc" }],
       take: limit,
     });
     return {
@@ -442,9 +446,9 @@ const getPromotionPerformance = defineTool({
         title: p.title,
         store: p.store.name,
         pointsCost: p.pointsCost,
-        active: p.active && p.store.active && p.expiresAt > new Date(),
+        active: p.store.active && promotionStatus(p) === "ACTIVE",
         expiresAt: plazaDate(p.expiresAt),
-        redemptions: p._count.redemptions,
+        redemptions: p.claimed,
       })),
     };
   },

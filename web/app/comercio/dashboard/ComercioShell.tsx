@@ -12,7 +12,7 @@ const navItems = [
   { href: "/comercio/dashboard", icon: ChartIcon, label: "Analíticas" },
   { href: "/comercio/dashboard/compras", icon: ReceiptIcon, label: "Registrar compra" },
   { href: "/comercio/dashboard/cupones", icon: CouponIcon, label: "Validar cupón" },
-  { href: "/comercio/dashboard/promotions", icon: TagIcon, label: "Promociones" },
+  { href: "/comercio/dashboard/campanas", icon: TagIcon, label: "Campañas" },
   { href: "/comercio/dashboard/perfil", icon: StorefrontIcon, label: "Perfil de marca" },
   { href: "/comercio/dashboard/asistente", icon: ChatIcon, label: "Asistente" },
   { href: "/comercio/dashboard/elite", icon: MedalIcon, label: "Loyvanta Elite" },

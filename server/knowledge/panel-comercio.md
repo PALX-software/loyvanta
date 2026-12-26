@@ -7,7 +7,7 @@ roles: retailer, admin
 Es el portal web del locatario en /comercio. Permite:
 - Ver analíticas del local: visitas, clientes únicos, clientes recurrentes y tasa de recurrencia, puntos otorgados y canjeados, y visitas por día de la semana.
 - Validar los cupones de los socios en /comercio/dashboard/cupones.
-- Crear, pausar y reactivar promociones.
+- En Campañas: crear promociones, ver cuántos cupones se obtuvieron y se usaron, y responder a las campañas de la plaza eligiendo con qué promoción participa.
 - Editar el perfil del local: logo, lema y servicios destacados (por ejemplo, envío a domicilio). El porcentaje de perfil completo sube al llenar logo, portada, lema y ubicación.
 
 # Cómo valido un cupón

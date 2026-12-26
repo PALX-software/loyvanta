@@ -133,7 +133,7 @@ describe("retailer promotions", () => {
     const { data } = await runTool({ role: "retailer", actorId: retailer.id, plazaId: TEST_PLAZA_ID }, "get_my_promotions", {});
     expect(data).toEqual(expect.arrayContaining([
       expect.objectContaining({ title: "Vigente", status: "activa", expiresAt: "2099-05-20" }),
-      expect.objectContaining({ title: "Vencida", status: "vencida" }),
+      expect.objectContaining({ title: "Vencida", status: "terminada" }),
     ]));
   });
 

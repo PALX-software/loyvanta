@@ -12,9 +12,9 @@ import RewardCard from "../components/RewardCard";
 import { Card, EmptyText, PageHeader, ScreenState, SectionError, SectionHeader, TextLink } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { confirmAsync, notify } from "../lib/dialogs";
-import { pts } from "../lib/format";
+import { longDate, pts } from "../lib/format";
 import { TabParamList } from "../navigation/types";
-import { colors, spacing, text, tierName } from "../theme";
+import { colors, radius, spacing, text, tierName } from "../theme";
 
 function httpStatus(err: unknown) {
   return (err as { response?: { status?: number } }).response?.status;
@@ -184,6 +184,20 @@ export default function WalletScreen({ navigation, route }: BottomTabScreenProps
   }
 
   const busy = claimingId !== null;
+  // Las promociones de una misma campaña de la plaza se muestran juntas, antes que las demás.
+  const campaigns = [...new Map((rewards ?? []).flatMap((r) => (r.campaign ? [[r.campaign.id, r.campaign] as const] : []))).values()]
+    .sort((a, b) => a.endsAt.localeCompare(b.endsAt));
+  const others = rewards?.filter((r) => !r.campaign) ?? null;
+  const rewardCard = (r: Reward) => (
+    <RewardCard
+      key={r.id}
+      reward={r}
+      points={wallet.points}
+      onClaim={() => handleClaim(r, wallet.points)}
+      claiming={claimingId === r.id}
+      disabled={busy}
+    />
+  );
 
   return (
     <>
@@ -215,39 +229,44 @@ export default function WalletScreen({ navigation, route }: BottomTabScreenProps
         ))}
       </View>
 
-      <View style={styles.section} onLayout={(e) => setRewardsY(e.nativeEvent.layout.y)}>
+      <View style={styles.rewards} onLayout={(e) => setRewardsY(e.nativeEvent.layout.y)}>
+      {campaigns.map((c) => (
+        <View key={c.id} style={styles.section}>
+          <View style={styles.campaign}>
+            <Text accessibilityRole="header" style={styles.campaignName}>{c.name}</Text>
+            <Text style={styles.campaignText}>{c.description}</Text>
+            <Text style={styles.campaignText}>Hasta el {longDate(c.endsAt)}</Text>
+          </View>
+          {rewards?.filter((r) => r.campaign?.id === c.id).map(rewardCard)}
+        </View>
+      ))}
+      {campaigns.length > 0 && others?.length === 0 ? null : (
+      <View style={styles.section}>
         <SectionHeader
-          title="Recompensas con puntos"
+          title={campaigns.length > 0 ? "Más recompensas con puntos" : "Recompensas con puntos"}
           action={
-            rewards !== null && rewards.length > REWARDS_PREVIEW ? (
+            others !== null && others.length > REWARDS_PREVIEW ? (
               <TextLink
-                label={allRewards ? "Ver menos" : `Ver todas (${rewards.length})`}
-                accessibilityLabel={allRewards ? "Ver menos recompensas" : `Ver todas las recompensas (${rewards.length})`}
+                label={allRewards ? "Ver menos" : `Ver todas (${others.length})`}
+                accessibilityLabel={allRewards ? "Ver menos recompensas" : `Ver todas las recompensas (${others.length})`}
                 onPress={() => setAllRewards((all) => !all)}
               />
             ) : null
           }
         />
-        {rewards === null ? (
+        {others === null ? (
           rewardsError ? (
             <SectionError message="No pudimos cargar las recompensas." onRetry={retryLoad} />
           ) : (
             <ActivityIndicator accessible color={colors.primary} accessibilityLabel="Cargando las recompensas" />
           )
-        ) : rewards.length === 0 ? (
+        ) : others.length === 0 ? (
           <EmptyText>No hay nuevas recompensas por ahora.</EmptyText>
         ) : (
-          (allRewards ? rewards : rewards.slice(0, REWARDS_PREVIEW)).map((r) => (
-            <RewardCard
-              key={r.id}
-              reward={r}
-              points={wallet.points}
-              onClaim={() => handleClaim(r, wallet.points)}
-              claiming={claimingId === r.id}
-              disabled={busy}
-            />
-          ))
+          (allRewards ? others : others.slice(0, REWARDS_PREVIEW)).map(rewardCard)
         )}
+      </View>
+      )}
       </View>
 
       <View style={styles.section}>
@@ -268,4 +287,8 @@ const styles = StyleSheet.create({
   points: { ...text.headlineLg, color: colors.primary },
   nextTier: { ...text.bodyMd, color: colors.onSurfaceVariant },
   section: { gap: spacing.sm },
+  rewards: { gap: spacing.lg },
+  campaign: { gap: spacing.xs, padding: spacing.md, borderRadius: radius.lg, backgroundColor: colors.primary },
+  campaignName: { ...text.headlineSm, color: colors.onPrimary },
+  campaignText: { ...text.bodyMd, color: colors.onPrimary },
 });

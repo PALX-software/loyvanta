@@ -9,6 +9,9 @@ import { plazaWeekdayAndHour } from "../lib/fraud";
 import { AuthedRequest, requireRole } from "../middleware/auth";
 import { plazaOf, scoped } from "../lib/tenant";
 import { OPEN_ACCOUNT } from "../lib/memberAccount";
+import { promotionBody, usedCoupons } from "../lib/campaigns";
+import { prisma } from "../lib/prisma";
+import { resetRetailerPassword } from "../lib/platform";
 import { expiresAtSchema } from "../lib/expiry";
 import { COUPON_REWARDS_LIMIT } from "./wallet";
 import { imageUrlSchema } from "../lib/imageStorage";
@@ -180,6 +183,39 @@ router.post("/stores", async (req: AuthedRequest, res) => {
   res.status(201).json(password ? { ...created, temporaryPassword: password } : created);
 });
 
+// The retailer signs in with its own account, linked to its store and so to this plaza. The
+// temporary password is shown once in the response and must be changed on first sign-in.
+const accessSchema = z.object({ name: z.string().trim().min(2).max(120), email: z.string().trim().email().max(200) }).strict();
+
+router.post("/stores/:id/access", async (req: AuthedRequest, res) => {
+  const parsed = accessSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json(validationErrorBody(parsed.error));
+  const db = scoped(req);
+  const store = await db.store.findUnique({ where: { id: req.params.id }, select: { id: true, retailer: { select: { id: true } } } });
+  if (!store) return res.status(404).json({ error: "Local no encontrado" });
+  if (store.retailer) return res.status(409).json({ error: "Este local ya tiene acceso." });
+  const password = temporaryPassword();
+  try {
+    const retailer = await db.retailer.create({
+      data: { ...parsed.data, passwordHash: await bcrypt.hash(password, 10), mustChangePassword: true, storeId: store.id },
+      select: { id: true, name: true, email: true },
+    });
+    res.set("Cache-Control", "no-store").status(201).json({ retailer, temporaryPassword: password });
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+      return res.status(409).json({ error: "Ese correo o ese local ya tiene un acceso de locatario." });
+    }
+    throw err;
+  }
+});
+
+// A retailer that lost its password: a new temporary one, which also closes its open sessions.
+router.post("/stores/:id/temporary-password", async (req: AuthedRequest, res) => {
+  const result = await prisma.$transaction((tx) => resetRetailerPassword(tx, plazaOf(req), req.params.id));
+  if (!result) return res.status(404).json({ error: "Este local no tiene acceso de locatario." });
+  res.set("Cache-Control", "no-store").json(result);
+});
+
 router.patch("/stores/:id", async (req: AuthedRequest, res) => {
   const { id } = req.params;
   const schema = z
@@ -195,21 +231,16 @@ router.patch("/stores/:id", async (req: AuthedRequest, res) => {
 });
 
 router.get("/promotions", async (req: AuthedRequest, res) => {
-  const promotions = await scoped(req).promotion.findMany({
-    include: { store: { select: { name: true } }, _count: { select: { redemptions: true } } },
+  const db = scoped(req);
+  // Drafts belong to the retailer until it publishes them.
+  const promotions = await db.promotion.findMany({
+    where: { draft: false },
+    include: { store: { select: { name: true } } },
     orderBy: { createdAt: "desc" },
   });
+  const used = await usedCoupons(db, promotions.map((p) => p.id));
   res.json(
-    promotions.map((p) => ({
-      id: p.id,
-      title: p.title,
-      description: p.description,
-      store: p.store.name,
-      pointsCost: p.pointsCost,
-      active: p.active,
-      expiresAt: p.expiresAt,
-      redemptions: p._count.redemptions,
-    }))
+    promotions.map((p) => ({ ...promotionBody(p), store: p.store.name, used: used.get(p.id) ?? 0 }))
   );
 });
 

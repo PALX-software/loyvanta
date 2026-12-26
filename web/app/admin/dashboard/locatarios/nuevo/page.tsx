@@ -2,10 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import Credentials from "../../../../components/portal/Credentials";
 import ImageField from "../../../../components/portal/ImageField";
 import LocationField from "../../../../components/portal/LocationField";
 import PageHeader from "../../../../components/portal/PageHeader";
-import { card, field, fieldLabel, filterButton, insetCard, outlineButton, page, primaryButton, sectionTitle } from "../../../../components/portal/styles";
+import { card, field, fieldLabel, filterButton, outlineButton, page, primaryButton, sectionTitle } from "../../../../components/portal/styles";
 import TextField from "../../../../components/portal/TextField";
 import { ADMIN_TOKEN_KEY, apiFetch, errorText } from "../../../../lib/api";
 import { parseCoordinates } from "../../../../lib/coordinates";
@@ -89,20 +90,7 @@ export default function NuevoLocatarioPage() {
       <div className={page}>
         <PageHeader title="Locatario registrado con éxito" />
         <section aria-label="Credenciales del locatario" className={`flex max-w-2xl flex-col gap-5 p-6 ${card}`}>
-          <p role="status" className="text-body-lg text-lv-on-surface">
-            Entrega estas credenciales al locatario por un medio seguro. La contraseña temporal solo se muestra ahora;
-            al entrar al Portal del locatario se le pedirá cambiarla por una de al menos 8 caracteres.
-          </p>
-          <dl className={`flex flex-col gap-3 p-4 ${insetCard}`}>
-            <div>
-              <dt className="text-body-md text-lv-on-surface-variant">Correo</dt>
-              <dd className="text-title-md text-lv-on-surface wrap-anywhere">{credentials.email}</dd>
-            </div>
-            <div>
-              <dt className="text-body-md text-lv-on-surface-variant">Contraseña temporal</dt>
-              <dd data-testid="retailer-temporary-password" className="select-all font-mono text-title-md text-lv-primary wrap-anywhere">{credentials.password}</dd>
-            </div>
-          </dl>
+          <Credentials email={credentials.email} password={credentials.password} />
           <button type="button" onClick={() => router.push("/admin/dashboard/locatarios")} className={`self-start ${primaryButton}`}>
             Volver a Locatarios
           </button>

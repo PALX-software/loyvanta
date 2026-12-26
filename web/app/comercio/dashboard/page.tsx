@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import PageHeader from "../../components/portal/PageHeader";
-import PromotionStatus from "../../components/portal/PromotionStatus";
+import { StatusPill } from "../../components/portal/campaigns";
 import { amberPill, card, outlineButton, page, primaryButton, sectionTitle, textLink } from "../../components/portal/styles";
+import { number, type Promotion } from "../../lib/campaigns";
 import { LoadingState, useApiResource } from "../../lib/resource";
 import StoreCard from "./StoreCard";
 
@@ -26,17 +27,6 @@ interface Analytics {
   activePromotions: number;
 }
 
-interface Promotion {
-  id: string;
-  title: string;
-  description: string;
-  pointsCost: number;
-  active: boolean;
-  expiresAt: string;
-  redemptions: number;
-}
-
-const number = (value: number) => value.toLocaleString("es-MX");
 
 export default function ComercioAnalyticsPage() {
   const resource = useApiResource<Analytics>("retailer", "/retailer/analytics");
@@ -66,8 +56,8 @@ export default function ComercioAnalyticsPage() {
     {
       title: "Lanza una promoción",
       description: "No tienes promociones activas. Crea una oferta con costo en puntos.",
-      href: "/comercio/dashboard/promotions",
-      action: "Ir a Promociones",
+      href: "/comercio/dashboard/campanas/nueva",
+      action: "Crear promoción",
       show: analytics.activePromotions === 0,
     },
     {
@@ -137,7 +127,7 @@ export default function ComercioAnalyticsPage() {
         <section aria-labelledby="promociones" className={`flex flex-col gap-4 p-6 ${card}`}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 id="promociones" className={sectionTitle}>Tus promociones</h2>
-            <Link href="/comercio/dashboard/promotions" className={primaryButton}>Nueva promoción</Link>
+            <Link href="/comercio/dashboard/campanas/nueva" className={primaryButton}>Nueva promoción</Link>
           </div>
           {!promotions.data && <LoadingState resource={promotions} label="tus promociones" />}
           {promotions.data?.length === 0 && <p className="text-body-md text-lv-on-surface-variant">Aún no has creado promociones.</p>}
@@ -146,9 +136,9 @@ export default function ComercioAnalyticsPage() {
               <li key={p.id} className="flex items-center justify-between gap-4 py-3">
                 <div className="min-w-0">
                   <p className="text-title-sm text-lv-on-surface wrap-anywhere">{p.title}</p>
-                  <p className="text-body-sm text-lv-on-surface-variant">{number(p.redemptions)} {p.redemptions === 1 ? "canje" : "canjes"}</p>
+                  <p className="text-body-sm text-lv-on-surface-variant">{number(p.claimed)} {p.claimed === 1 ? "canje" : "canjes"}</p>
                 </div>
-                <PromotionStatus promotion={p} />
+                <StatusPill status={p.status} />
               </li>
             ))}
           </ul>

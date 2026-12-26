@@ -17,6 +17,13 @@ El socio abre su billetera, en la app o en el sitio web, y toca «Usar cupón» 
 Algunas recompensas se desbloquean al llegar a cierta cantidad de puntos (pointsCost). La billetera muestra cuántos puntos faltan para cada recompensa.
 
 # Promociones de los locatarios
-Cada locatario puede crear promociones desde el Portal del locatario: título, descripción, costo en puntos y fecha de vencimiento. Puede pausarlas o reactivarlas en cualquier momento. Las promociones activas y vigentes se muestran a los socios de la plaza junto con las demás recompensas.
+Cada locatario crea promociones en Campañas, dentro del Portal del locatario: tipo de beneficio, título, qué recibe el socio, descripción, costo en puntos, fecha en que empieza y fecha en que termina. También puede poner un límite de cupones y elegir si es para todos los socios, para Gold y Platinum o solo para Platinum. Puede guardarla como borrador, y una promoción con fecha futura empieza sola ese día.
 
-El socio obtiene una promoción con sus puntos, una sola vez. Al confirmar se descuentan los puntos y se guarda un cupón en su billetera, que usa en el local antes de que venza. Mientras el locatario tenga pausada la promoción, nadie más puede obtenerla, pero los cupones que ya se entregaron siguen vigentes hasta su fecha de vencimiento.
+Una promoción se puede cambiar hasta que el primer socio la obtiene. Después solo se puede subir su límite de cupones, pausarla, reactivarla o terminarla. Terminarla es definitivo. Las promociones activas se muestran a los socios que las pueden obtener, junto con las demás recompensas de la plaza.
+
+El socio obtiene una promoción con sus puntos, una sola vez. Al confirmar se descuentan los puntos y se guarda un cupón en su billetera, que usa en el local antes de que venza. Mientras el locatario tenga pausada la promoción, nadie más puede obtenerla, pero los cupones que ya se entregaron siguen vigentes hasta su fecha de vencimiento. Lo mismo pasa si la termina o si se agotan los cupones.
+
+# Campañas de la plaza
+La administración de la plaza crea una campaña con su nombre, sus fechas, una descripción para los socios y lo que pide a los locatarios, y elige a qué locales invita. Cada locatario ve la invitación en Campañas y decide si participa. Para participar elige una de sus promociones o crea una nueva: él decide el costo en puntos y el límite de cupones.
+
+Antes de que empiece la campaña, el locatario puede cambiar de promoción o dejar de participar. Cuando ya empezó, un local todavía puede sumarse, pero su participación queda hasta que termine. La fecha para responder es una guía. Mientras dura la campaña, los socios ven juntas todas sus promociones, con el nombre de la campaña.

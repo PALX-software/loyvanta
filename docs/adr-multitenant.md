@@ -38,7 +38,7 @@ plazas, administradores de plaza y locatarios.
 | `Retailer` | hereda de su `Store` (1:1) | El correo sigue siendo único global (entra sin elegir plaza). `mustChangePassword`. |
 | `User` (socio) | `plazaId` requerido | `@@unique([plazaId, email])`. `memberCode` **sigue siendo único global**: el código identifica una sola cuenta en registros, alertas y soporte, no hay ambigüedad posible y el espacio de códigos sobra; aun así, el comercio solo encuentra socios de su plaza porque la búsqueda lleva `plazaId`. |
 | `Coupon` | `plazaId` requerido | Un cupón sin tienda es de toda la plaza, por eso la plaza va en el cupón. |
-| `UserCoupon`, `PointsTransaction`, `Promotion`, `PromotionRedemption`, `FraudAlert`, `FraudAlertEvent`, `AssistantRun` | `plazaId` redundante requerido | Permite filtrar e indexar por plaza sin uniones (agregados del tablero) y, sobre todo, permite las llaves foráneas compuestas de abajo. |
+| `UserCoupon`, `PointsTransaction`, `Promotion`, `PromotionRedemption`, `PlazaCampaign`, `CampaignInvitation`, `FraudAlert`, `FraudAlertEvent`, `AssistantRun` | `plazaId` redundante requerido | Permite filtrar e indexar por plaza sin uniones (agregados del tablero) y, sobre todo, permite las llaves foráneas compuestas de abajo. |
 | `Subscription` | hereda del socio | Toda lectura parte del socio autenticado o de un id del proveedor guardado en la fila; no hay relación con otra entidad de plaza que se pueda cruzar. |
 | `Lead` | global | Formulario de la plataforma, no de una plaza. |
 | `SuperAdmin`, `SuperAdminAuditLog` | globales | La bitácora guarda `plazaId` (opcional) de la plaza afectada. |

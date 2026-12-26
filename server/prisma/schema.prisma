@@ -265,6 +265,8 @@ model Plaza {
   taxProfiles          BusinessTaxProfile[]
   renewalNotices       BusinessRenewalNotice[]
   couponCodes          CouponCode[]
+  campaigns            PlazaCampaign[]
+  campaignInvitations  CampaignInvitation[]
 }
 
 model Retailer {
@@ -314,6 +316,7 @@ model Store {
   promotions    Promotion[]
   fraudAlerts   FraudAlert[]
   couponCodes   CouponCode[]
+  invitations   CampaignInvitation[]
 
   @@unique([id, plazaId])
   @@index([plazaId])
@@ -405,26 +408,86 @@ model PointsTransaction {
 }
 
 model Promotion {
-  id          String   @id @default(cuid())
+  id          String    @id @default(cuid())
   plazaId     String
-  plaza       Plaza    @relation(fields: [plazaId], references: [id])
+  plaza       Plaza     @relation(fields: [plazaId], references: [id])
   retailerId  String
-  retailer    Retailer @relation(fields: [retailerId], references: [id])
+  retailer    Retailer  @relation(fields: [retailerId], references: [id])
   storeId     String
-  store       Store    @relation(fields: [storeId, plazaId], references: [id, plazaId])
+  store       Store     @relation(fields: [storeId, plazaId], references: [id, plazaId])
   title       String
   description String
+  // DISCOUNT | CASHBACK | PERK, like Coupon.type.
+  type        String    @default("PERK")
+  // What the member gets ("20%", "1 café"). Promotions older than campaigns have none.
+  value       String?
   pointsCost  Int
-  active      Boolean  @default(true)
-  createdAt   DateTime @default(now())
+  // Paused by the retailer when false; it can be resumed. endedAt is final.
+  active      Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  startsAt    DateTime  @default(now())
   expiresAt   DateTime
+  // Coupon limit (null: none) and coupons already issued. Issuing one adds 1 only while below the limit.
+  maxClaims   Int?
+  claimed     Int       @default(0)
+  // Lowest member level that can get it: GOLD | PLATINUM. Null: every member.
+  minTier     String?
+  draft       Boolean   @default(false)
+  endedAt     DateTime?
 
   redemptions PromotionRedemption[]
+  invitations CampaignInvitation[]
 
   @@unique([id, plazaId])
+  @@unique([id, storeId, plazaId])
   @@index([storeId])
   @@index([retailerId])
   @@index([plazaId])
+}
+
+// Campaign of the plaza: it sets the name, the dates and what it asks for; each invited retailer
+// joins with a promotion of its own store and keeps deciding its cost in points and limit.
+model PlazaCampaign {
+  id          String    @id @default(cuid())
+  plazaId     String
+  plaza       Plaza     @relation(fields: [plazaId], references: [id])
+  name        String
+  description String
+  // What the plaza asks from the retailers. Members never see it.
+  request     String
+  startsAt    DateTime
+  endsAt      DateTime
+  // Date shown to the retailers. They can still join later, until the campaign ends.
+  respondBy   DateTime
+  draft       Boolean   @default(false)
+  endedAt     DateTime?
+  createdAt   DateTime  @default(now())
+
+  invitations CampaignInvitation[]
+
+  @@unique([id, plazaId])
+  @@index([plazaId])
+}
+
+model CampaignInvitation {
+  campaignId  String
+  campaign    PlazaCampaign @relation(fields: [campaignId, plazaId], references: [id, plazaId], onDelete: Cascade)
+  storeId     String
+  store       Store         @relation(fields: [storeId, plazaId], references: [id, plazaId], onDelete: Restrict)
+  plazaId     String
+  plaza       Plaza         @relation(fields: [plazaId], references: [id])
+  // INVITED | JOINED | DECLINED. Only a JOINED invitation has a promotion.
+  status      String        @default("INVITED")
+  promotionId String?
+  promotion   Promotion?    @relation(fields: [promotionId, storeId, plazaId], references: [id, storeId, plazaId], onDelete: Restrict)
+  respondedAt DateTime?
+  remindedAt  DateTime?
+  createdAt   DateTime      @default(now())
+
+  @@id([campaignId, storeId])
+  @@index([plazaId])
+  @@index([storeId])
+  @@index([promotionId])
 }
 
 model PromotionRedemption {
