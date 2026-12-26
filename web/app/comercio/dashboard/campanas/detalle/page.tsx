@@ -16,7 +16,7 @@ const LIST = "/comercio/dashboard/campanas";
 const back = { href: LIST, label: "Campañas" };
 
 interface Detail extends Promotion {
-  campaigns: { id: string; name: string; startsAt: string; endsAt: string }[];
+  campaigns: { id: string; name: string; startsAt: string; endsAt: string; endedAt: string | null }[];
   results: {
     obtained: number;
     used: number;
@@ -200,7 +200,7 @@ function PromotionDetail({ id }: { id: string }) {
         <section aria-label="Confirmar que termina" className={`flex flex-col gap-4 p-6 ${insetCard}`}>
           <p className="text-body-md text-lv-on-surface">
             Nadie más podrá obtenerla y no se puede reactivar. Los cupones ya entregados siguen vigentes hasta el {longDay(p.expiresAt)}.
-            {p.campaigns.some((c) => new Date(c.endsAt) > new Date()) && " También dejará de verse en la campaña de la plaza; ahí puedes sumar otra."}
+            {p.campaigns.some((c) => !c.endedAt && new Date(c.endsAt) > new Date()) && " También dejará de verse en la campaña de la plaza; ahí puedes sumar otra."}
           </p>
           <div className="flex flex-wrap gap-3">
             <button id="confirmar-terminar" type="button" disabled={saving} onClick={() => run("/end", "POST", undefined, "La promoción terminó.")} className={dangerButton}>{saving ? "Terminando…" : "Sí, terminar"}</button>

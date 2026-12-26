@@ -92,13 +92,13 @@ router.get("/:id", async (req: AuthedRequest, res) => {
     // Stores that can get a reminder now: at most one a day each.
     remindable: campaign.invitations.filter((i) => i.status === "INVITED" && (!i.remindedAt || i.remindedAt.getTime() < remindBefore)).length,
     stores: campaign.invitations.map((i) => {
-      const r = results.find((x) => x.storeId === i.storeId);
+      const own = results.filter((x) => x.storeId === i.storeId);
       return {
         ...i.store,
         answer: i.status,
         promotion: i.promotion && { title: i.promotion.title, pointsCost: i.promotion.pointsCost, status: promotionStatus(i.promotion) },
-        obtained: r?.obtained ?? 0,
-        used: r?.used ?? 0,
+        obtained: own.reduce((sum, r) => sum + r.obtained, 0),
+        used: own.reduce((sum, r) => sum + r.used, 0),
       };
     }),
   });

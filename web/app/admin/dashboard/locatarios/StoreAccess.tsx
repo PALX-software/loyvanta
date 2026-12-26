@@ -11,12 +11,14 @@ interface Props {
   onChanged: () => void;
   /** La contraseña se muestra en la página, no aquí: un filtro puede quitar esta tarjeta. */
   onIssued: (issued: IssuedAccess) => void;
+  /** También en la página: al recargar la lista, esta tarjeta puede desaparecer. */
+  onUnconfirmed: (message: string) => void;
 }
 
 export interface IssuedAccess { storeId: string; store: string; email: string; password: string }
 
 /** Cuenta propia con la que el locatario entra al portal de su local. */
-export default function StoreAccess({ store, onChanged, onIssued }: Props) {
+export default function StoreAccess({ store, onChanged, onIssued, onUnconfirmed }: Props) {
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ name: "", email: "" });
   const [saving, setSaving] = useState(false);
@@ -43,7 +45,7 @@ export default function StoreAccess({ store, onChanged, onIssued }: Props) {
       if (!(err instanceof ApiError)) {
         // Pudo haberse creado: la lista muestra lo que quedó.
         setOpen(false);
-        setError("No pudimos confirmar si se creó el acceso. Usa «Renovar acceso» para obtener una contraseña; si solo aparece «Dar acceso», inténtalo de nuevo.");
+        onUnconfirmed(`No pudimos confirmar el acceso de ${store.name}. Usa «Renovar acceso» para obtener una contraseña; si solo aparece «Dar acceso», inténtalo de nuevo.`);
         onChanged();
       } else {
         setError(errorText(err));

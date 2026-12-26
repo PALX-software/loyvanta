@@ -205,7 +205,8 @@ export const sentCampaignSchema = z.object(campaignFields).partial().strict();
 export interface CampaignResults { campaignId: string; storeId: string; obtained: number; used: number; points: number }
 
 /**
- * Coupons of the joined promotions obtained while the campaign was on, per campaign and store.
+ * Coupons of the joined promotions obtained while the campaign was on: one row per campaign, store
+ * and promotion (a store has more than one when it replaced a promotion that ended).
  * A promotion that started earlier or ends later only counts what happened within its dates.
  */
 export function campaignResults(plazaId: string, campaignId?: string) {
@@ -215,9 +216,9 @@ export function campaignResults(plazaId: string, campaignId?: string) {
            (count(uc."id") * p."pointsCost")::float8 AS points
     FROM "CampaignInvitation" i
     JOIN "PlazaCampaign" c ON c."id" = i."campaignId" AND c."plazaId" = i."plazaId"
-    JOIN "Promotion" p ON p."id" = i."promotionId" AND p."plazaId" = i."plazaId"
+    JOIN "Promotion" p ON (p."id" = i."promotionId" OR p."id" = ANY(i."previousPromotionIds")) AND p."plazaId" = i."plazaId"
     JOIN "UserCoupon" uc ON uc."couponId" = ${PROMOTION_PREFIX} || p."id" AND uc."plazaId" = i."plazaId"
       AND uc."assignedAt" >= c."startsAt" AND uc."assignedAt" <= LEAST(c."endsAt", COALESCE(c."endedAt", c."endsAt"))
     WHERE i."plazaId" = ${plazaId} AND i."status" = 'JOINED' AND (${campaignId ?? null}::text IS NULL OR c."id" = ${campaignId ?? null})
-    GROUP BY i."campaignId", i."storeId", p."pointsCost"`;
+    GROUP BY i."campaignId", i."storeId", p."id", p."pointsCost"`;
 }

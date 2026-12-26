@@ -129,6 +129,7 @@ router.post("/:id/answer", async (req: AuthedRequest, res) => {
       where: {
         campaignId: campaign.id,
         storeId: invitation.storeId,
+        promotionId: invitation.promotionId,
         OR: [
           { status: { not: "JOINED" }, campaign: openCampaign(now) },
           { campaign: { ...openCampaign(now), startsAt: { gt: now } } },
@@ -138,7 +139,13 @@ router.post("/:id/answer", async (req: AuthedRequest, res) => {
         ],
       },
       data: answer.participate
-        ? { status: "JOINED", promotionId: answer.promotionId, respondedAt: now }
+        ? {
+            status: "JOINED",
+            promotionId: answer.promotionId,
+            respondedAt: now,
+            // Once it is on, only an ended promotion is replaced: what it achieved stays in the results.
+            ...(invitation.promotionId && campaign.startsAt <= now && { previousPromotionIds: { push: invitation.promotionId } }),
+          }
         : { status: "DECLINED", promotionId: null, respondedAt: now },
     });
     if (!count) {

@@ -289,12 +289,19 @@ describe("campañas de la plaza", () => {
     expect((await api().get(`/retailer/campaigns/${other.id}`).set(bearer(a.token)).expect(200)).body.promotions).toMatchObject([{ busyWith: "Cuesta de enero" }]);
 
     await begin(id);
-    const spare = await publish(a.token, { title: "Té" });
+    const { token: socio } = await member();
+    await claim(socio, promo.id).expect(201);
+    const spare = await publish(a.token, { title: "Té", pointsCost: 50 });
     await answer(a.token, id, { participate: true, promotionId: spare.id }).expect(409);
     await api().post(`/retailer/promotions/${promo.id}/end`).set(bearer(a.token)).expect(200);
     await answer(a.token, id, { participate: false }).expect(409);
     expect((await api().get(`/retailer/campaigns/${id}`).set(bearer(a.token)).expect(200)).body).toMatchObject({ canAnswer: true });
     await answer(a.token, id, { participate: true, promotionId: spare.id }).expect(200);
+    // The coupons of the one that ended still count.
+    await claim(socio, spare.id, 50).expect(201);
+    const { body } = await api().get(`/admin/campaigns/${id}`).set(bearer(admin)).expect(200);
+    expect(body).toMatchObject({ obtained: 2, points: 150 });
+    expect(body.stores).toMatchObject([{ promotion: { title: "Té" }, obtained: 2 }, { name: "Librería", obtained: 0 }]);
   });
 
   it("la fecha para responder orienta, y nadie se suma a una terminada", async () => {

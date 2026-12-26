@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { Choice, DataList, Notice, StatusPill } from "../../../../components/portal/campaigns";
 import PageHeader from "../../../../components/portal/PageHeader";
@@ -51,6 +52,7 @@ const usable = (p: Option) => !p.busyWith && (p.status === "ACTIVE" || p.status 
 
 function PlazaInvitation({ id, created }: { id: string; created: string | null }) {
   const resource = useApiResource<Detail>("retailer", `/retailer/campaigns/${encodeURIComponent(id)}`);
+  const router = useRouter();
   const [picked, setPicked] = useState<string | null>(created);
   const [saving, setSaving] = useState<"join" | "decline" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -79,6 +81,7 @@ function PlazaInvitation({ id, created }: { id: string; created: string | null }
     try {
       await apiFetch(`/retailer/campaigns/${id}/answer`, RETAILER_TOKEN_KEY, { method: "POST", body: JSON.stringify(body) });
       setDone(body.participate ? "Listo, tu local participa en esta campaña." : "Tu local no participa en esta campaña.");
+      if (created) router.replace(`${LIST}/plaza?id=${id}`);
     } catch (err) {
       setError(errorText(err));
     }

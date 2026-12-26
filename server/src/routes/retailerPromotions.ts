@@ -46,7 +46,7 @@ router.get("/:id", async (req: AuthedRequest, res) => {
   const promotion = await db.promotion.findFirst({
     where: own(req),
     include: {
-      invitations: { where: { status: "JOINED" }, include: { campaign: { select: { id: true, name: true, startsAt: true, endsAt: true } } } },
+      invitations: { where: { status: "JOINED" }, include: { campaign: { select: { id: true, name: true, startsAt: true, endsAt: true, endedAt: true } } } },
     },
   });
   if (!promotion) return res.status(404).json(NOT_FOUND);

@@ -470,19 +470,21 @@ model PlazaCampaign {
 }
 
 model CampaignInvitation {
-  campaignId  String
-  campaign    PlazaCampaign @relation(fields: [campaignId, plazaId], references: [id, plazaId], onDelete: Cascade)
-  storeId     String
-  store       Store         @relation(fields: [storeId, plazaId], references: [id, plazaId], onDelete: Restrict)
-  plazaId     String
-  plaza       Plaza         @relation(fields: [plazaId], references: [id])
+  campaignId           String
+  campaign             PlazaCampaign @relation(fields: [campaignId, plazaId], references: [id, plazaId], onDelete: Cascade)
+  storeId              String
+  store                Store         @relation(fields: [storeId, plazaId], references: [id, plazaId], onDelete: Restrict)
+  plazaId              String
+  plaza                Plaza         @relation(fields: [plazaId], references: [id])
   // INVITED | JOINED | DECLINED. Only a JOINED invitation has a promotion.
-  status      String        @default("INVITED")
-  promotionId String?
-  promotion   Promotion?    @relation(fields: [promotionId, storeId, plazaId], references: [id, storeId, plazaId], onDelete: Restrict)
-  respondedAt DateTime?
-  remindedAt  DateTime?
-  createdAt   DateTime      @default(now())
+  status               String        @default("INVITED")
+  promotionId          String?
+  // Promotions that ended during the campaign and were replaced: their coupons still count in it.
+  previousPromotionIds String[]      @default([])
+  promotion            Promotion?    @relation(fields: [promotionId, storeId, plazaId], references: [id, storeId, plazaId], onDelete: Restrict)
+  respondedAt          DateTime?
+  remindedAt           DateTime?
+  createdAt            DateTime      @default(now())
 
   @@id([campaignId, storeId])
   @@index([plazaId])

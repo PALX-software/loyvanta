@@ -301,9 +301,10 @@ describe("inputs that used to cause server errors", () => {
     }
     expect(await prisma.promotion.count()).toBe(0);
 
-    // The web sends the chosen day as UTC midnight; today must still be accepted.
-    const today = new Date(new Date().toISOString().slice(0, 10)).toISOString();
-    expect((await create({ expiresAt: today })).status).toBe(201);
+    // The web sends the end of the chosen day: today is accepted, but not a time that already passed.
+    const today = new Date().toISOString().slice(0, 10);
+    expect((await create({ expiresAt: `${today}T00:00:00.000Z` })).status).toBe(400);
+    expect((await create({ expiresAt: `${today}T23:59:59.999Z` })).status).toBe(201);
     expect((await create({ pointsCost: 1_000_000 })).status).toBe(201);
   });
 

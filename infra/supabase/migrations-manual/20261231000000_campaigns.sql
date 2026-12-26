@@ -29,7 +29,7 @@ DECLARE
   -- Aplicada de verdad: terminó, no se revirtió y es este mismo archivo (mismo checksum).
   applied boolean := EXISTS (SELECT 1 FROM loyvanta."_prisma_migrations"
                              WHERE migration_name = '20261231000000_campaigns' AND rolled_back_at IS NULL
-                               AND finished_at IS NOT NULL AND checksum = '791540c7340b0521040eec98f002e79a8808b6f25fdcfad4b28adf7af606a6a2');
+                               AND finished_at IS NOT NULL AND checksum = 'c6ca32bf4c0b434f2114ba3a4a3e0073ad7de26676e5d6a28f409fc826a58e59');
 BEGIN
   IF active = 1 AND applied AND to_regclass('loyvanta."PlazaCampaign"') IS NOT NULL AND to_regclass('loyvanta."CampaignInvitation"') IS NOT NULL THEN
     RAISE NOTICE 'La migración 20261231000000_campaigns ya estaba aplicada; solo se revisan permisos';
@@ -87,6 +87,7 @@ CREATE TABLE "CampaignInvitation" (
     "plazaId" TEXT NOT NULL,
     "status" TEXT NOT NULL DEFAULT 'INVITED',
     "promotionId" TEXT,
+    "previousPromotionIds" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
     "respondedAt" TIMESTAMP(3),
     "remindedAt" TIMESTAMP(3),
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -108,7 +109,7 @@ ALTER TABLE "CampaignInvitation" ADD CONSTRAINT "CampaignInvitation_promotionId_
 
 $migration$;
     INSERT INTO loyvanta."_prisma_migrations" (id, checksum, finished_at, migration_name, started_at, applied_steps_count)
-    VALUES (gen_random_uuid()::text, '791540c7340b0521040eec98f002e79a8808b6f25fdcfad4b28adf7af606a6a2', now(), '20261231000000_campaigns', now(), 1);
+    VALUES (gen_random_uuid()::text, 'c6ca32bf4c0b434f2114ba3a4a3e0073ad7de26676e5d6a28f409fc826a58e59', now(), '20261231000000_campaigns', now(), 1);
   ELSE
     RAISE EXCEPTION 'Estado intermedio de 20261231000000_campaigns (registro sin terminar, con otro checksum, repetido o tablas a medias); abortar';
   END IF;

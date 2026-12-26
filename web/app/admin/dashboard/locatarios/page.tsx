@@ -253,7 +253,7 @@ export default function LocatariosPage() {
                     {s.retailer && <p className="wrap-anywhere">Locatario: {s.retailer.name}</p>}
                     <p>{s.latitude === null ? "Sin coordenadas: los socios no pueden hacer check-in aquí." : s.active ? "Check-in disponible para los socios." : "Con coordenadas. El check-in no está disponible mientras el local esté inactivo."}</p>
                   </div>
-                  <StoreAccess store={s} onChanged={load} onIssued={showIssued} />
+                  <StoreAccess store={s} onChanged={load} onIssued={showIssued} onUnconfirmed={setActionError} />
                   {editing?.id === s.id && (
                     <form onSubmit={saveLocation} aria-label={`Ubicación de ${s.name}`} className="flex flex-col gap-3 border-t border-lv-outline-variant pt-4">
                       <LocationField value={editing.coordinates} onChange={(coordinates) => setEditing((prev) => prev?.id === s.id ? { ...prev, coordinates } : prev)} />

@@ -321,12 +321,12 @@ Diseño y decisiones en [docs/adr-cobro-elite-negocios.md](docs/adr-cobro-elite-
 
 **Campañas (`20261231000000_campaigns`):**
 
-- Después del despliegue, cuando la versión anterior de la API ya no reciba tráfico, ejecuta una vez (rol `postgres`) lo siguiente. La versión anterior entrega cupones sin sumarlos al contador que respeta el límite:
+- Después del despliegue, cuando la versión anterior de la API ya no reciba tráfico, ejecuta lo siguiente (rol `postgres`) hasta que cambie 0 filas. La versión anterior entrega cupones sin sumarlos al contador que respeta el límite:
 
   ```sql
-  UPDATE loyvanta."Promotion" p SET "claimed" = r.total
+  UPDATE loyvanta."Promotion" p SET "claimed" = LEAST(r.total, COALESCE(p."maxClaims", r.total))
   FROM (SELECT "promotionId", count(*)::int AS total FROM loyvanta."PromotionRedemption" GROUP BY 1) r
-  WHERE r."promotionId" = p."id" AND p."claimed" < r.total AND (p."maxClaims" IS NULL OR p."maxClaims" >= r.total);
+  WHERE r."promotionId" = p."id" AND p."claimed" < LEAST(r.total, COALESCE(p."maxClaims", r.total));
   ```
 
 - **Antes de volver a la versión anterior de la API**, pausa las promociones que esa versión no sabe filtrar (borradores, terminadas, programadas, agotadas o solo para algunos niveles). Si no, cualquier socio podría obtenerlas. Guarda los `id` que devuelve para reactivarlas al volver a esta versión, y ejecuta entonces también la consulta anterior:

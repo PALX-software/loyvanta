@@ -50,6 +50,7 @@ CREATE TABLE "CampaignInvitation" (
     "plazaId" TEXT NOT NULL,
     "status" TEXT NOT NULL DEFAULT 'INVITED',
     "promotionId" TEXT,
+    "previousPromotionIds" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
     "respondedAt" TIMESTAMP(3),
     "remindedAt" TIMESTAMP(3),
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
