@@ -52,3 +52,22 @@ export async function sendMail(mail: Mail) {
 
 export const escapeHtml = (text: string) =>
   text.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
+
+export const longDate = (date: Date) =>
+  date.toLocaleDateString("es-MX", { day: "numeric", month: "long", year: "numeric", timeZone: "America/Mexico_City" });
+
+const HELP = "¿Tienes dudas? Escríbenos a hola@loyvanta.com.mx.";
+
+/** Cuerpo de un correo de Loyvanta, en texto y en HTML: párrafos, un botón y la dirección de ayuda. */
+export function mailBody(lines: string[], action: { label: string; url: string }): Pick<Mail, "text" | "html"> {
+  return {
+    text: [...lines, `${action.label}: ${action.url}`, HELP].join("\n\n"),
+    html: `<!doctype html><html lang="es"><body style="margin:0;padding:24px;background:#f8faf8;font-family:Arial,sans-serif;font-size:16px;line-height:1.5;color:#191c1b">
+<div style="max-width:560px;margin:0 auto;padding:24px;background:#ffffff;border:1px solid #c0c9c3;border-radius:12px">
+<p style="margin:0 0 16px;font-size:20px;font-weight:bold;color:#003925">Loyvanta</p>
+${lines.map((line) => `<p style="margin:0 0 16px">${escapeHtml(line)}</p>`).join("\n")}
+<p style="margin:0 0 16px"><a href="${escapeHtml(action.url)}" style="display:inline-block;padding:12px 20px;background:#003925;color:#ffffff;text-decoration:none;border-radius:8px">${escapeHtml(action.label)}</a></p>
+<p style="margin:0;font-size:14px;color:#404944">${escapeHtml(HELP)}</p>
+</div></body></html>`,
+  };
+}

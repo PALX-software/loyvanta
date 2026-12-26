@@ -32,6 +32,17 @@ model User {
   validUntil        DateTime
   createdAt         DateTime @default(now())
 
+  // Privacy notice shown at sign-up, when the member also confirmed being 18 or older.
+  // Null: the account was created while no notice was published (never filled in later).
+  privacyNoticeVersion String?
+  privacyNoticeAt      DateTime?
+  // Last use: a session, a purchase or a check-in (one write a day is enough for sessions).
+  lastActiveAt         DateTime  @default(now())
+  // When the member was told that the account will be deleted for lack of use.
+  inactivityNoticeAt   DateTime?
+  // Last attempt to send it: orders the queue and prevents duplicate sends.
+  inactivityTriedAt    DateTime?
+
   // Loyvanta Elite: paid subscription, independent of the points-based tier above.
   subscriptionStatus            String    @default("NONE") // NONE | ACTIVE | CANCELED | PAST_DUE
   stripeCustomerId              String?   @unique
@@ -49,6 +60,7 @@ model User {
   @@unique([plazaId, email])
   // Target of the composite foreign keys that keep child rows in the member's plaza.
   @@unique([id, plazaId])
+  @@index([lastActiveAt])
 }
 
 // Elite subscription with one payment provider. provider: STRIPE | MERCADOPAGO;

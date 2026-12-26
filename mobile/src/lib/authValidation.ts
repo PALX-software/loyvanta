@@ -12,6 +12,13 @@ export function registerError(name: string, email: string, password: string): st
   return null;
 }
 
+/** Lo que falta del aviso de privacidad para registrarse, o null. Sin aviso publicado no falta nada. */
+export function noticeError(notice: { version: string | null } | null, adult: boolean): string | null {
+  if (!notice) return "Espera a que cargue el aviso de privacidad o vuelve a intentarlo.";
+  if (notice.version && !adult) return "Para registrarte, confirma que tienes al menos 18 años.";
+  return null;
+}
+
 /** Primer problema del inicio de sesión, en español, o null. */
 export function loginError(email: string, password: string): string | null {
   if (!EMAIL.test(email.trim())) return "Escribe un correo electrónico válido.";

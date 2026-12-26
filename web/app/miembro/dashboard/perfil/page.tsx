@@ -1,6 +1,7 @@
 "use client";
 
 import { LogoutIcon } from "../../../components/portal/icons";
+import MemberNoticeLink from "../../../components/portal/MemberNoticeLink";
 import { amberPill, card, outlineButton, page, pageTitle } from "../../../components/portal/styles";
 import { tierLabels } from "../../../lib/theme";
 import ChangePassword from "./ChangePassword";
@@ -60,6 +61,7 @@ export default function MemberProfilePage() {
 
       <ChangePassword />
       <CloseAccount />
+      <MemberNoticeLink />
     </div>
   );
 }

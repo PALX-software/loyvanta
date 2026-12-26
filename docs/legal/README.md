@@ -13,7 +13,7 @@ Los documentos proponen obligaciones y procesos; no certifican que estén implem
 | Archivo | Destinatario y propósito | Estado |
 |---|---|---|
 | [01 Ficha](01_FICHA_Y_DECISIONES.md) | Datos y decisiones que gobiernan todo el paquete | Por completar |
-| [02 Privacidad](02_AVISO_PRIVACIDAD.md) | Usuarios, prospectos y contactos comerciales | Borrador; falta inventario real |
+| [02 Privacidad](02_AVISO_PRIVACIDAD.md) | Usuarios, prospectos y contactos comerciales | Socios: texto listo, sin publicar. Resto: borrador |
 | [03 Términos](03_TERMINOS_USUARIOS.md) | Personas que participan en el club | Borrador |
 | [04 Contrato](04_CONTRATO_COMERCIAL.md) | Cliente que contrata la plataforma | Borrador |
 | [05 Orden de servicio](05_ORDEN_SERVICIO.md) | Precio, alcance y aceptación por cliente | Formato |
@@ -27,7 +27,7 @@ Los documentos proponen obligaciones y procesos; no certifican que estén implem
 | [13 Elite](13_CONDICIONES_ELITE.md) | Membresía de pago para socios, retirada | Sin vigencia; antecedente |
 | [14 Inventario](14_INVENTARIO_Y_BRECHAS.md) | Datos, sesiones, proveedores y diferencias con textos | Revisión estática |
 | [15 Cierre](15_PLAN_DE_CIERRE.md) | Prioridades y criterios de aceptación | Pendiente de implementación |
-| [16 Elite para negocios](16_CONDICIONES_ELITE_NEGOCIOS.md) | Condiciones que acepta el locatario o la plaza al contratar en línea | Borrador; faltan decisiones |
+| [16 Elite para negocios](16_CONDICIONES_ELITE_NEGOCIOS.md) | Condiciones que acepta el locatario o la plaza al contratar en línea | Borrador con decisiones; faltan datos y revisión |
 
 ## Orden de cierre
 

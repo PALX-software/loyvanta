@@ -29,6 +29,11 @@ export function preferredPlaza(): string | null {
   }
 }
 
+/** Lleva la plaza elegida de una pantalla a otra, para no preseleccionar una distinta. */
+export function withPlaza(path: string, slug: string) {
+  return slug ? `${path}?plaza=${encodeURIComponent(slug)}` : path;
+}
+
 export function rememberPlaza(slug: string) {
   try {
     localStorage.setItem(MEMBER_PLAZA_KEY, slug);

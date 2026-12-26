@@ -5,11 +5,14 @@ import { AuthUser } from "../api/types";
 import { savePlaza } from "../lib/plazaStorage";
 import { clearToken, getToken, migrateLegacyToken, setToken } from "../lib/tokenStorage";
 
+/** Aviso de privacidad que vio quien se registra y confirmación de su mayoría de edad. */
+type NoticeSeen = { noticeVersion: string; adult: boolean };
+
 interface AuthContextValue {
   user: AuthUser | null;
   isLoading: boolean;
   login: (plazaSlug: string, email: string, password: string) => Promise<void>;
-  register: (plazaSlug: string, name: string, email: string, password: string) => Promise<void>;
+  register: (plazaSlug: string, name: string, email: string, password: string, notice?: NoticeSeen) => Promise<void>;
   logout: () => Promise<void>;
   /** Why the server closed the last session (e.g. plaza suspended), shown on the login screen. */
   signedOutReason: string | null;
@@ -95,8 +98,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await persistSession(data.token, { ...data.user, plaza: data.plaza });
   }
 
-  async function register(plazaSlug: string, name: string, email: string, password: string) {
-    const { data } = await api.post("/auth/register", { plazaSlug, name, email, password });
+  async function register(plazaSlug: string, name: string, email: string, password: string, notice?: NoticeSeen) {
+    const { data } = await api.post("/auth/register", { plazaSlug, name, email, password, ...notice });
     await savePlaza(plazaSlug);
     await persistSession(data.token, { ...data.user, plaza: data.plaza });
   }
