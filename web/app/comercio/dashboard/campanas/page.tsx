@@ -124,7 +124,7 @@ function PlazaInvitations({ resource }: { resource: ReturnType<typeof useApiReso
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const notice = useRef<HTMLDivElement>(null);
-  const open = (resource.data ?? []).filter((i) => i.status !== "ENDED");
+  const open = (resource.last ?? []).filter((i) => i.status !== "ENDED");
   const pending = open.filter((i) => i.answer === "INVITED");
   const answered = open.filter((i) => i.answer !== "INVITED");
 
@@ -144,10 +144,10 @@ function PlazaInvitations({ resource }: { resource: ReturnType<typeof useApiReso
     resource.reload();
   }
 
-  if (resource.failed) return <LoadingState resource={resource} label="las invitaciones de tu plaza" />;
   return (
     <>
       <Notice ref={notice} error={error} done={done} />
+      {resource.failed && <LoadingState resource={resource} label="las invitaciones de tu plaza" />}
       {pending.map((i) => (
         <section key={i.id} aria-label={`Invitación a ${i.name}`} className="flex flex-col gap-4 rounded-lv-lg border border-lv-outline-variant bg-lv-surface-variant p-6 lg:flex-row lg:items-center lg:justify-between">
           <div className="min-w-0">

@@ -13,6 +13,7 @@ const router = Router();
 router.use(requireRole("retailer"));
 
 const NOT_FOUND = { error: "Promoción no encontrada", code: "PROMOTION_NOT_FOUND" };
+const ENDS_TOO_EARLY = { error: "La fecha en que termina debe ser futura y posterior a la de inicio.", code: "END_IN_PAST" };
 const conflict = (error: string) => ({ error, code: "PROMOTION_STATE" });
 const own = (req: AuthedRequest): Prisma.PromotionWhereInput => ({ id: req.params.id, retailerId: req.userId as string });
 
@@ -29,11 +30,13 @@ router.post("/", async (req: AuthedRequest, res) => {
   const { startsAt, expiresAt, ...data } = parsed.data;
   const start = startsAt ? new Date(startsAt) : new Date();
   if (startsTooEarly(start)) return res.status(400).json({ error: "La promoción no puede empezar antes de hoy.", code: "START_IN_PAST" });
+  const end = new Date(expiresAt);
+  if (end <= start || (!data.draft && end <= new Date())) return res.status(400).json(ENDS_TOO_EARLY);
 
   const db = scoped(req);
   const { storeId } = await db.retailer.findUniqueOrThrow({ where: { id: req.userId as string }, select: { storeId: true } });
   const promotion = await db.promotion.create({
-    data: { ...data, plazaId: plazaOf(req), retailerId: req.userId as string, storeId, startsAt: start, expiresAt: new Date(expiresAt) },
+    data: { ...data, plazaId: plazaOf(req), retailerId: req.userId as string, storeId, startsAt: start, expiresAt: end },
   });
   res.status(201).json(promotionBody(promotion));
 });
@@ -68,7 +71,9 @@ router.put("/:id", async (req: AuthedRequest, res) => {
     if (current.endedAt || (!current.draft && current.expiresAt <= new Date())) {
       return { status: 409, body: conflict("Esta promoción ya terminó. Crea una nueva.") };
     }
-    if (current.claimed > 0) {
+    // The redemptions too: an API version older than campaigns issues coupons without counting them.
+    const claimed = current.claimed > 0 || (await tx.promotionRedemption.findFirst({ where: { promotionId: current.id }, select: { id: true } }));
+    if (claimed) {
       return { status: 409, body: conflict("Un socio ya obtuvo esta promoción: solo puedes subir su límite de cupones.") };
     }
     if (!current.draft && data.draft) return { status: 409, body: conflict("Esta promoción ya está publicada. Puedes pausarla.") };
@@ -78,6 +83,7 @@ router.put("/:id", async (req: AuthedRequest, res) => {
     if (startsTooEarly(start, current.draft && !data.draft ? undefined : current.startsAt)) {
       return { status: 400, body: { error: "La promoción no puede empezar antes de hoy.", code: "START_IN_PAST" } };
     }
+    if (end <= start || (!data.draft && end <= new Date())) return { status: 400, body: ENDS_TOO_EARLY };
     const outside = await tx.campaignInvitation.findFirst({
       where: {
         promotionId: current.id,

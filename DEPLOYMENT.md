@@ -319,6 +319,24 @@ Diseño y decisiones en [docs/adr-cobro-elite-negocios.md](docs/adr-cobro-elite-
 
 **Antes de desplegar esta versión de la API**, aunque los cobros sigan apagados, aplica en orden las migraciones `infra/supabase/migrations-manual/20261226000000_business_subscriptions.sql`, `20261227000000_business_invoicing.sql`, `20261228000000_renewal_notices.sql`, `20261229000000_coupon_codes.sql`, `20261230000000_member_notice.sql` y `20261231000000_campaigns.sql` (rol `postgres`, primero en desarrollo y luego en producción) y comprueba con `dedicated-setup.py --verify`. `/ready` no responde bien si falta alguna.
 
+**Campañas (`20261231000000_campaigns`):**
+
+- Después del despliegue, cuando la versión anterior de la API ya no reciba tráfico, ejecuta una vez (rol `postgres`) lo siguiente. La versión anterior entrega cupones sin sumarlos al contador que respeta el límite:
+
+  ```sql
+  UPDATE loyvanta."Promotion" p SET "claimed" = r.total
+  FROM (SELECT "promotionId", count(*)::int AS total FROM loyvanta."PromotionRedemption" GROUP BY 1) r
+  WHERE r."promotionId" = p."id" AND p."claimed" < r.total AND (p."maxClaims" IS NULL OR p."maxClaims" >= r.total);
+  ```
+
+- **Antes de volver a la versión anterior de la API**, pausa las promociones que esa versión no sabe filtrar (borradores, terminadas, programadas, agotadas o solo para algunos niveles). Si no, cualquier socio podría obtenerlas. Guarda los `id` que devuelve para reactivarlas al volver a esta versión, y ejecuta entonces también la consulta anterior:
+
+  ```sql
+  UPDATE loyvanta."Promotion" SET "active" = false
+  WHERE "active" AND ("draft" OR "endedAt" IS NOT NULL OR "startsAt" > now() OR "maxClaims" IS NOT NULL OR "minTier" IS NOT NULL)
+  RETURNING "id";
+  ```
+
 **Cupones:** desde esta versión el local valida un código, y las versiones anteriores de la app ya no pueden usar cupones (piden intentarlo de nuevo). Publica API y web juntas y, enseguida, la app; mientras tanto, el socio puede usar su cupón desde la web.
 
 Para activar los cobros, con autorización expresa del titular:

@@ -48,7 +48,7 @@ function PromotionDetail({ id }: { id: string }) {
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const notice = useRef<HTMLDivElement>(null);
-  const p = resource.data;
+  const p = resource.last;
 
   if (!p) {
     return (
@@ -73,7 +73,7 @@ function PromotionDetail({ id }: { id: string }) {
       setError(errorText(err));
     }
     setSaving(false);
-    // La página se recarga: el foco va al aviso, que permanece.
+    // El botón pudo desaparecer: el foco va al aviso.
     notice.current?.focus();
     resource.reload();
   }
@@ -118,6 +118,7 @@ function PromotionDetail({ id }: { id: string }) {
       />
 
       <Notice ref={notice} error={error} done={done} />
+      {resource.failed && <LoadingState resource={resource} label="la promoción actualizada" />}
 
       {panel === "limit" && p.maxClaims !== null && (
         <form
@@ -199,6 +200,7 @@ function PromotionDetail({ id }: { id: string }) {
         <section aria-label="Confirmar que termina" className={`flex flex-col gap-4 p-6 ${insetCard}`}>
           <p className="text-body-md text-lv-on-surface">
             Nadie más podrá obtenerla y no se puede reactivar. Los cupones ya entregados siguen vigentes hasta el {longDay(p.expiresAt)}.
+            {p.campaigns.some((c) => new Date(c.endsAt) > new Date()) && " También dejará de verse en la campaña de la plaza; ahí puedes sumar otra."}
           </p>
           <div className="flex flex-wrap gap-3">
             <button id="confirmar-terminar" type="button" disabled={saving} onClick={() => run("/end", "POST", undefined, "La promoción terminó.")} className={dangerButton}>{saving ? "Terminando…" : "Sí, terminar"}</button>

@@ -59,14 +59,17 @@ const dateSchema = z.string().refine((value) => {
   return Number.isFinite(time) && time > 0 && time < Date.UTC(10000, 0, 1);
 }, "Escribe una fecha válida");
 
+/** PostgreSQL text cannot hold the NUL character. */
+const text = (min: number, max: number) => z.string().trim().min(min).max(max).refine((v) => !v.includes("\0"), "Quita los caracteres no válidos");
+
 const maxClaimsSchema = z.number().int().positive().max(1_000_000);
 
 export const promotionSchema = z
   .object({
-    title: z.string().trim().min(2).max(120),
-    description: z.string().trim().min(2).max(500),
+    title: text(2, 120),
+    description: text(2, 500),
     type: z.enum(["DISCOUNT", "CASHBACK", "PERK"]).default("PERK"),
-    value: z.string().trim().min(1).max(40).nullable().optional(),
+    value: text(1, 40).nullable().optional(),
     pointsCost: z.number().int().positive().max(1_000_000),
     maxClaims: maxClaimsSchema.nullable().optional(),
     minTier: z.enum(["GOLD", "PLATINUM"]).nullable().optional(),
@@ -85,7 +88,7 @@ export const promotionChangeSchema = z
   .strict()
   .refine((v) => (v.active === undefined) !== (v.maxClaims === undefined), "Indica un solo cambio");
 
-/** New dates cannot start before today (one day of slack for time zones). */
+/** New dates cannot start before today, with slack for time zones and forms left open past midnight. */
 export const startsTooEarly = (startsAt: Date, current?: Date) =>
   startsAt.getTime() !== current?.getTime() && startsAt.getTime() < Date.now() - 2 * DAY_MS;
 
@@ -182,9 +185,9 @@ export function openCampaign(now = new Date()): Prisma.PlazaCampaignWhereInput {
 }
 
 const campaignFields = {
-  name: z.string().trim().min(2).max(80),
-  description: z.string().trim().min(2).max(300),
-  request: z.string().trim().min(2).max(500),
+  name: text(2, 80),
+  description: text(2, 300),
+  request: text(2, 500),
   respondBy: dateSchema,
   storeIds: z.array(z.string().min(1).max(64)).max(1000).transform((ids) => [...new Set(ids)]),
 };

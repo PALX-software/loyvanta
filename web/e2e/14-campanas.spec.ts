@@ -62,6 +62,7 @@ test("la plaza invita, el locatario se suma con una promoción y el socio las ve
   await shop.getByLabel("Nuevo límite, mayor que 10").fill("20");
   await shop.getByRole("button", { name: "Guardar límite" }).click();
   await expect(shop.getByText("de 20 cupones", { exact: true })).toBeVisible();
+  await expect(shop.getByRole("status").filter({ hasText: "El límite ahora es de 20 cupones." })).toBeVisible();
 
   // Terminar la campaña no termina la promoción del local.
   await page.getByRole("button", { name: "Terminar campaña" }).click();
@@ -87,6 +88,7 @@ test("la plaza guarda un borrador y lo elimina", async ({ page }) => {
   await page.getByRole("link", { name: "Continuar Borrador E2E" }).click();
   await expect(page.getByLabel("Nombre")).toHaveValue("Borrador E2E");
   await page.getByRole("button", { name: "Eliminar borrador" }).click();
+  await page.getByRole("button", { name: "Sí, eliminar" }).click();
   await expect(page.getByRole("link", { name: "Nueva campaña" })).toBeVisible();
   await page.waitForLoadState("networkidle");
   await expect(page.getByText("Borrador E2E")).toHaveCount(0);
@@ -95,7 +97,7 @@ test("la plaza guarda un borrador y lo elimina", async ({ page }) => {
 test("la plaza da acceso a un locatario y él entra al portal de su local", async ({ page, browser }) => {
   await login(page, "admin", ADMIN);
   await page.getByRole("link", { name: "Locatarios" }).first().click();
-  await page.getByRole("button", { name: "Dar acceso de Óptica Clara" }).click();
+  await page.getByRole("button", { name: "Dar acceso a Óptica Clara" }).click();
   await page.getByLabel("Nombre del locatario").fill("Óptica Clara");
   await page.getByLabel("Correo con el que entrará").fill("optica.e2e@demo.com");
   await page.getByRole("button", { name: "Crear acceso" }).click();
@@ -109,6 +111,10 @@ test("la plaza da acceso a un locatario y él entra al portal de su local", asyn
   await expect(shop).toHaveURL(/\/comercio\/contrasena/);
   await shop.context().close();
 
+  // Filtrar la lista no pierde la contraseña, que solo se muestra una vez.
+  await page.getByRole("button", { name: /^Libros/ }).click();
+  await expect(page.getByTestId("retailer-temporary-password")).toHaveText(password);
+  await page.getByRole("button", { name: /^Todos/ }).click();
   await page.getByRole("button", { name: "Ya las entregué" }).click();
   await expect(page.getByText("Entra al portal con optica.e2e@demo.com")).toBeVisible();
 });

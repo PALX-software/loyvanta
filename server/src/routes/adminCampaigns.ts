@@ -13,6 +13,7 @@ const NOT_FOUND = { error: "Campaña no encontrada", code: "CAMPAIGN_NOT_FOUND" 
 const conflict = (error: string) => ({ error, code: "CAMPAIGN_STATE" });
 const STORES_INVALID = { error: "Solo puedes invitar a locales activos cuyo locatario ya tiene acceso.", code: "STORES_INVALID" };
 const START_IN_PAST = { error: "La campaña no puede empezar antes de hoy.", code: "START_IN_PAST" };
+const END_IN_PAST = { error: "La campaña debe terminar en una fecha futura.", code: "END_IN_PAST" };
 const REMIND_AGAIN_MS = 24 * 60 * 60 * 1000;
 
 type Tx = Parameters<Parameters<ReturnType<typeof scoped>["$transaction"]>[0]>[0];
@@ -62,6 +63,7 @@ router.post("/", async (req: AuthedRequest, res) => {
   if (!parsed.success) return res.status(400).json(validationErrorBody(parsed.error));
   const { storeIds, startsAt, endsAt, respondBy, ...data } = parsed.data;
   if (startsTooEarly(new Date(startsAt))) return res.status(400).json(START_IN_PAST);
+  if (!data.draft && new Date(endsAt) <= new Date()) return res.status(400).json(END_IN_PAST);
   const plazaId = plazaOf(req);
   const campaign = await scoped(req).$transaction(async (tx) => {
     if (!(await invitable(tx, storeIds))) return null;
@@ -118,6 +120,7 @@ router.put("/:id", async (req: AuthedRequest, res) => {
       if (!parsed.success) return { status: 400, body: validationErrorBody(parsed.error) };
       const { storeIds, startsAt, endsAt, respondBy, ...data } = parsed.data;
       if (startsTooEarly(new Date(startsAt), data.draft ? current.startsAt : undefined)) return { status: 400, body: START_IN_PAST };
+      if (!data.draft && new Date(endsAt) <= new Date()) return { status: 400, body: END_IN_PAST };
       if (!(await invitable(tx, storeIds))) return { status: 400, body: STORES_INVALID };
       await tx.campaignInvitation.deleteMany({ where: { campaignId: id } });
       await tx.campaignInvitation.createMany({ data: storeIds.map((storeId) => ({ campaignId: id, storeId, plazaId })) });

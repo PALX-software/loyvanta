@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { Router } from "express";
+import { createRateLimiter } from "../assistant/rateLimit";
 import { temporaryPassword } from "../lib/passwords";
 import { z } from "zod";
 import { stopRenewals } from "../lib/businessBilling";
@@ -185,11 +186,18 @@ router.post("/stores", async (req: AuthedRequest, res) => {
 
 // The retailer signs in with its own account, linked to its store and so to this plaza. The
 // temporary password is shown once in the response and must be changed on first sign-in.
+// Whoever holds the plaza's session can open a store's portal this way, so it is limited and logged.
+const allowAccess = createRateLimiter(30, 60 * 60 * 1000);
+const TOO_MANY_ACCESSES = { error: "Creaste muchos accesos seguidos. Espera una hora e intenta de nuevo.", code: "RATE_LIMITED" };
+const logAccess = (req: AuthedRequest, action: string, retailerId: string) =>
+  console.info(JSON.stringify({ event: action, plazaId: plazaOf(req), adminId: req.userId, storeId: req.params.id, retailerId }));
+
 const accessSchema = z.object({ name: z.string().trim().min(2).max(120), email: z.string().trim().email().max(200) }).strict();
 
 router.post("/stores/:id/access", async (req: AuthedRequest, res) => {
   const parsed = accessSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json(validationErrorBody(parsed.error));
+  if (!allowAccess(String(req.userId))) return res.status(429).json(TOO_MANY_ACCESSES);
   const db = scoped(req);
   const store = await db.store.findUnique({ where: { id: req.params.id }, select: { id: true, retailer: { select: { id: true } } } });
   if (!store) return res.status(404).json({ error: "Local no encontrado" });
@@ -200,6 +208,7 @@ router.post("/stores/:id/access", async (req: AuthedRequest, res) => {
       data: { ...parsed.data, passwordHash: await bcrypt.hash(password, 10), mustChangePassword: true, storeId: store.id },
       select: { id: true, name: true, email: true },
     });
+    logAccess(req, "RETAILER_ACCESS_CREATE", retailer.id);
     res.set("Cache-Control", "no-store").status(201).json({ retailer, temporaryPassword: password });
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
@@ -211,8 +220,10 @@ router.post("/stores/:id/access", async (req: AuthedRequest, res) => {
 
 // A retailer that lost its password: a new temporary one, which also closes its open sessions.
 router.post("/stores/:id/temporary-password", async (req: AuthedRequest, res) => {
+  if (!allowAccess(String(req.userId))) return res.status(429).json(TOO_MANY_ACCESSES);
   const result = await prisma.$transaction((tx) => resetRetailerPassword(tx, plazaOf(req), req.params.id));
   if (!result) return res.status(404).json({ error: "Este local no tiene acceso de locatario." });
+  logAccess(req, "RETAILER_PASSWORD_RESET", result.retailer.id);
   res.set("Cache-Control", "no-store").json(result);
 });
 

@@ -48,7 +48,7 @@ function CampaignDetail({ id }: { id: string }) {
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const notice = useRef<HTMLDivElement>(null);
-  const c = resource.data;
+  const c = resource.last;
 
   if (!c) {
     return (
@@ -72,7 +72,7 @@ function CampaignDetail({ id }: { id: string }) {
       setError(errorText(err));
     }
     setSaving(false);
-    // La página se recarga: el foco va al aviso, que permanece.
+    // El botón pudo desaparecer: el foco va al aviso.
     notice.current?.focus();
     resource.reload();
   }
@@ -102,6 +102,7 @@ function CampaignDetail({ id }: { id: string }) {
       />
 
       <Notice ref={notice} error={error} done={done} />
+      {resource.failed && <LoadingState resource={resource} label="la campaña actualizada" />}
 
       {confirming && open && (
         <section aria-label="Confirmar que termina" className={`flex flex-col gap-4 p-6 ${insetCard}`}>

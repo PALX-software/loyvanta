@@ -109,6 +109,28 @@ describe("campañas del locatario", () => {
     expect(await prisma.promotion.findUniqueOrThrow({ where: { id } })).toMatchObject({ pointsCost: 80 });
   });
 
+  it("no cambia una promoción con canjes que la versión anterior no contó", async () => {
+    const { token } = await shop();
+    const { userId } = await member();
+    const { id } = await publish(token);
+    await prisma.promotionRedemption.create({ data: { plazaId: TEST_PLAZA_ID, promotionId: id, userId } });
+    await api().put(`/retailer/promotions/${id}`).set(bearer(token)).send(offer({ title: "Cena" })).expect(409);
+  });
+
+  it("cambiarla mientras un socio la obtiene nunca entrega algo distinto de lo que pagó", async () => {
+    const { token } = await shop();
+    const { token: socio } = await member();
+    const { id } = await publish(token);
+    const [claimed, edited] = await Promise.all([
+      claim(socio, id),
+      api().put(`/retailer/promotions/${id}`).set(bearer(token)).send(offer({ title: "Cena", pointsCost: 400 })),
+    ]);
+    // Exactly one of them wins.
+    expect([claimed.status, edited.status]).toEqual(claimed.status === 201 ? [201, 409] : [409, 200]);
+    const coupon = await prisma.coupon.findUnique({ where: { id: `promo_${id}` } });
+    expect(coupon?.title ?? null).toBe(claimed.status === 201 ? "Latte frío" : null);
+  });
+
   it("publica o elimina un borrador, y nunca elimina una publicada", async () => {
     const { token } = await shop();
     const draft = await publish(token, { draft: true });
@@ -124,11 +146,15 @@ describe("campañas del locatario", () => {
   it("rechaza fechas y límites que no tienen sentido", async () => {
     const { token } = await shop();
     for (const over of [
-      { startsAt: inDays(21) }, { startsAt: inDays(-5) }, { startsAt: "ayer" }, { maxClaims: 0 }, { maxClaims: 1.5 }, { minTier: "SILVER" }, { type: "GIFT" }, { value: "" },
+      { startsAt: inDays(21) }, { startsAt: inDays(-5) }, { startsAt: "ayer" }, { maxClaims: 0 }, { maxClaims: 1.5 }, { minTier: "SILVER" }, { title: "a\0b" }, { type: "GIFT" }, { value: "" },
     ]) {
       await api().post("/retailer/promotions").set(bearer(token)).send(offer(over)).expect(400);
     }
+    await api().post("/retailer/promotions").set(bearer(token)).send(offer({ expiresAt: inDays(-0.5) })).expect(400);
     expect(await prisma.promotion.count()).toBe(0);
+    // Without a start date the current one counts.
+    const { id } = await publish(token, { startsAt: inDays(10) });
+    await api().put(`/retailer/promotions/${id}`).set(bearer(token)).send(offer({ expiresAt: inDays(5) })).expect(400);
   });
 
   it("da los resultados: obtenidos, usados, puntos, nivel y semana", async () => {
@@ -251,6 +277,24 @@ describe("campañas de la plaza", () => {
     await answer(a.token, id, { participate: false }).expect(409);
     await answer(b.token, id, { participate: false }).expect(200);
     await answer(b.token, id, { participate: true, promotionId: (await publish(b.token)).id }).expect(200);
+  });
+
+  it("una promoción participa en una sola campaña a la vez y se repone si terminó", async () => {
+    const { admin, a, id } = await setup();
+    const promo = await publish(a.token);
+    await answer(a.token, id, { participate: true, promotionId: promo.id }).expect(200);
+    const { body: other } = await api().post("/admin/campaigns").set(bearer(admin)).send(plan([a.store.id], { name: "Otra" })).expect(201);
+    const refused = await answer(a.token, other.id, { participate: true, promotionId: promo.id }).expect(409);
+    expect(refused.body.error).toContain("Cuesta de enero");
+    expect((await api().get(`/retailer/campaigns/${other.id}`).set(bearer(a.token)).expect(200)).body.promotions).toMatchObject([{ busyWith: "Cuesta de enero" }]);
+
+    await begin(id);
+    const spare = await publish(a.token, { title: "Té" });
+    await answer(a.token, id, { participate: true, promotionId: spare.id }).expect(409);
+    await api().post(`/retailer/promotions/${promo.id}/end`).set(bearer(a.token)).expect(200);
+    await answer(a.token, id, { participate: false }).expect(409);
+    expect((await api().get(`/retailer/campaigns/${id}`).set(bearer(a.token)).expect(200)).body).toMatchObject({ canAnswer: true });
+    await answer(a.token, id, { participate: true, promotionId: spare.id }).expect(200);
   });
 
   it("la fecha para responder orienta, y nadie se suma a una terminada", async () => {

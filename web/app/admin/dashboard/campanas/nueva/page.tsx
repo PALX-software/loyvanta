@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Choice } from "../../../../components/portal/campaigns";
+import { Choice, DeleteDraft } from "../../../../components/portal/campaigns";
 import PageHeader from "../../../../components/portal/PageHeader";
-import { card, dangerButton, focusRing, outlineButton, page, primaryButton, sectionTitle, textLink } from "../../../../components/portal/styles";
+import { card, focusRing, outlineButton, page, primaryButton, sectionTitle, textLink } from "../../../../components/portal/styles";
 import TextArea from "../../../../components/portal/TextArea";
 import TextField from "../../../../components/portal/TextField";
 import { ADMIN_TOKEN_KEY, ApiError, apiFetch, errorText } from "../../../../lib/api";
@@ -86,7 +86,8 @@ function CampaignForm({ campaign, stores }: { campaign?: Detail; stores: Store[]
       router.push(draft ? LIST : `${LIST}/detalle?id=${campaign?.id ?? saved.id}`);
     } catch (err) {
       setSaving(null);
-      setError(err instanceof ApiError || campaign ? errorText(err) : "No pudimos confirmar si se guardó. Revisa Campañas antes de intentarlo de nuevo.");
+      const unsure = !(err instanceof ApiError) && !sent && !(isDraft && draft);
+      setError(unsure ? "No pudimos confirmar si se guardó. Revisa Campañas antes de intentarlo de nuevo." : errorText(err));
     }
   }
 
@@ -124,7 +125,7 @@ function CampaignForm({ campaign, stores }: { campaign?: Detail; stores: Store[]
       <PageHeader
         title={isDraft ? "Continuar borrador" : sent ? "Editar campaña" : "Nueva campaña"}
         back={sent ? { href: `${LIST}/detalle?id=${campaign.id}`, label: campaign.name } : back}
-        description="Los campos con * son necesarios."
+        description={sent ? "Los campos con * son necesarios." : "Los campos con * son necesarios, también para guardar un borrador."}
       />
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="flex min-w-0 flex-col gap-6">
@@ -198,7 +199,7 @@ function CampaignForm({ campaign, stores }: { campaign?: Detail; stores: Store[]
             {saving === "send" ? "Guardando…" : sent ? (added > 0 ? `Guardar e invitar a ${plural(added, "local", "locales")}` : "Guardar cambios") : `Invitar a ${plural(storeIds.length, "local", "locales")}`}
           </button>
           {!sent && <button type="submit" value="draft" disabled={saving !== null} className={outlineButton}>{saving === "draft" ? "Guardando…" : "Guardar borrador"}</button>}
-          {isDraft && <button type="button" disabled={saving !== null} onClick={removeDraft} className={dangerButton}>{saving === "delete" ? "Eliminando…" : "Eliminar borrador"}</button>}
+          {isDraft && <DeleteDraft disabled={saving !== null} deleting={saving === "delete"} onDelete={removeDraft} />}
         </div>
       </div>
     </form>

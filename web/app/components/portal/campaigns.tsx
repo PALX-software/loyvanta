@@ -1,5 +1,8 @@
+"use client";
+
+import { useState } from "react";
 import type { CampaignStatus, PromotionStatus } from "../../lib/campaigns";
-import { amberPill, card, greenPill, outlinePill } from "./styles";
+import { amberPill, card, dangerButton, greenPill, outlineButton, outlinePill } from "./styles";
 
 const STATUS: Record<PromotionStatus | CampaignStatus, [label: string, className: string]> = {
   ACTIVE: ["Activa", greenPill],
@@ -74,6 +77,19 @@ export function Notice({ ref, error, done }: { ref: React.Ref<HTMLDivElement>; e
     <div ref={ref} tabIndex={-1} className={`text-body-md outline-none ${error || done ? "" : "-mb-8"}`}>
       {error && <p role="alert" className="text-lv-error">{error}</p>}
       <p role="status" className="text-lv-primary empty:hidden">{done}</p>
+    </div>
+  );
+}
+
+/** Elimina un borrador después de confirmarlo ahí mismo. */
+export function DeleteDraft({ disabled, deleting, onDelete }: { disabled: boolean; deleting: boolean; onDelete: () => void }) {
+  const [confirming, setConfirming] = useState(false);
+  if (!confirming) return <button type="button" disabled={disabled} onClick={() => setConfirming(true)} className={dangerButton}>Eliminar borrador</button>;
+  return (
+    <div role="group" aria-label="Eliminar borrador" className="flex flex-col gap-3">
+      <p className="text-body-md text-lv-on-surface">¿Eliminar este borrador? No se puede recuperar.</p>
+      <button type="button" autoFocus disabled={disabled} onClick={onDelete} className={dangerButton}>{deleting ? "Eliminando…" : "Sí, eliminar"}</button>
+      <button type="button" disabled={disabled} onClick={() => setConfirming(false)} className={outlineButton}>Conservar</button>
     </div>
   );
 }

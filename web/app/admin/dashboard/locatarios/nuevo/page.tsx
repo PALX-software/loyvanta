@@ -76,7 +76,7 @@ export default function NuevoLocatarioPage() {
           retailer: { name: repName, email: repEmail },
         }),
       });
-      if (!created.temporaryPassword) return setError("El locatario se registró, pero no recibimos la contraseña temporal. Pide a la administración de la plataforma que genere una nueva.");
+      if (!created.temporaryPassword) return setError("El locatario se registró, pero no recibimos la contraseña temporal. En Locatarios, usa «Renovar acceso» para crear otra.");
       setCredentials({ email: created.retailer?.email ?? repEmail, password: created.temporaryPassword });
     } catch (err) {
       setError(errorText(err));

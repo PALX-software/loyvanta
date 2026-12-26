@@ -17,6 +17,12 @@ const ownInvitation = (req: AuthedRequest, campaign: Prisma.PlazaCampaignWhereIn
   campaign,
 });
 
+/** Other open campaigns at the same time: members see each promotion in only one of them. */
+const overlapping = (c: { id: string; startsAt: Date; endsAt: Date }): Prisma.CampaignInvitationWhereInput => ({
+  status: "JOINED",
+  campaign: { ...openCampaign(), id: { not: c.id }, startsAt: { lt: c.endsAt }, AND: [{ endsAt: { gt: c.startsAt } }] },
+});
+
 type Invitation = Prisma.CampaignInvitationGetPayload<{ include: { campaign: true; promotion: true } }>;
 
 function invitationBody(i: Invitation, now = new Date()) {
@@ -33,8 +39,9 @@ function invitationBody(i: Invitation, now = new Date()) {
     status,
     answer: i.status,
     reminded: i.status === "INVITED" && i.remindedAt !== null,
-    // Joining stays open until the campaign ends; a store that joined is committed once it starts.
-    canAnswer: status === "SCHEDULED" || (status === "ACTIVE" && i.status !== "JOINED"),
+    // Joining stays open until the campaign ends. Once it starts, a store that joined is committed
+    // and can only replace a promotion that is already over.
+    canAnswer: status === "SCHEDULED" || (status === "ACTIVE" && (!promotion || promotionStatus(promotion, now) === "ENDED")),
     promotion: promotion && { id: promotion.id, title: promotion.title, status: promotionStatus(promotion, now) },
   };
 }
@@ -59,17 +66,23 @@ router.get("/:id", async (req: AuthedRequest, res) => {
   const [invited, joined, promotions] = await Promise.all([
     db.campaignInvitation.count({ where: { campaignId: req.params.id } }),
     db.campaignInvitation.count({ where: { campaignId: req.params.id, status: "JOINED" } }),
-    // What this store can join with, or could after resuming it.
+    // What this store can join with, or could after resuming it. `busyWith`: the campaign that already has it.
     db.promotion.findMany({
       where: {
         retailerId: req.userId, draft: false, endedAt: null,
         startsAt: { lt: invitation.campaign.endsAt },
         AND: [{ expiresAt: { gt: new Date() } }, { expiresAt: { gt: invitation.campaign.startsAt } }],
       },
+      include: { invitations: { where: overlapping(invitation.campaign), select: { campaign: { select: { name: true } } }, take: 1 } },
       orderBy: [{ createdAt: "desc" }, { id: "asc" }],
     }),
   ]);
-  res.json({ ...invitationBody(invitation), invited, joined, promotions: promotions.map(promotionBody) });
+  res.json({
+    ...invitationBody(invitation),
+    invited,
+    joined,
+    promotions: promotions.map((p) => ({ ...promotionBody(p), busyWith: p.invitations[0]?.campaign.name ?? null })),
+  });
 });
 
 const answerSchema = z.discriminatedUnion("participate", [
@@ -105,6 +118,11 @@ router.post("/:id/answer", async (req: AuthedRequest, res) => {
       if (promotion.startsAt >= campaign.endsAt || promotion.expiresAt <= campaign.startsAt) {
         return refuse("Las fechas de esa promoción no coinciden con las de la campaña.");
       }
+      const other = await tx.campaignInvitation.findFirst({
+        where: { promotionId: promotion.id, ...overlapping(campaign) },
+        select: { campaign: { select: { name: true } } },
+      });
+      if (other) return refuse(`Esa promoción ya participa en «${other.campaign.name}» en esas fechas. Elige otra.`);
     }
     // Decided on the row itself: the plaza may be ending the campaign at this moment.
     const { count } = await tx.campaignInvitation.updateMany({
@@ -114,6 +132,9 @@ router.post("/:id/answer", async (req: AuthedRequest, res) => {
         OR: [
           { status: { not: "JOINED" }, campaign: openCampaign(now) },
           { campaign: { ...openCampaign(now), startsAt: { gt: now } } },
+          ...(answer.participate
+            ? [{ campaign: openCampaign(now), promotion: { OR: [{ endedAt: { not: null } }, { expiresAt: { lte: now } }] } }]
+            : []),
         ],
       },
       data: answer.participate

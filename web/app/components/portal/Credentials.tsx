@@ -1,7 +1,16 @@
+"use client";
+
+import { useEffect } from "react";
 import { insetCard } from "./styles";
 
 /** Acceso recién creado o renovado de un locatario. La contraseña temporal no se vuelve a mostrar. */
 export default function Credentials({ email, password }: { email: string; password: string }) {
+  // Recargar o cerrar la página la perdería.
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, []);
   return (
     <>
       <p role="status" className="text-body-lg text-lv-on-surface">

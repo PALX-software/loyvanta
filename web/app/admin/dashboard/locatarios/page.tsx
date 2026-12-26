@@ -3,15 +3,16 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { flushSync } from "react-dom";
+import Credentials from "../../../components/portal/Credentials";
 import { PinIcon } from "../../../components/portal/icons";
 import LocationField from "../../../components/portal/LocationField";
 import PageHeader from "../../../components/portal/PageHeader";
-import { amberPill, card, errorPill, field, fieldLabel, focusRing, outlineButton, page, primaryButton } from "../../../components/portal/styles";
+import { amberPill, card, errorPill, field, fieldLabel, focusRing, outlineButton, page, primaryButton, sectionTitle } from "../../../components/portal/styles";
 import { ADMIN_TOKEN_KEY, apiFetch, errorText } from "../../../lib/api";
 import { formatCoordinates, parseCoordinates } from "../../../lib/coordinates";
 import { multiplierBadge } from "../../../lib/multiplier";
 import { LoadingState } from "../../../lib/resource";
-import StoreAccess from "./StoreAccess";
+import StoreAccess, { type IssuedAccess } from "./StoreAccess";
 
 interface StoreRow {
   id: string;
@@ -50,6 +51,18 @@ export default function LocatariosPage() {
   const [sort, setSort] = useState<(typeof SORTS)[number]["key"]>("name");
 
   const [editing, setEditing] = useState<{ id: string; coordinates: string; error: string | null; saving: boolean } | null>(null);
+
+  const [issued, setIssued] = useState<IssuedAccess[]>([]);
+
+  function showIssued(access: IssuedAccess) {
+    flushSync(() => setIssued((prev) => [access, ...prev.filter((i) => i.storeId !== access.storeId)]));
+    document.getElementById(`credenciales-${access.storeId}`)?.focus();
+  }
+
+  function closeIssued(access: IssuedAccess) {
+    flushSync(() => setIssued((prev) => prev.filter((i) => i.storeId !== access.storeId)));
+    (document.getElementById(`acceso-${access.storeId}`) ?? document.getElementById("lista-locatarios"))?.focus();
+  }
 
   function load() {
     apiFetch<StoreRow[]>("/admin/stores", ADMIN_TOKEN_KEY)
@@ -143,6 +156,14 @@ export default function LocatariosPage() {
         action={<Link href="/admin/dashboard/locatarios/nuevo" className={primaryButton}>Registrar locatario</Link>}
       />
 
+      {issued.map((i) => (
+        <section key={i.storeId} id={`credenciales-${i.storeId}`} tabIndex={-1} aria-labelledby={`credenciales-titulo-${i.storeId}`} className={`flex max-w-2xl flex-col gap-4 p-6 outline-none ${card}`}>
+          <h2 id={`credenciales-titulo-${i.storeId}`} className={`wrap-anywhere ${sectionTitle}`}>Acceso de {i.store}</h2>
+          <Credentials email={i.email} password={i.password} />
+          <button type="button" onClick={() => closeIssued(i)} className={`self-start ${primaryButton}`}>Ya las entregué</button>
+        </section>
+      ))}
+
       <div className="grid items-start gap-6 lg:grid-cols-[260px_1fr]">
         <div className="flex min-w-0 flex-col gap-6">
           <section aria-labelledby="categorias" className={`flex flex-col gap-2 p-4 ${card}`}>
@@ -190,7 +211,7 @@ export default function LocatariosPage() {
 
         <div className="flex min-w-0 flex-col gap-4">
           <div className="flex flex-wrap items-end justify-between gap-4">
-            <p role="status" className="text-body-md text-lv-on-surface-variant">
+            <p id="lista-locatarios" tabIndex={-1} role="status" className="text-body-md text-lv-on-surface-variant outline-none">
               {!loading && !loadFailed && `Mostrando ${filtered.length} de ${stores.length} locatarios`}
             </p>
             <label className={`w-full sm:w-56 ${fieldLabel}`}>
@@ -232,7 +253,7 @@ export default function LocatariosPage() {
                     {s.retailer && <p className="wrap-anywhere">Locatario: {s.retailer.name}</p>}
                     <p>{s.latitude === null ? "Sin coordenadas: los socios no pueden hacer check-in aquí." : s.active ? "Check-in disponible para los socios." : "Con coordenadas. El check-in no está disponible mientras el local esté inactivo."}</p>
                   </div>
-                  <StoreAccess store={s} onChanged={load} />
+                  <StoreAccess store={s} onChanged={load} onIssued={showIssued} />
                   {editing?.id === s.id && (
                     <form onSubmit={saveLocation} aria-label={`Ubicación de ${s.name}`} className="flex flex-col gap-3 border-t border-lv-outline-variant pt-4">
                       <LocationField value={editing.coordinates} onChange={(coordinates) => setEditing((prev) => prev?.id === s.id ? { ...prev, coordinates } : prev)} />

@@ -2,21 +2,23 @@
 
 import { useState } from "react";
 import { flushSync } from "react-dom";
-import Credentials from "../../../components/portal/Credentials";
-import { insetCard, outlineButton, primaryButton, textLink } from "../../../components/portal/styles";
+import { outlineButton, primaryButton, textLink } from "../../../components/portal/styles";
 import TextField from "../../../components/portal/TextField";
-import { ADMIN_TOKEN_KEY, apiFetch, errorText } from "../../../lib/api";
+import { ADMIN_TOKEN_KEY, ApiError, apiFetch, errorText } from "../../../lib/api";
 
 interface Props {
   store: { id: string; name: string; retailer: { name: string; email: string } | null };
   onChanged: () => void;
+  /** La contraseña se muestra en la página, no aquí: un filtro puede quitar esta tarjeta. */
+  onIssued: (issued: IssuedAccess) => void;
 }
 
+export interface IssuedAccess { storeId: string; store: string; email: string; password: string }
+
 /** Cuenta propia con la que el locatario entra al portal de su local. */
-export default function StoreAccess({ store, onChanged }: Props) {
+export default function StoreAccess({ store, onChanged, onIssued }: Props) {
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ name: "", email: "" });
-  const [issued, setIssued] = useState<{ email: string; password: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const buttonId = `acceso-${store.id}`;
@@ -35,20 +37,20 @@ export default function StoreAccess({ store, onChanged }: Props) {
         `/admin/stores/${store.id}/${path}`, ADMIN_TOKEN_KEY, { method: "POST", ...(body && { body: JSON.stringify(body) }) }
       );
       setOpen(false);
-      setIssued({ email: retailer.email, password: temporaryPassword });
+      onIssued({ storeId: store.id, store: store.name, email: retailer.email, password: temporaryPassword });
+      onChanged();
     } catch (err) {
-      setError(errorText(err));
+      if (!(err instanceof ApiError)) {
+        // Pudo haberse creado: la lista muestra lo que quedó.
+        setOpen(false);
+        setError("No pudimos confirmar si se creó el acceso. Usa «Renovar acceso» para obtener una contraseña; si solo aparece «Dar acceso», inténtalo de nuevo.");
+        onChanged();
+      } else {
+        setError(errorText(err));
+        if (err.status === 409) onChanged();
+      }
     }
     setSaving(false);
-  }
-
-  if (issued) {
-    return (
-      <section aria-label={`Acceso de ${store.name}`} className={`flex flex-col gap-4 p-4 ${insetCard}`}>
-        <Credentials email={issued.email} password={issued.password} />
-        <button type="button" onClick={() => { setIssued(null); onChanged(); }} className={`self-start ${primaryButton}`}>Ya las entregué</button>
-      </section>
-    );
   }
 
   return (
@@ -59,7 +61,7 @@ export default function StoreAccess({ store, onChanged }: Props) {
         <p className="text-body-md text-lv-on-surface-variant">Su locatario aún no tiene acceso al portal.</p>
       )}
       {!open ? (
-        <button id={buttonId} type="button" onClick={() => toggle(true)} aria-label={`${store.retailer ? "Renovar" : "Dar"} acceso de ${store.name}`} className={`self-start ${textLink}`}>
+        <button id={buttonId} type="button" onClick={() => toggle(true)} aria-label={store.retailer ? `Renovar acceso de ${store.name}` : `Dar acceso a ${store.name}`} className={`self-start ${textLink}`}>
           {store.retailer ? "Renovar acceso" : "Dar acceso"}
         </button>
       ) : store.retailer ? (

@@ -2,9 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Choice } from "../../../../components/portal/campaigns";
+import { Choice, DeleteDraft } from "../../../../components/portal/campaigns";
 import PageHeader from "../../../../components/portal/PageHeader";
-import { amberPill, card, dangerButton, outlineButton, page, primaryButton, sectionTitle } from "../../../../components/portal/styles";
+import { amberPill, card, outlineButton, page, primaryButton, sectionTitle } from "../../../../components/portal/styles";
 import TextArea from "../../../../components/portal/TextArea";
 import TextField from "../../../../components/portal/TextField";
 import { ApiError, apiFetch, errorText, RETAILER_TOKEN_KEY } from "../../../../lib/api";
@@ -38,6 +38,16 @@ function EditPromotion({ id }: { id: string }) {
 function PromotionForCampaign({ id }: { id: string }) {
   const resource = useApiResource<Invitation>("retailer", `/retailer/campaigns/${encodeURIComponent(id)}`);
   if (!resource.data) return <div className={page}><PageHeader title="Nueva promoción" back={back} /><LoadingState resource={resource} label="la campaña de tu plaza" /></div>;
+  if (!resource.data.canAnswer) {
+    return (
+      <div className={page}>
+        <PageHeader title="Nueva promoción" back={back} />
+        <p className={`p-6 text-body-md text-lv-on-surface-variant ${card}`}>
+          {resource.data.status === "ENDED" ? `«${resource.data.name}» ya terminó.` : `Tu local ya participa en «${resource.data.name}».`}
+        </p>
+      </div>
+    );
+  }
   return <PromotionForm campaign={resource.data} />;
 }
 
@@ -70,6 +80,9 @@ function PromotionForm({ promotion, campaign }: { promotion?: Promotion; campaig
     e.preventDefault();
     const draft = (e.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "draft";
     setError(null);
+    if (campaign && (form.startsOn > plazaDay(campaign.endsAt) || form.endsOn < plazaDay(campaign.startsAt))) {
+      return setError(`Elige fechas que coincidan con las de la campaña: ${dateRange(campaign.startsAt, campaign.endsAt)}.`);
+    }
     setSaving(draft ? "draft" : "publish");
     // El mismo día conserva la hora original: así la API sabe que no cambió.
     const sameDay = (iso: string | undefined, day: string) => (iso && plazaDay(iso) === day ? iso : null);
@@ -138,7 +151,7 @@ function PromotionForm({ promotion, campaign }: { promotion?: Promotion; campaig
       <PageHeader
         title={title}
         back={back}
-        description={campaign ? `Para sumarte a «${campaign.name}», del ${dateRange(campaign.startsAt, campaign.endsAt)}. Tu plaza pide: ${campaign.request}` : "Los campos con * son necesarios."}
+        description={campaign ? `Para sumarte a «${campaign.name}» (${dateRange(campaign.startsAt, campaign.endsAt)}). Tu plaza pide: ${campaign.request}` : published ? "Los campos con * son necesarios." : "Los campos con * son necesarios, también para guardar un borrador."}
       />
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
@@ -205,11 +218,11 @@ function PromotionForm({ promotion, campaign }: { promotion?: Promotion; campaig
           </section>
           {error && <p role="alert" className="text-body-md text-lv-error">{error}</p>}
           <button type="submit" value="publish" disabled={saving !== null} className={primaryButton}>{saving === "publish" ? "Guardando…" : publishLabel}</button>
-          {!published && (
+          {!published && !campaign && (
             <button type="submit" value="draft" disabled={saving !== null} className={outlineButton}>{saving === "draft" ? "Guardando…" : "Guardar borrador"}</button>
           )}
           {isDraft && (
-            <button type="button" disabled={saving !== null} onClick={removeDraft} className={dangerButton}>{saving === "delete" ? "Eliminando…" : "Eliminar borrador"}</button>
+            <DeleteDraft disabled={saving !== null} deleting={saving === "delete"} onDelete={removeDraft} />
           )}
           <p className="text-body-md text-lv-on-surface-variant">
             {later ? `Empieza sola el ${longDay(startOfDay(form.startsOn))}. ` : ""}Puedes cambiarla hasta que un socio la obtenga.

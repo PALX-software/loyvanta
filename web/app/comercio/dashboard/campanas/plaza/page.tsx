@@ -17,8 +17,11 @@ interface Detail extends Invitation {
   invited: number;
   joined: number;
   /** Promociones del local que coinciden con las fechas de la campaña. */
-  promotions: Promotion[];
+  promotions: Option[];
 }
+
+/** `busyWith`: otra campaña de la plaza en la que ya participa en esas fechas. */
+type Option = Promotion & { busyWith: string | null };
 
 export default function PlazaInvitationPage() {
   const id = useQueryParam("id");
@@ -35,7 +38,8 @@ export default function PlazaInvitationPage() {
 }
 
 /** Qué impide participar con esta promoción, o en qué se distingue de la campaña. */
-function promotionNote(p: Promotion, campaign: Detail) {
+function promotionNote(p: Option, campaign: Detail) {
+  if (p.busyWith) return `Ya participa en «${p.busyWith}» en esas fechas`;
   if (p.status === "PAUSED") return "Reactívala para participar con ella";
   if (p.status === "SOLD_OUT") return "Sube su límite para participar con ella";
   if (new Date(p.expiresAt) < new Date(campaign.endsAt)) return `Termina el ${longDay(p.expiresAt)}, antes que la campaña`;
@@ -43,16 +47,16 @@ function promotionNote(p: Promotion, campaign: Detail) {
   return dateRange(p.startsAt, p.expiresAt);
 }
 
-const usable = (p: Promotion) => p.status === "ACTIVE" || p.status === "SCHEDULED";
+const usable = (p: Option) => !p.busyWith && (p.status === "ACTIVE" || p.status === "SCHEDULED");
 
 function PlazaInvitation({ id, created }: { id: string; created: string | null }) {
   const resource = useApiResource<Detail>("retailer", `/retailer/campaigns/${encodeURIComponent(id)}`);
   const [picked, setPicked] = useState<string | null>(created);
   const [saving, setSaving] = useState<"join" | "decline" | null>(null);
-  const [error, setError] = useState<string | null>(created ? "Tu promoción ya está publicada, pero falta confirmar que participas con ella." : null);
+  const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const notice = useRef<HTMLDivElement>(null);
-  const c = resource.data;
+  const c = resource.last;
 
   if (!c) {
     return (
@@ -65,6 +69,7 @@ function PlazaInvitation({ id, created }: { id: string; created: string | null }
     );
   }
 
+  const unconfirmed = !!created && !done && c.canAnswer && c.promotion?.id !== created;
   const selected = picked ?? c.promotion?.id ?? c.promotions.find(usable)?.id ?? "NEW";
 
   async function answer(body: { participate: true; promotionId: string } | { participate: false }) {
@@ -89,7 +94,8 @@ function PlazaInvitation({ id, created }: { id: string; created: string | null }
     <div className={page}>
       <PageHeader title={c.name} badge={<StatusPill status={c.status} />} back={back} description={`Campaña de tu plaza · ${dateRange(c.startsAt, c.endsAt)}`} />
 
-      <Notice ref={notice} error={error} done={done} />
+      <Notice ref={notice} error={error ?? (unconfirmed ? "Tu promoción ya está publicada, pero falta confirmar que participas con ella." : null)} done={done} />
+      {resource.failed && <LoadingState resource={resource} label="la invitación actualizada" />}
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="flex min-w-0 flex-col gap-6">
@@ -130,7 +136,7 @@ function PlazaInvitation({ id, created }: { id: string; created: string | null }
                     {saving === "join" ? "Guardando…" : joined ? "Cambiar promoción" : "Participar"}
                   </button>
                 )}
-                {c.answer !== "DECLINED" && (
+                {c.answer !== "DECLINED" && !(joined && c.status === "ACTIVE") && (
                   <button type="button" disabled={saving !== null} onClick={() => answer({ participate: false })} className={outlineButton}>
                     {saving === "decline" ? "Guardando…" : joined ? "Dejar de participar" : "No participar"}
                   </button>
@@ -138,12 +144,12 @@ function PlazaInvitation({ id, created }: { id: string; created: string | null }
               </div>
               <p className="text-body-md text-lv-on-surface-variant">
                 Tú decides el costo en puntos y el límite de cupones.{" "}
-                {c.status === "SCHEDULED" ? `Puedes cambiar tu respuesta hasta que empiece el ${longDay(c.startsAt)}.` : "La campaña ya empezó: si te sumas, tu participación queda hasta que termine."}
+                {c.status === "SCHEDULED" ? `Si te sumas, puedes cambiar de promoción o dejar de participar hasta que empiece el ${longDay(c.startsAt)}.` : "La campaña ya empezó: si te sumas, tu participación queda hasta que termine."}
               </p>
             </>
           ) : (
             <p className="text-body-md text-lv-on-surface-variant">
-              {c.status === "ENDED" ? "Esta campaña ya terminó." : "La campaña ya empezó, así que tu participación no se puede cambiar. Aún puedes pausar o terminar tu promoción."}
+              {c.status === "ENDED" ? "Esta campaña ya terminó." : "La campaña ya empezó, así que tu participación no se puede cambiar. Si tu promoción termina antes, podrás sumar otra."}
             </p>
           )}
         </div>
