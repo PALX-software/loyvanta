@@ -1,5 +1,6 @@
 import { isMailConfigured } from "./mail";
 import { publishedTerms } from "./businessTerms";
+import { memberNoticeVersion } from "./memberNotice";
 import { imageStorageSettings } from "./imageStorage";
 
 export function allowedOrigins(env: NodeJS.ProcessEnv = process.env): string[] {
@@ -72,6 +73,16 @@ export function assertProductionEnvironment(env: NodeJS.ProcessEnv = process.env
   }
   if (env.BUSINESS_BILLING === "on" && !(isMailConfigured(env) && env.JOBS_SECRET)) {
     throw new Error("BUSINESS_BILLING=on needs SMTP_URL, MAIL_FROM and JOBS_SECRET to announce renewals.");
+  }
+  if (env.MEMBER_NOTICE_VERSION && !memberNoticeVersion(env)) {
+    throw new Error("MEMBER_NOTICE_VERSION must be the date of the published member privacy notice (YYYY-MM-DD).");
+  }
+  if (env.MEMBER_RETENTION && !["on", "off"].includes(env.MEMBER_RETENTION)) throw new Error("MEMBER_RETENTION must be on or off.");
+  if (env.MEMBER_RETENTION === "on" && !(isMailConfigured(env) && env.JOBS_SECRET)) {
+    throw new Error("MEMBER_RETENTION=on needs SMTP_URL, MAIL_FROM and JOBS_SECRET to warn members before deleting unused accounts.");
+  }
+  if (env.MEMBER_NOTICE_VERSION && env.MEMBER_RETENTION !== "on") {
+    console.warn("[conservacion] El aviso de privacidad para socios está publicado y MEMBER_RETENTION está apagado: nada elimina los datos en los plazos que promete.");
   }
   const storage = imageStorageSettings(env);
   if (storage.provider === "supabase" && new URL(storage.origin).hostname === sharedProjectRef + ".supabase.co") {

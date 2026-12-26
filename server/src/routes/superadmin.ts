@@ -121,6 +121,8 @@ router.patch("/plazas/:plazaId", plazaParam, async (req: SuperAdminRequest, res)
     const audit = { superAdminId: req.superAdminId as string, ip: req.ip, plazaId, targetType: "Plaza", targetId: plazaId };
     if (Object.keys(profile).length) await writeAudit(tx, { ...audit, action: "PLAZA_UPDATE" });
     if (status && status !== previous.status) {
+      // Con la plaza cerrada nadie pudo entrar a conservar su cuenta: el aviso de eliminación empieza de nuevo.
+      if (status === "ACTIVE") await tx.user.updateMany({ where: { plazaId, inactivityNoticeAt: { not: null } }, data: { inactivityNoticeAt: null } });
       await writeAudit(tx, { ...audit, action: status === "SUSPENDED" ? "PLAZA_SUSPEND" : status === "ACTIVE" ? "PLAZA_ACTIVATE" : "PLAZA_UPDATE" });
     }
     return updated;

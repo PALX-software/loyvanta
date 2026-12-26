@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { eliteWhere, isEliteNow, notEliteWhere } from "./elite";
 import { Prisma } from "@prisma/client";
 import { assertWithinDailyLimits, lockMemberPurchases, recordPurchaseAlerts } from "./fraud";
+import { usedNow } from "./memberActivity";
 import { ClosedAccountError, lockOpenAccount } from "./memberAccount";
 import { prisma } from "./prisma";
 import { tierForPoints } from "./tiers";
@@ -51,7 +52,7 @@ async function creditBalance(tx: Tx, plazaId: string, userId: string, base: numb
       const elite = base * ELITE_PURCHASE_MULTIPLIER;
       const updated = await tx.user.updateMany({
         where: { id: userId, plazaId, ...eliteWhere(now), points: { lte: MAX_POINTS - elite } },
-        data: { points: { increment: elite } },
+        data: { points: { increment: elite }, ...usedNow(now) },
       });
       if (updated.count) return { amount: elite, multiplier: ELITE_PURCHASE_MULTIPLIER };
     }
@@ -62,7 +63,7 @@ async function creditBalance(tx: Tx, plazaId: string, userId: string, base: numb
         points: { lte: MAX_POINTS - base },
         ...(purchase ? notEliteWhere(now) : {}),
       },
-      data: { points: { increment: base } },
+      data: { points: { increment: base }, ...usedNow(now) },
     });
     if (updated.count) return { amount: base, multiplier: 1 };
 

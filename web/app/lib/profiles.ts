@@ -38,6 +38,7 @@ export const PROFILES: Profile[] = [
     who: "Tienes o atiendes un local dentro de la plaza.",
     does: [
       "Registras las compras con el código del socio",
+      "Validas los cupones de los socios",
       "Consultas las visitas y los clientes únicos de tu local",
       "Mantienes al día el perfil de tu marca",
     ],

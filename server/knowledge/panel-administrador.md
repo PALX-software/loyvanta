@@ -23,3 +23,6 @@ En /admin/dashboard/alertas se revisan las compras que alcanzaron un límite dia
 
 # Privacidad
 Los reportes de la plaza son agregados. El administrador no debe exportar ni compartir datos personales (correo, nombre) de socios fuera de la plataforma.
+
+# ¿La plaza puede leer lo que se le pregunta al Asistente?
+No. La plaza ve cuántas consultas hubo, su costo y si terminaron bien, pero no lo que escribieron los socios ni los locatarios, ni lo que se les respondió.

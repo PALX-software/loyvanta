@@ -1,10 +1,11 @@
 import { useFocusEffect } from "@react-navigation/native";
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
 import { api } from "../api/client";
 import { HistoryItem } from "../api/types";
 import ChangePassword from "../components/ChangePassword";
 import CloseAccount from "../components/CloseAccount";
+import { fetchNotice, NoticeLink } from "../components/MemberNotice";
 import MovementList from "../components/MovementList";
 import { Button, Card, EmptyText, Initial, SectionError, SectionHeader } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
@@ -14,6 +15,13 @@ export default function ProfileScreen() {
   const { user, logout } = useAuth();
   const [history, setHistory] = useState<HistoryItem[] | null>(null);
   const [historyError, setHistoryError] = useState(false);
+
+  const [noticeUrl, setNoticeUrl] = useState<string | null>(null);
+
+  // Solo un enlace: si no carga, el perfil sigue igual.
+  useEffect(() => {
+    fetchNotice().then(({ url }) => setNoticeUrl(url), () => {});
+  }, []);
 
   const loadHistory = useCallback(async () => {
     setHistoryError(false);
@@ -58,6 +66,7 @@ export default function ProfileScreen() {
       <Button label="Cerrar sesión" icon="log-out-outline" variant="outline" onPress={() => void logout()} />
       <ChangePassword />
       <CloseAccount onClosed={logout} />
+      {noticeUrl ? <NoticeLink url={noticeUrl} /> : null}
     </ScrollView>
   );
 }

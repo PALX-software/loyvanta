@@ -4,7 +4,7 @@ title: Preguntas frecuentes de socios
 roles: user, admin, retailer
 ---
 # ¿Cómo me registro?
-Desde la app móvil: eliges tu plaza y escribes tu nombre, tu correo y una contraseña de al menos 6 caracteres. La membresía es gratuita y no vence. Con la misma cuenta entras también al sitio web (/miembro), que por ahora no permite registrarse.
+Desde la app móvil: eliges tu plaza y escribes tu nombre, tu correo y una contraseña de al menos 6 caracteres. La membresía es gratuita y no vence. La misma cuenta sirve en la app y en el sitio web (/miembro).
 
 # ¿Cuánto cuesta Loyvanta? ¿Tengo que pagar algo?
 Loyvanta no tiene costo para los socios: no pagas por tu cuenta, tus puntos ni tus cupones, y no hay suscripción para socios. Loyvanta Elite es la suscripción de los locatarios y las plazas, no de los socios.

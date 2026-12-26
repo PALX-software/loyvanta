@@ -9,7 +9,10 @@ Los cupones aparecen en la billetera del socio. Hay tres tipos:
 - Bonificación (CASHBACK): un monto a favor para usar en una compra, según las condiciones del cupón.
 - Beneficio (PERK): una experiencia o servicio que ofrece el local, por ejemplo una bebida de cortesía.
 
-Cada cupón tiene fecha de vencimiento. Un cupón se puede canjear una sola vez; después queda como "canjeado". Los cupones vencidos ya no se pueden usar.
+Cada cupón tiene fecha de vencimiento. Cada cupón se usa una sola vez. Los cupones vencidos ya no se pueden usar.
+
+# Cómo se usa un cupón en caja
+El socio abre su billetera, en la app o en el sitio web, y toca «Usar cupón» cuando está en caja. Aparece un QR con un código de seis caracteres que vale hasta 10 minutos y una sola vez. El locatario lo lee en «Validar cupón», con la cámara o escribiéndolo, revisa el beneficio y lo confirma. En ese momento el cupón queda usado. Si el código vence antes de que el local lo lea, el cupón no se pierde: el socio muestra otro código. El socio no puede marcar un cupón como usado por su cuenta.
 
 Algunas recompensas se desbloquean al llegar a cierta cantidad de puntos (pointsCost). La billetera muestra cuántos puntos faltan para cada recompensa.
 

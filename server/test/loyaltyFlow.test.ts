@@ -52,7 +52,8 @@ it("unlocks a reward with a retailer purchase and spends the points only when cl
   expect((await rewards()).body).toEqual([]);
 
   // Using the issued coupon must not charge the member again or put it back in the catalog.
-  await api().post(`/coupons/${claim.body.id}/redeem`).set(member).expect(200);
+  const { body: shown } = await api().post(`/coupons/${claim.body.id}/code`).set(member).expect(200);
+  await api().post("/retailer/coupons/redeem").set(retailer).send({ code: shown.code }).expect(200);
   expect((await wallet()).body).toMatchObject({ ...balance, activeCoupons: [] });
   expect((await rewards()).body).toEqual([]);
   const coupons = await api().get("/coupons").set(member).expect(200);

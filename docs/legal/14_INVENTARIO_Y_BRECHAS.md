@@ -12,7 +12,7 @@ Revisión estática sobre `c63e1e9`. No acredita despliegue, contratación con p
 | Ubicación | `mobile/src/lib/checkin.ts`; `server/src/routes/points.ts` | Permiso puntual, coordenadas para cercanía, visita persistida como movimiento; revisar logs externos antes de afirmar que no se conserva ubicación |
 | Elite | Subscription, User; `server/src/lib/mercadopago.ts`; `server/src/lib/stripeCheckout.ts` | Referencias, estado, importe configurado, fechas y URL de checkout. Mercado Pago recibe correo y referencia; Stripe nombre, correo e identificador |
 | Solicitud de demo | Lead; `server/src/routes/publicLeads.ts` | Nombre, empresa, ciudad, número de locales, correo, teléfono opcional, rol, plan, mensaje, aceptación con fecha, huella de red y navegador. Falta versión del aviso |
-| Consultas del servicio | AssistantRun; `server/src/assistant/runs.ts`; `server/src/assistant/agent.ts` | Pregunta, respuesta, actor, rol y ejecución. Historial y resultados se envían a Anthropic; retención y condiciones por verificar |
+| Consultas del servicio | AssistantRun; `server/src/assistant/runs.ts`; `server/src/assistant/agent.ts` | Pregunta, respuesta, actor, rol y ejecución. La plaza solo ve el uso, no la pregunta ni la respuesta. Historial y resultados se envían a Anthropic; retención y condiciones por verificar |
 | Revisión de movimientos | FraudAlert y FraudAlertEvent | Relación con cuenta y tienda, indicadores, administrador revisor y fechas; son datos vinculables, no anónimos |
 | Sesión web | `web/app/lib/session.ts` | Token en localStorage para miembro, comercio y plaza; sessionStorage para superadministración; confirmar expiración y borrado por rol |
 | Sesión móvil | `mobile/src/lib/tokenStorage.ts`; `mobile/src/context/AuthContext.tsx` | Token en almacenamiento seguro nativo; perfil y plaza recordada en AsyncStorage; alternativa web y migración de almacenamiento anterior |
@@ -27,10 +27,10 @@ Revisión estática sobre `c63e1e9`. No acredita despliegue, contratación con p
 ## Brechas verificables
 
 1. El aviso en `web/app/aviso-de-privacidad/page.tsx` es para el formulario de demo. No cubre integralmente cuentas, movimientos, ubicación, suscripciones ni consultas.
-2. El registro revisado acepta plaza, nombre, correo y contraseña, sin evidencia de términos o versión de aviso en User. Lead registra fecha de aceptación, pero no versión.
+2. El registro revisado acepta plaza, nombre, correo y contraseña, y ahora guarda en User la versión del aviso para socios y su fecha, cuando está publicado; sigue sin evidencia de aceptación de términos. Lead registra fecha de aceptación, pero no versión.
 3. Al construir el cobro a locatarios y plazas: el checkout existente, hoy cerrado, no guarda versión contractual ni autorización separada en el esquema local. No confundir autenticación con aceptación de condiciones.
 4. También para ese cobro: no se identificó un mecanismo local de aviso previo a la renovación. Verificar los servicios de los proveedores antes de concluir que ningún aviso existe.
-5. El socio puede eliminar su cuenta (`docs/perfiles.md`, "Baja de un socio"). No se localizó una política ejecutable de conservación para todos los modelos. Cancelar Elite solo atiende la suscripción.
+5. El socio puede eliminar su cuenta (`docs/perfiles.md`, "Baja de un socio"). La conservación de cuentas de socio y de sus preguntas al Asistente tiene una tarea, apagada (`server/src/lib/memberRetention.ts`); los demás modelos siguen sin política ejecutable. Cancelar Elite solo atiende la suscripción.
 6. `docs/operacion/leads.md` establece purga mensual y 12 meses, pero requiere operador y bitácora; el código por sí solo no prueba que se ejecute. No generalizar 12 meses a todo el producto.
 7. La asignación de responsabilidad plaza/comercio/operador, la entrega de recompensas y las reglas de salida requieren contrato; no se deducen de los nombres de roles técnicos.
 8. El código confirma reglas de puntos. El titular decidió que los socios no pagan nada. El código no resuelve por sí mismo RFC, contratos de clientes, elegibilidad de menores o precio comercial B2B.

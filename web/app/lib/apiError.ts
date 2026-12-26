@@ -4,6 +4,7 @@
 /** Nombres de campo que usa la API, en español para el usuario. */
 const FIELD_LABELS: Record<string, string> = {
   name: "Nombre",
+  code: "Código",
   email: "Correo",
   payerEmail: "Correo de Mercado Pago",
   password: "Contraseña",

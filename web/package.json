@@ -12,6 +12,7 @@
     "test:e2e": "playwright test --trace off"
   },
   "dependencies": {
+    "jsqr": "^1.4.0",
     "next": "16.5.3",
     "qrcode.react": "^4.2.0",
     "react": "19.2.9",

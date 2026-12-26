@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "../src/lib/prisma";
-import { api, bearer, createAdmin, createPlaza, createStore, registerUser, resetDb } from "./helpers";
+import { api, bearer, createAdmin, createPlaza, createRetailer, createStore, redeemCoupon, registerUser, resetDb } from "./helpers";
 
 beforeEach(resetDb);
 afterAll(() => prisma.$disconnect());
@@ -46,7 +46,7 @@ describe("recompensas del catálogo", () => {
     expect(await catalog(second)).toEqual([]);
     await claim(second, id).expect(404);
     expect(await list(admin)).toMatchObject([{ id, pointsCost: null, claimed: 1 }]);
-    await api().post(`/coupons/${issued.id}/redeem`).set(bearer(first)).expect(200);
+    expect((await redeemCoupon(first, issued.id, await createRetailer((await createStore()).id))).status).toBe(200);
     await api().post(`/admin/rewards/${id}/withdraw`).set(bearer(admin)).expect(404);
   });
 

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import MemberNoticeLink from "../components/portal/MemberNoticeLink";
 import { PRIVACY_EMAIL } from "../aviso-de-privacidad/pending";
 import { card, primaryButton } from "../components/portal/styles";
 
@@ -42,6 +43,7 @@ export default function EliminarCuenta() {
             <li>Tus compras, visitas y canjes, y las alertas de compras atípicas, se conservan sin tu nombre ni tu correo, para los totales y la seguridad de la plaza.</li>
             <li>Si tienes cuenta en más de una plaza, cada una se elimina por separado.</li>
           </ul>
+          <MemberNoticeLink />
         </section>
       </main>
     </div>

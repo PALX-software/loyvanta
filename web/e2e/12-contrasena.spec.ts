@@ -1,10 +1,10 @@
 import { expect, test } from "@playwright/test";
-import { login, OTHER_PLAZA, PASSWORD } from "./helpers";
+import { login, OTHER_PLAZA, NOTICE, PASSWORD } from "./helpers";
 
 test("un socio cambia su contraseña y sigue con la sesión abierta", async ({ page, request }) => {
   const email = "clave.e2e@demo.com";
   const api = process.env.E2E_API_URL ?? "http://127.0.0.1:4100";
-  await request.post(`${api}/auth/register`, { data: { plazaSlug: OTHER_PLAZA, name: "Clara Clave", email, password: PASSWORD } });
+  await request.post(`${api}/auth/register`, { data: { plazaSlug: OTHER_PLAZA, name: "Clara Clave", email, password: PASSWORD, ...NOTICE } });
   await login(page, "miembro", email, OTHER_PLAZA);
   await page.getByRole("link", { name: "Perfil" }).first().click();
 

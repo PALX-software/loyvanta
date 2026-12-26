@@ -18,8 +18,8 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
 
 // Los inicios de sesión responden 401 por credenciales incorrectas, no por sesión vencida.
 const LOGIN_PATH = /\/auth\/login$/;
-// Preguntas al asistente: no modifican datos, así que no piden verificar al perder la sesión.
-const READ_ONLY_POSTS = /^\/assistant\/chat(\?|$)/;
+// Preguntas al asistente y códigos de cupón: no gastan nada, así que no piden verificar al perder la sesión.
+const READ_ONLY_POSTS = /^\/(assistant\/chat|retailer\/coupons\/check|coupons\/[^/]+\/code)(\?|$)/;
 
 /** Error thrown by apiFetch; carries the HTTP status so callers can branch on it (e.g. 429/503). */
 export class ApiError extends Error {

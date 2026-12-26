@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, expect, it } from "vitest";
 import { prisma } from "../src/lib/prisma";
-import { api, bearer, createAdmin, createRetailer, createStore, registerUser, resetDb } from "./helpers";
+import { api, bearer, createAdmin, createRetailer, createStore, redeemCoupon, registerUser, resetDb } from "./helpers";
 
 beforeEach(resetDb);
 afterAll(() => prisma.$disconnect());
@@ -65,7 +65,7 @@ it("shows a retailer's promotion, exchanges it for points and leaves a usable co
   const campaigns = await api().get("/admin/promotions").set(bearer(admin)).expect(200);
   expect(campaigns.body).toMatchObject([{ redemptions: 1 }]);
 
-  await api().post(`/coupons/${body.id}/redeem`).set(bearer(token)).expect(200);
+  expect((await redeemCoupon(token, body.id, retailer)).status).toBe(200);
   const retry = await claim(token, rewardId).expect(409);
   expect(retry.body.error).toContain("Ya obtuviste");
   await expectClaimed(userId, 150);
@@ -122,7 +122,7 @@ it("keeps an issued coupon usable after the retailer pauses the promotion", asyn
   const { retailer, id, rewardId } = await publish();
   const { body } = await claim(token, rewardId).expect(201);
   await api().patch(`/retailer/promotions/${id}`).set(bearer(retailer)).send({ active: false }).expect(200);
-  await api().post(`/coupons/${body.id}/redeem`).set(bearer(token)).expect(200);
+  expect((await redeemCoupon(token, body.id, retailer)).status).toBe(200);
 });
 
 it("rolls everything back when the promotion is paused while the claim waits", async () => {

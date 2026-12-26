@@ -1,5 +1,6 @@
 import { NextFunction, Request, Response } from "express";
 import jwt from "jsonwebtoken";
+import { touchMember } from "../lib/memberActivity";
 import { prisma } from "../lib/prisma";
 import { Role } from "../types";
 
@@ -71,7 +72,7 @@ function decode(req: Request): TokenPayload | null {
   }
 }
 
-type Account = { plazaStatus: string; mustChangePassword: boolean; passwordChangedAt: Date; storeActive: boolean } | null;
+type Account = { plazaStatus: string; mustChangePassword: boolean; passwordChangedAt: Date; storeActive: boolean; lastActiveAt?: Date } | null;
 
 /** The caller's account, only if it belongs to the plaza in the token. */
 async function loadAccount(payload: TokenPayload): Promise<Account> {
@@ -79,9 +80,9 @@ async function loadAccount(payload: TokenPayload): Promise<Account> {
   if (payload.role === "user") {
     const user = await prisma.user.findFirst({
       where: { id: payload.sub, plazaId: payload.plazaId },
-      select: { passwordChangedAt: true, plaza },
+      select: { passwordChangedAt: true, lastActiveAt: true, plaza },
     });
-    return user && { plazaStatus: user.plaza.status, mustChangePassword: false, passwordChangedAt: user.passwordChangedAt, storeActive: true };
+    return user && { plazaStatus: user.plaza.status, mustChangePassword: false, passwordChangedAt: user.passwordChangedAt, storeActive: true, lastActiveAt: user.lastActiveAt };
   }
   if (payload.role === "admin") {
     const admin = await prisma.admin.findFirst({
@@ -128,6 +129,7 @@ async function authenticate(
   // A deactivated store closes its retailer's session (the superadmin's «Desactivar»).
   if (!account.storeActive) return res.status(403).json(STORE_INACTIVE_BODY);
   if (account.mustChangePassword && !allowPasswordChange) return res.status(403).json(PASSWORD_CHANGE_REQUIRED_BODY);
+  if (account.lastActiveAt) await touchMember({ id: payload.sub, lastActiveAt: account.lastActiveAt });
   req.userId = payload.sub;
   req.role = payload.role;
   req.plazaId = payload.plazaId;

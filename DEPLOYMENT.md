@@ -288,10 +288,28 @@ El Dockerfile está fuera del directorio raíz (`../../server/Dockerfile`). Si W
 | API | `BUSINESS_TERMS_VERSION` / `BUSINESS_TERMS_URL` | Versión y página (HTTPS) de las condiciones de contratación publicadas. Obligatorias con `BUSINESS_BILLING=on`. |
 | API | `SMTP_URL` / `MAIL_FROM` | Servidor (`smtps://` o `smtp://` con STARTTLS) y remitente del correo saliente. Sin las dos no se envía nada. Obligatorias con `BUSINESS_BILLING=on`. `SMTP_URL` es un secreto. |
 | API | `JOBS_SECRET` | Secreto de la tarea diaria que avisa las renovaciones. Obligatorio con `BUSINESS_BILLING=on`. |
+| API | `MEMBER_NOTICE_VERSION` | Publica el aviso de privacidad para socios y abre el registro en la web. Debe ser la fecha del texto (`NOTICE_TEXT_VERSION` en `web/app/lib/memberNotice.ts`). Sin definir: cerrados. |
+| API | `MEMBER_RETENTION` | `on` activa la eliminación por antigüedad de cuentas y preguntas de socios. Necesita correo y `JOBS_SECRET`. |
 | API | `MERCADOPAGO_WEBHOOK_SECRET` | Clave secreta de las notificaciones (webhooks) de Mercado Pago; obligatoria si hay access token. Secreto. |
 | API | `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | No configurar todavía (el cobro a socios está cerrado). El webhook necesita los tres eventos de la sección de Stripe. Secretos. |
 
 Stripe y el asistente permanecen deshabilitados mientras no existan claves configuradas de forma segura. Los proveedores de imágenes local y Supabase están implementados. Antes de usar el proveedor Supabase, completa la configuración y las pruebas reales de [Storage privado](infra/supabase/storage-setup.md). El frontend mantiene las URLs `/uploads/<nombre>` y nunca recibe credenciales de Storage.
+
+## Aviso de privacidad para socios, registro en la web y conservación
+
+La página `/aviso-de-privacidad/socios` y el registro `/miembro/registro` están construidos y **cerrados**. Su migración es la última de la lista de «Loyvanta Elite: cobro a locatarios y plazas» y va antes de desplegar esta versión de la API.
+
+Para publicarlos, con autorización expresa del titular:
+
+1. Texto revisado por una persona abogada. Si cambia, actualiza también `NOTICE_TEXT_VERSION` y publica la web.
+2. La plaza no puede leer las preguntas al Asistente: el texto dice que solo ve totales. Comprueba que ese cambio ya está desplegado.
+3. Prepara la web: quita `robots: { index: false }` de `web/app/aviso-de-privacidad/socios/page.tsx`, y actualiza `server/knowledge/faq-socios.md` (registro en la web, 18 años y eliminación tras 24 meses sin uso).
+4. Define `MEMBER_NOTICE_VERSION` con esa misma fecha en Cloud Run, justo después de publicar la web. Desde ese momento la API exige a cada registro nuevo la versión del aviso y la confirmación de 18 años, y las guarda en `User`. Las versiones de la app anteriores a este cambio ya no podrán registrar cuentas: publica antes la nueva.
+5. Enciende la conservación: con el correo y `JOBS_SECRET` configurados (pasos de Loyvanta Elite, punto 5), define `MEMBER_RETENTION=on` y crea otra tarea diaria igual a la de renovaciones con `/jobs/member-retention`. El plazo más corto del aviso es de 12 meses, así que nada vence antes de que la primera pregunta de un socio cumpla un año. Mientras esté apagada, la API lo recuerda al arrancar.
+
+La tarea borra las preguntas de socios de más de 12 meses; avisa por correo a quien lleva 24 meses sin entrar, comprar ni hacer check-in, y 30 días después elimina la cuenta como en una baja. En los registros, `[conservacion]` marca lo que hay que revisar a mano: cobros anteriores sin cerrar (`needSupport`) y correos que ya no reciben mensajes (`undeliverable`), cuyas cuentas no se eliminan solas. Los socios de plazas que no están activas se saltan y, al reactivarse la plaza, el plazo del aviso empieza de nuevo.
+
+Cambio de texto: con una versión nueva, los registros nuevos guardan esa versión. A quien ya tenía cuenta se le avisa aparte; todavía no hay un aviso dentro de la app.
 
 ## Loyvanta Elite: cobro a locatarios y plazas
 
@@ -299,11 +317,13 @@ Stripe y el asistente permanecen deshabilitados mientras no existan claves confi
 
 Diseño y decisiones en [docs/adr-cobro-elite-negocios.md](docs/adr-cobro-elite-negocios.md). Los precios que se cobran están en `server/src/lib/businessPlans.ts`; no hay que crear planes en el panel de Mercado Pago.
 
-**Antes de desplegar esta versión de la API**, aunque los cobros sigan apagados, aplica en orden las migraciones `infra/supabase/migrations-manual/20261226000000_business_subscriptions.sql`, `20261227000000_business_invoicing.sql` y `20261228000000_renewal_notices.sql` (rol `postgres`, primero en desarrollo y luego en producción) y comprueba con `dedicated-setup.py --verify`. `/ready` no responde bien si falta alguna.
+**Antes de desplegar esta versión de la API**, aunque los cobros sigan apagados, aplica en orden las migraciones `infra/supabase/migrations-manual/20261226000000_business_subscriptions.sql`, `20261227000000_business_invoicing.sql`, `20261228000000_renewal_notices.sql`, `20261229000000_coupon_codes.sql` y `20261230000000_member_notice.sql` (rol `postgres`, primero en desarrollo y luego en producción) y comprueba con `dedicated-setup.py --verify`. `/ready` no responde bien si falta alguna.
+
+**Cupones:** desde esta versión el local valida un código, y las versiones anteriores de la app ya no pueden usar cupones (piden intentarlo de nuevo). Publica API y web juntas y, enseguida, la app; mientras tanto, el socio puede usar su cupón desde la web.
 
 Para activar los cobros, con autorización expresa del titular:
 
-1. En Mercado Pago Developers («Tus integraciones»), elegir la aplicación de Loyvanta y configurar los webhooks con la URL `<origen de la API>/webhooks/mercadopago` y los eventos `subscription_preapproval`, `subscription_authorized_payment` y `payment` (este último avisa de devoluciones y contracargos).
+1. En Mercado Pago Developers («Tus integraciones»), elegir la aplicación de Loyvanta y configurar los webhooks con la URL `<origen de la API>/webhooks/mercadopago` y los eventos `subscription_preapproval`, `subscription_authorized_payment`, `payment` (avisa de devoluciones) y el de contracargos (`chargebacks`), que quita el plan.
 2. Probar antes con usuarios de prueba, en local, siguiendo [docs/operacion/prueba-mercado-pago.md](docs/operacion/prueba-mercado-pago.md): alta mensual y **anual** (12 meses; la documentación no indica un máximo de frecuencia), cobro, notificación, cancelación, devolución, y pago con un correo distinto al capturado (Mercado Pago lo rechaza).
 3. Guardar `MERCADOPAGO_ACCESS_TOKEN` y `MERCADOPAGO_WEBHOOK_SECRET` como secretos de Cloud Run (pasos en [infra/gcp-cloud-run/README.md](infra/gcp-cloud-run/README.md)). Con solo una de las dos, o con una clave de menos de 16 caracteres, la API no arranca.
 4. Publicar las condiciones de contratación, ya decididas y revisadas ([borrador y preguntas](docs/legal/16_CONDICIONES_ELITE_NEGOCIOS.md)), en una página con HTTPS y definir `BUSINESS_TERMS_VERSION` (por ejemplo `2027-01`) y `BUSINESS_TERMS_URL`. Sin las dos no se puede contratar, y la API de producción no arranca con `BUSINESS_BILLING=on`. Cada cambio de condiciones lleva una versión nueva y debe avisarse a quien ya contrató.

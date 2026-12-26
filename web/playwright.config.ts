@@ -53,6 +53,8 @@ export default defineConfig({
         MERCADOPAGO_ACCESS_TOKEN: "",
         MERCADOPAGO_WEBHOOK_SECRET: "",
         BUSINESS_BILLING: "off",
+        // El aviso para socios publicado, para probar el registro (web/app/lib/memberNotice.ts).
+        MEMBER_NOTICE_VERSION: "2026-12-24",
         // The seed and the API derive the same development key from JWT_SECRET.
         TOTP_ENCRYPTION_KEY: "",
       },

@@ -29,6 +29,13 @@ export const GiftIcon = ({ className }: IconProps) => (
   </svg>
 );
 
+export const CouponIcon = ({ className }: IconProps) => (
+  <svg {...base} className={className}>
+    <path d="M3 7h18v3.5a1.5 1.5 0 0 0 0 3V17H3v-3.5a1.5 1.5 0 0 0 0-3Z" />
+    <path d="M14 7v2m0 2v2m0 2v2" />
+  </svg>
+);
+
 export const LockIcon = ({ className }: IconProps) => (
   <svg {...base} className={className}>
     <rect x="5" y="10" width="14" height="11" rx="2" />
