@@ -12,6 +12,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useAuth } from "../context/AuthContext";
 import FormattedText from "../components/FormattedText";
 import {
   ChatError,
@@ -23,6 +24,7 @@ import {
   toChatError,
 } from "../lib/assistant";
 import { Button, Card, PageHeader, TextLink } from "../components/ui";
+import { useAssistantConsent } from "../lib/assistantConsent";
 import { colors, radius, spacing, text as type } from "../theme";
 
 const SUGGESTIONS = [
@@ -32,6 +34,30 @@ const SUGGESTIONS = [
 ];
 
 export default function AssistantScreen() {
+  const { user } = useAuth();
+  const consent = useAssistantConsent(user?.id ?? "");
+  if (consent.accepted) return <AssistantChat />;
+  return (
+    <ScrollView style={styles.screen} contentContainerStyle={styles.consent}>
+      <PageHeader title="Asistente" />
+      {consent.accepted === false ? (
+        <Card style={styles.consentCard}>
+          <Text style={styles.unavailableTitle} accessibilityRole="header">Antes de empezar</Text>
+          <Text style={styles.unavailableText}>
+            Las respuestas del Asistente se generan de forma automática. Para responderte, enviamos a un proveedor externo en
+            Estados Unidos tus preguntas y los datos de tu cuenta que hagan falta, como puntos, nivel, movimientos o cupones.
+          </Text>
+          <Text style={styles.unavailableText}>
+            No escribas datos sensibles ni de otras personas. Puedes usar el resto de la app sin usar el Asistente.
+          </Text>
+          <Button label="Aceptar y continuar" onPress={consent.accept} />
+        </Card>
+      ) : null}
+    </ScrollView>
+  );
+}
+
+function AssistantChat() {
   const insets = useSafeAreaInsets();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
@@ -224,6 +250,9 @@ const styles = StyleSheet.create({
   messages: { flex: 1 },
   messagesContent: { width: "100%", maxWidth: 640, alignSelf: "center", padding: spacing.md, gap: spacing.md },
   messagesContentEmpty: { flexGrow: 1, justifyContent: "center" },
+
+  consent: { width: "100%", maxWidth: 640, alignSelf: "center", padding: spacing.md, gap: spacing.md },
+  consentCard: { gap: spacing.md },
 
   emptyState: { alignItems: "center" },
   emptyIcon: { width: 48, height: 48, borderRadius: radius.full, backgroundColor: colors.surfaceVariant, alignItems: "center", justifyContent: "center" },

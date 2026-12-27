@@ -7,32 +7,53 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true,
+      "bundleIdentifier": "mx.com.loyvanta.app",
+      "supportsTablet": false,
+      "config": {
+        "usesNonExemptEncryption": false
+      },
       "infoPlist": {
-        "NSLocationWhenInUseUsageDescription": "Loyvanta usa tu ubicación para registrar tu visita a locales participantes, acreditarte puntos y mostrarte a qué distancia están los locales."
+        "NSLocationWhenInUseUsageDescription": "Loyvanta usa tu ubicación para registrar tu visita a locales participantes, acreditarte puntos y mostrarte a qué distancia están los locales.",
+        "CFBundleDevelopmentRegion": "es"
       }
     },
     "android": {
+      "package": "mx.com.loyvanta.app",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#003B28",
         "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "permissions": ["ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION"]
+      "permissions": ["ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION"],
+      "blockedPermissions": [
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
       [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 200,
+          "backgroundColor": "#003B28"
+        }
+      ],
+      [
         "expo-location",
         {
+          "locationAlwaysAndWhenInUsePermission": false,
+          "locationAlwaysPermission": false,
+          "motionUsagePermission": false,
           "locationWhenInUsePermission": "Loyvanta usa tu ubicación para registrar tu visita a locales participantes, acreditarte puntos y mostrarte a qué distancia están los locales."
         }
       ],
-      "expo-secure-store"
+      ["expo-secure-store", { "faceIDPermission": false }]
     ]
   }
 }
