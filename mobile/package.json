@@ -17,6 +17,7 @@
     "expo-font": "~57.0.4",
     "expo-location": "~57.0.6",
     "expo-secure-store": "~57.0.1",
+    "expo-splash-screen": "~57.0.12",
     "expo-status-bar": "~57.0.1",
     "react": "19.2.3",
     "react-dom": "19.2.3",
@@ -36,6 +37,7 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
+    "eas-build-pre-install": "node scripts/check-build-env.cjs",
     "test:dependencies": "node --test scripts/check-dependencies.cjs"
   },
   "private": true,
