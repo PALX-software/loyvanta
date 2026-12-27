@@ -4,7 +4,8 @@ import React, { useCallback, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { api } from "../api/client";
 import { Store } from "../api/types";
-import { Card, EmptyText, Field, Initial, PageHeader, Pill, SectionError } from "../components/ui";
+import { Card, EmptyText, Field, PageHeader, Pill, SectionError } from "../components/ui";
+import { StoreLogo } from "../components/StoreLogo";
 import { useAuth } from "../context/AuthContext";
 import { distance } from "../lib/format";
 import { multiplierBadge } from "../lib/multiplier";
@@ -92,10 +93,12 @@ export default function DirectoryScreen() {
       ListEmptyComponent={stores ? <EmptyText>{all.length === 0 ? "Todavía no hay locales participantes." : "No encontramos locales con ese filtro."}</EmptyText> : null}
       renderItem={({ item }) => (
         <Card style={styles.card}>
-          <Initial name={item.name} />
+          <StoreLogo name={item.name} logoUrl={item.logoUrl} />
           <View style={styles.info}>
             <Text style={styles.name}>{item.name}</Text>
             <Text style={styles.meta}>{[item.category, item.location, distance(item.distanceMeters)].filter(Boolean).join(" · ")}</Text>
+            {item.tagline ? <Text style={styles.tagline}>{item.tagline}</Text> : null}
+            {item.perks?.length ? <Text style={styles.meta}>{item.perks.join(" · ")}</Text> : null}
             {multiplierBadge(item.pointsPerUnit) && (
               <View style={styles.badge}>
                 <Pill label={multiplierBadge(item.pointsPerUnit) as string} />
@@ -129,5 +132,6 @@ const styles = StyleSheet.create({
   info: { flex: 1 },
   name: { ...text.titleMd, color: colors.onSurface },
   meta: { ...text.bodySm, color: colors.onSurfaceVariant, marginTop: 2 },
+  tagline: { ...text.bodyMd, color: colors.onSurface, marginTop: spacing.xs },
   badge: { marginTop: spacing.sm },
 });

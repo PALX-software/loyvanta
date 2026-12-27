@@ -11,6 +11,7 @@ import { awardLedgerId, awardPoints, BalanceLimitError, InactiveStoreError, MAX_
 import { plazaOf, scoped, TenantClient } from "../lib/tenant";
 import { expiresAtSchema } from "../lib/expiry";
 import { imageUrlSchema } from "../lib/imageStorage";
+import { perkList } from "../lib/perks";
 import { requireImageUploads, saveUpload, upload } from "../lib/upload";
 import { AuthedRequest, requireRole, STORE_INACTIVE_BODY } from "../middleware/auth";
 
@@ -98,7 +99,7 @@ router.get("/analytics", async (req: AuthedRequest, res) => {
   res.json({
     storeName: store.name,
     tagline: store.tagline,
-    perks: store.perks ? store.perks.split(",").map((p) => p.trim()) : [],
+    perks: perkList(store.perks),
     rating: store.rating,
     reviewCount: store.reviewCount,
     logoUrl: store.logoUrl,
@@ -185,8 +186,9 @@ router.patch("/store", async (req: AuthedRequest, res) => {
     return res.status(400).json({ error: "Solo la administración de la plaza puede cambiar la tasa de puntos" });
   }
   const schema = z.object({
-    tagline: z.string().optional(),
-    perks: z.string().optional(),
+    // Los socios los leen en el directorio: cortos y en una línea.
+    tagline: z.string().trim().max(120, "El lema puede tener hasta 120 caracteres").optional(),
+    perks: z.string().trim().max(300, "Los servicios destacados pueden tener hasta 300 caracteres en total").optional(),
     logoUrl: imageUrlSchema,
     coverUrl: imageUrlSchema,
   });

@@ -25,6 +25,8 @@ const FIELD_LABELS: Record<string, string> = {
   storeId: "local",
   expiresAt: "vigencia",
   pointsPerUnit: "puntos por peso",
+  tagline: "lema",
+  perks: "servicios destacados",
   plazaSlug: "plaza",
   slug: "identificador de la plaza",
   currentPassword: "contraseña actual",
