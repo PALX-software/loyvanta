@@ -1,7 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useEffect, useState } from "react";
 
-const CONSENT_KEY = "loyvanta_assistant_consent";
+const consentKey = (userId: string) => `loyvanta_assistant_consent:${userId}`;
 
 /**
  * Permiso del socio para enviar sus preguntas y datos al proveedor del Asistente. Se pide una vez por
@@ -13,10 +13,10 @@ export function useAssistantConsent(userId: string): { accepted: boolean | null;
   useEffect(() => {
     let current = true;
     setAccepted(null);
-    AsyncStorage.getItem(CONSENT_KEY)
+    AsyncStorage.getItem(consentKey(userId))
       .catch(() => null)
       .then((saved) => {
-        if (current) setAccepted(Boolean(userId) && saved === userId);
+        if (current) setAccepted(Boolean(userId) && saved === "1");
       });
     return () => {
       current = false;
@@ -26,7 +26,7 @@ export function useAssistantConsent(userId: string): { accepted: boolean | null;
   const accept = () => {
     setAccepted(true);
     // Si no se guarda, se vuelve a preguntar la próxima vez.
-    void AsyncStorage.setItem(CONSENT_KEY, userId).catch(() => undefined);
+    void AsyncStorage.setItem(consentKey(userId), "1").catch(() => undefined);
   };
   return { accepted, accept };
 }

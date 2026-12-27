@@ -25,7 +25,7 @@ npm ci
 npx eas-cli@latest login
 npx eas-cli@latest init    # agrega el proyecto de Expo a app.json: guardar ese cambio
 # La misma dirección de la API que usa la web, con https y sin barra final. No es un secreto.
-npx eas-cli@latest env:create --environment preview --environment production \
+npx eas-cli@latest env:set --environment preview --environment production \
   --name EXPO_PUBLIC_API_URL --value "https://…" --visibility plaintext
 
 npx eas-cli@latest build --profile preview --platform android   # instalable para probar
@@ -75,8 +75,8 @@ Respuestas según lo que hace el código hoy. Deben coincidir con el aviso publi
 |---|---|---|
 | Nombre, correo e identificador de cuenta | Sí, ligado a la cuenta | Funcionamiento de la app |
 | Compras registradas por los locales, puntos, visitas y cupones | Sí, ligado a la cuenta | Funcionamiento de la app; revisión de compras atípicas |
-| Preguntas al Asistente | Sí, ligado a la cuenta | Funcionamiento de la app. Las procesa un proveedor externo |
-| Ubicación precisa | No. Se envía al registrar una visita y no se guarda; se guardan el local y la fecha | Funcionamiento de la app |
+| Preguntas al Asistente y sus respuestas | Sí, ligado a la cuenta | Funcionamiento de la app. Las procesa un proveedor externo |
+| Ubicación precisa | No. Solo se envía al registrar una visita y no se guarda; se guardan el local y la fecha. Las distancias del directorio se calculan en el teléfono | Funcionamiento de la app |
 
 Sin publicidad, sin rastreo entre apps y sin pagos dentro de la app. Los datos viajan cifrados y el socio puede eliminar su cuenta desde su Perfil.
 

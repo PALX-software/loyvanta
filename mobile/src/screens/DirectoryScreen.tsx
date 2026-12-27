@@ -8,10 +8,11 @@ import { Card, EmptyText, Field, PageHeader, Pill, SectionError } from "../compo
 import { StoreLogo } from "../components/StoreLogo";
 import { useAuth } from "../context/AuthContext";
 import { distance } from "../lib/format";
+import { withDistance } from "../lib/geo";
 import { multiplierBadge } from "../lib/multiplier";
 import { colors, radius, spacing, text } from "../theme";
 
-type Position = { lat: number; lng: number };
+type Position = { latitude: number; longitude: number };
 
 const ALL = "Todos";
 
@@ -21,7 +22,7 @@ async function lastPosition(): Promise<Position | null> {
     const { status } = await Location.getForegroundPermissionsAsync();
     if (status !== "granted") return null;
     const loc = await Location.getLastKnownPositionAsync();
-    return loc ? { lat: loc.coords.latitude, lng: loc.coords.longitude } : null;
+    return loc ? { latitude: loc.coords.latitude, longitude: loc.coords.longitude } : null;
   } catch {
     return null;
   }
@@ -40,8 +41,8 @@ export default function DirectoryScreen() {
     setFailed(false);
     const position = await lastPosition();
     try {
-      const { data } = await api.get<Store[]>("/stores", { params: position ?? undefined });
-      if (seq === loadSeq.current) setStores(data);
+      const { data } = await api.get<Store[]>("/stores");
+      if (seq === loadSeq.current) setStores(position ? withDistance(data, position) : data);
     } catch {
       if (seq === loadSeq.current) setFailed(true);
     }
