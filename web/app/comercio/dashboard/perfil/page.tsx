@@ -139,7 +139,7 @@ export default function BrandProfilePage() {
           </label>
 
           <label className={fieldLabel}>
-            Servicios destacados (separados por coma)
+            Servicios destacados (hasta 10, separados por coma)
             <input
               value={perks}
               maxLength={300}

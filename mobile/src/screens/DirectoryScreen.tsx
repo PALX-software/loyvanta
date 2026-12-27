@@ -93,7 +93,7 @@ export default function DirectoryScreen() {
       ListEmptyComponent={stores ? <EmptyText>{all.length === 0 ? "Todavía no hay locales participantes." : "No encontramos locales con ese filtro."}</EmptyText> : null}
       renderItem={({ item }) => (
         <Card style={styles.card}>
-          <StoreLogo name={item.name} logoUrl={item.logoUrl} />
+          <StoreLogo name={item.name} logoUrl={item.logoUrl} load={stores} />
           <View style={styles.info}>
             <Text style={styles.name}>{item.name}</Text>
             <Text style={styles.meta}>{[item.category, item.location, distance(item.distanceMeters)].filter(Boolean).join(" · ")}</Text>

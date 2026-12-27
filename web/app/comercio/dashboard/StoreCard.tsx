@@ -16,7 +16,7 @@ export default function StoreCard({ name, logoUrl, tagline, perks }: { name: str
       </div>
       {perks.length > 0 && (
         <ul className="flex flex-wrap gap-2">
-          {perks.map((perk, i) => <li key={`${perk}-${i}`} className={outlinePill}>{perk}</li>)}
+          {perks.map((perk, i) => <li key={`${perk}-${i}`} className={`max-w-full wrap-anywhere ${outlinePill}`}>{perk}</li>)}
         </ul>
       )}
     </div>

@@ -179,7 +179,7 @@ export default function HomeScreen() {
           <Card style={styles.list}>
             {stores.slice(0, 3).map((s, i) => (
               <View key={s.id} style={[styles.storeRow, i > 0 && styles.divider]}>
-                <StoreLogo name={s.name} logoUrl={s.logoUrl} />
+                <StoreLogo name={s.name} logoUrl={s.logoUrl} load={stores} />
                 <View style={styles.flex}>
                   <Text style={styles.rowTitle}>{s.name}</Text>
                   <Text style={styles.rowMeta}>{[s.category, s.location].filter(Boolean).join(" · ")}</Text>

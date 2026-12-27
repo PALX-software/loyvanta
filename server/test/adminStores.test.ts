@@ -254,7 +254,18 @@ describe("GET /stores (public directory)", () => {
 
     expect((await save({ tagline: "a".repeat(121) }).expect(400)).body.details.fieldErrors.tagline[0]).toMatch(/120/);
     expect((await save({ perks: "a".repeat(301) }).expect(400)).body.details.fieldErrors.perks[0]).toMatch(/300/);
+    await save({ perks: Array(11).fill("a").join(",") }).expect(400);
+    for (const tagline of ["dos\nlíneas", "nulo\u0000", "\u202eoculto"]) await save({ tagline }).expect(400);
     expect((await listed()).tagline).toBe("Siempre cerca");
+    await save({ tagline: "", perks: "" }).expect(200);
+    expect(await listed()).toMatchObject({ tagline: "", perks: [] });
+
+    // A longer text saved before the limits does not block other changes, but cannot be edited into another long one.
+    const old = "a".repeat(200);
+    await prisma.store.update({ where: { id: store.id }, data: { tagline: old } });
+    await save({ tagline: old, perks: "Citas" }).expect(200);
+    expect(await listed()).toMatchObject({ tagline: old, perks: ["Citas"] });
+    await save({ tagline: `${old}b` }).expect(400);
   });
 
   it("filters by category and sorts by distance", async () => {
