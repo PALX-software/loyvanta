@@ -9,8 +9,10 @@ import { DAILY_LIMIT_MESSAGE, DailyLimitError, plazaWeekdayAndHour, recordLimitA
 import { ClosedAccountError } from "../lib/memberAccount";
 import { awardLedgerId, awardPoints, BalanceLimitError, InactiveStoreError, MAX_POINTS } from "../lib/points";
 import { plazaOf, scoped, TenantClient } from "../lib/tenant";
-import { expiresAtSchema } from "../lib/expiry";
+import { availablePromotion } from "../lib/campaigns";
 import { imageUrlSchema } from "../lib/imageStorage";
+import { MAX_PERKS, perkList } from "../lib/perks";
+import { safeText } from "../lib/safeText";
 import { requireImageUploads, saveUpload, upload } from "../lib/upload";
 import { AuthedRequest, requireRole, STORE_INACTIVE_BODY } from "../middleware/auth";
 
@@ -93,12 +95,12 @@ router.get("/analytics", async (req: AuthedRequest, res) => {
   );
 
   const pro = await hasProFeatures(store.plazaId, store.id);
-  const activePromotions = await db.promotion.count({ where: { storeId: store.id, active: true, expiresAt: { gt: new Date() } } });
+  const activePromotions = await db.promotion.count({ where: { storeId: store.id, ...availablePromotion() } });
 
   res.json({
     storeName: store.name,
     tagline: store.tagline,
-    perks: store.perks ? store.perks.split(",").map((p) => p.trim()) : [],
+    perks: perkList(store.perks),
     rating: store.rating,
     reviewCount: store.reviewCount,
     logoUrl: store.logoUrl,
@@ -116,84 +118,30 @@ router.get("/analytics", async (req: AuthedRequest, res) => {
   });
 });
 
-router.get("/promotions", async (req: AuthedRequest, res) => {
-  const promotions = await scoped(req).promotion.findMany({
-    where: { retailerId: req.userId },
-    include: { _count: { select: { redemptions: true } } },
-    orderBy: { createdAt: "desc" },
-  });
-  res.json(
-    promotions.map((p) => ({
-      id: p.id,
-      title: p.title,
-      description: p.description,
-      pointsCost: p.pointsCost,
-      active: p.active,
-      expiresAt: p.expiresAt,
-      redemptions: p._count.redemptions,
-    }))
-  );
-});
-
-const createPromotionSchema = z.object({
-  title: z.string().min(2),
-  description: z.string().min(2),
-  pointsCost: z.number().int().positive().max(1_000_000),
-  expiresAt: expiresAtSchema,
-});
-
-router.post("/promotions", async (req: AuthedRequest, res) => {
-  const parsed = createPromotionSchema.safeParse(req.body);
-  if (!parsed.success) return res.status(400).json(validationErrorBody(parsed.error));
-
-  const store = await getOwnStore(req);
-  const promotion = await scoped(req).promotion.create({
-    data: {
-      plazaId: plazaOf(req),
-      retailerId: req.userId as string,
-      storeId: store.id,
-      title: parsed.data.title,
-      description: parsed.data.description,
-      pointsCost: parsed.data.pointsCost,
-      expiresAt: new Date(parsed.data.expiresAt),
-    },
-  });
-  res.status(201).json(promotion);
-});
-
-router.patch("/promotions/:id", async (req: AuthedRequest, res) => {
-  const schema = z.object({ active: z.boolean() });
-  const parsed = schema.safeParse(req.body);
-  if (!parsed.success) return res.status(400).json(validationErrorBody(parsed.error));
-
-  const db = scoped(req);
-  const promotion = await db.promotion.findUnique({ where: { id: req.params.id } });
-  if (!promotion || promotion.retailerId !== req.userId) {
-    return res.status(404).json({ error: "Promoción no encontrada" });
-  }
-
-  const updated = await db.promotion.update({
-    where: { id: req.params.id },
-    data: { active: parsed.data.active },
-  });
-  res.json(updated);
-});
-
 router.patch("/store", async (req: AuthedRequest, res) => {
   // The points rate is a plaza-wide business rule: only the admin may set it.
   if (req.body && typeof req.body === "object" && "pointsPerUnit" in req.body) {
     return res.status(400).json({ error: "Solo la administración de la plaza puede cambiar la tasa de puntos" });
   }
+  const store = await getOwnStore(req);
+  // Los socios los leen en el directorio: cortos y en una línea. Lo que ya estaba guardado no se
+  // revisa de nuevo, para que un texto antiguo más largo no impida cambiar el logotipo.
+  const line = (field: "tagline" | "perks", max: number, message: string) =>
+    z.string()
+      .transform((v) => (v === store[field] ? v : v.trim()))
+      .refine((v) => v === store[field] || v.length <= max, message)
+      .refine((v) => v === store[field] || !v || safeText(v, false), "Usa solo texto en una línea");
   const schema = z.object({
-    tagline: z.string().optional(),
-    perks: z.string().optional(),
+    tagline: line("tagline", 120, "El lema puede tener hasta 120 caracteres").optional(),
+    perks: line("perks", 300, "Los servicios destacados pueden tener hasta 300 caracteres en total")
+      .refine((v) => v === store.perks || perkList(v).length <= MAX_PERKS, `Puedes mostrar hasta ${MAX_PERKS} servicios`)
+      .optional(),
     logoUrl: imageUrlSchema,
     coverUrl: imageUrlSchema,
   });
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json(validationErrorBody(parsed.error));
 
-  const store = await getOwnStore(req);
   const updated = await scoped(req).store.update({
     where: { id: store.id },
     data: parsed.data,

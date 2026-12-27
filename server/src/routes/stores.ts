@@ -1,5 +1,6 @@
 import { Response, Router } from "express";
 import { distanceMeters } from "../lib/geo";
+import { perkList } from "../lib/perks";
 import { prisma } from "../lib/prisma";
 import { SLUG_RE } from "../lib/plazas";
 import { AuthedRequest, optionalAuth } from "../middleware/auth";
@@ -31,6 +32,7 @@ const PUBLIC_STORE_FIELDS = {
   coverUrl: true,
   location: true,
   tagline: true,
+  perks: true,
   pointsPerUnit: true,
   latitude: true,
   longitude: true,
@@ -53,6 +55,7 @@ router.get("/", async (req: AuthedRequest, res) => {
 
   const withDistance = stores.map((s) => ({
     ...s,
+    perks: perkList(s.perks),
     distanceMeters:
       lat !== undefined && lng !== undefined && s.latitude !== null && s.longitude !== null
         ? Math.round(distanceMeters(lat, lng, s.latitude as number, s.longitude as number))

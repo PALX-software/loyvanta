@@ -29,6 +29,10 @@ Loyvanta
 - Un socio pertenece a la plaza donde se registró. El mismo correo puede tener otra cuenta en otra
   plaza, con otro saldo.
 - Los puntos valen solo dentro de su plaza.
+- El locatario entra con su propia cuenta, aparte de la de la plaza. Su plaza es la de su local: no
+  la elige y no ve nada de otra.
+- En una campaña, la plaza pone el nombre, las fechas y lo que pide. Cada locatario decide si
+  participa, con qué promoción, a qué costo en puntos y con qué límite de cupones.
 
 ## Cuentas y acceso
 
@@ -50,6 +54,9 @@ Loyvanta
 | Registrar una compra con el código del socio | No | Sí, en su local | No | No |
 | Validar el cupón de un socio con su código de un solo uso | No | Sí, los de su local o de toda la plaza | No | No |
 | Publicar promociones | No | Sí, de su local | No | No |
+| Crear campañas de la plaza e invitar locales | No | No | Sí | No |
+| Participar en una campaña de la plaza | No | Sí, con una promoción suya | No | No |
+| Dar o renovar el acceso de un locatario | No | No | Sí | Solo renovarlo |
 | Editar logotipo, lema y servicios del local | No | Sí, del suyo | No | No |
 | Dar de alta locatarios | No | No | Sí | Sí |
 | Definir cuántos puntos da cada local | No | No | Sí | No |

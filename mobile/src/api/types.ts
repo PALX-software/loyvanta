@@ -59,6 +59,9 @@ export interface Store {
   category: string;
   logoUrl: string | null;
   location: string | null;
+  tagline: string | null;
+  /** Una versión anterior de la API no lo envía. */
+  perks?: string[];
   pointsPerUnit: number;
   latitude: number | null;
   longitude: number | null;
@@ -108,11 +111,20 @@ export interface Reward {
   description: string;
   expiresAt: string;
   store: string | null;
-  /** Lo que se recibe («20%», «1 café»); null en promociones de locatarios y ausente en API anteriores. */
+  /** Lo que se recibe («20%», «1 café»); null en promociones antiguas de locatarios y ausente en API anteriores. */
   value?: string | null;
   pointsCost: number;
   pointsToUnlock: number;
   unlocked: boolean;
+  /** Campaña de la plaza de la que forma parte, mientras dura. Ausente en API anteriores. */
+  campaign?: RewardCampaign | null;
+}
+
+export interface RewardCampaign {
+  id: string;
+  name: string;
+  description: string;
+  endsAt: string;
 }
 
 export interface ClaimRewardResult {

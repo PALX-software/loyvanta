@@ -33,7 +33,7 @@ CRUD = ("SELECT", "INSERT", "UPDATE", "DELETE")
 OTHER = ("TRUNCATE", "REFERENCES", "TRIGGER")
 # Permisos del runtime por tabla. Cualquier tabla nueva de la app debe agregarse aquí.
 GRANTS = {t: CRUD for t in (
-    "Admin", "AssistantRun", "Coupon", "Plaza", "PointsTransaction", "Promotion",
+    "Admin", "AssistantRun", "CampaignInvitation", "Coupon", "Plaza", "PlazaCampaign", "PointsTransaction", "Promotion",
     "PromotionRedemption", "Retailer", "Store", "User", "UserCoupon")}
 GRANTS["FraudAlert"] = ("SELECT", "INSERT", "UPDATE")
 GRANTS["FraudAlertEvent"] = ("SELECT", "INSERT")

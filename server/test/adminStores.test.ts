@@ -229,7 +229,7 @@ describe("GET /stores (public directory)", () => {
     expect(res.body.map((s: { id: string }) => s.id)).toEqual([res1.body.id]);
     expect(Object.keys(res.body[0]).sort()).toEqual([
       "category", "coverUrl", "distanceMeters", "id", "latitude", "location", "logoUrl", "longitude", "name",
-      "pointsPerUnit", "tagline",
+      "perks", "pointsPerUnit", "tagline",
     ]);
     const raw = JSON.stringify(res.body);
     expect(raw).not.toContain("VIS010101AB1");
@@ -240,6 +240,32 @@ describe("GET /stores (public directory)", () => {
     const { token } = await registerUser();
     const mine = await api().get("/stores?plaza=plaza-b").set(bearer(token));
     expect(mine.body.map((s: { id: string }) => s.id)).toEqual([res1.body.id]);
+  });
+
+  it("shows the brand the retailer saved, with its services as a list", async () => {
+    const store = await createStore();
+    const retailer = await createRetailer(store.id);
+    const save = (body: object) => api().patch("/retailer/store").set(bearer(retailer)).send(body);
+    const listed = async () => (await api().get("/stores?plaza=plaza-test").expect(200)).body[0];
+
+    expect(await listed()).toMatchObject({ tagline: null, perks: [] });
+    await save({ tagline: "  Siempre cerca  ", perks: " Envío a domicilio, , Pago con tarjeta," }).expect(200);
+    expect(await listed()).toMatchObject({ tagline: "Siempre cerca", perks: ["Envío a domicilio", "Pago con tarjeta"] });
+
+    expect((await save({ tagline: "a".repeat(121) }).expect(400)).body.details.fieldErrors.tagline[0]).toMatch(/120/);
+    expect((await save({ perks: "a".repeat(301) }).expect(400)).body.details.fieldErrors.perks[0]).toMatch(/300/);
+    await save({ perks: Array(11).fill("a").join(",") }).expect(400);
+    for (const tagline of ["dos\nlíneas", "nulo\u0000", "\u202eoculto"]) await save({ tagline }).expect(400);
+    expect((await listed()).tagline).toBe("Siempre cerca");
+    await save({ tagline: "", perks: "" }).expect(200);
+    expect(await listed()).toMatchObject({ tagline: "", perks: [] });
+
+    // A longer text saved before the limits does not block other changes, but cannot be edited into another long one.
+    const old = "a".repeat(200);
+    await prisma.store.update({ where: { id: store.id }, data: { tagline: old } });
+    await save({ tagline: old, perks: "Citas" }).expect(200);
+    expect(await listed()).toMatchObject({ tagline: old, perks: ["Citas"] });
+    await save({ tagline: `${old}b` }).expect(400);
   });
 
   it("filters by category and sorts by distance", async () => {

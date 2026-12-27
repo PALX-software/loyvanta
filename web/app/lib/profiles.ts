@@ -35,10 +35,11 @@ export const PROFILES: Profile[] = [
     id: "locatario",
     name: "Locatario",
     plural: "Locatarios",
-    who: "Tienes o atiendes un local dentro de la plaza.",
+    who: "Tienes o atiendes un local dentro de la plaza. Entras con tu propia cuenta, que te da la administración de tu plaza.",
     does: [
       "Registras las compras con el código del socio",
       "Validas los cupones de los socios",
+      "Creas promociones y las sumas a las campañas de tu plaza",
       "Consultas las visitas y los clientes únicos de tu local",
       "Mantienes al día el perfil de tu marca",
     ],
@@ -53,6 +54,7 @@ export const PROFILES: Profile[] = [
     does: [
       "Das de alta a los locatarios y defines cuántos puntos da cada local",
       "Ves qué locales reciben más visitas y dan más puntos",
+      "Creas campañas e invitas a los locatarios a participar",
       "Revisas las compras atípicas",
     ],
     pays: "Contratas el Plan Plaza.",

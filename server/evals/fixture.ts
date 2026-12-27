@@ -122,7 +122,7 @@ export async function seedEvalFixture(prisma: PrismaClient) {
   const promo = async (retailerId: string, storeId: string, title: string, cost: number, active: boolean, expiresInDays: number, redemptions: string[]) => {
     const p = await prisma.promotion.create({
       data: {
-        plazaId, retailerId, storeId, title, description: title, pointsCost: cost, active,
+        plazaId, retailerId, storeId, title, description: title, pointsCost: cost, claimed: redemptions.length, active,
         expiresAt: new Date(Date.now() + expiresInDays * DAY),
       },
     });

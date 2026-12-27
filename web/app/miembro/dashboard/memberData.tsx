@@ -19,11 +19,20 @@ interface Benefit {
 }
 
 export interface Reward extends Benefit {
-  /** Qué se recibe; las promociones de los locales solo tienen descripción. */
+  /** Qué se recibe; las promociones antiguas de los locales solo tienen descripción. */
   value?: string | null;
   pointsCost: number;
   pointsToUnlock: number;
   unlocked: boolean;
+  /** Campaña de la plaza de la que forma parte, mientras dura. */
+  campaign?: RewardCampaign | null;
+}
+
+export interface RewardCampaign {
+  id: string;
+  name: string;
+  description: string;
+  endsAt: string;
 }
 
 export interface WalletCoupon extends Benefit {

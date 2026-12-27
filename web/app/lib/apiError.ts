@@ -44,6 +44,13 @@ const FIELD_LABELS: Record<string, string> = {
   type: "Tipo",
   storeId: "Dónde se usa",
   expiresAt: "Vigencia",
+  startsAt: "Empieza",
+  endsAt: "Termina",
+  respondBy: "Responder a más tardar el",
+  request: "Qué pides a los locatarios",
+  storeIds: "Locales invitados",
+  maxClaims: "Límite de cupones",
+  minTier: "Quién la puede obtener",
   latitude: "Coordenadas",
   longitude: "Coordenadas",
 };

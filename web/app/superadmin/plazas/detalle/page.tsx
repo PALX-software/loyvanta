@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 import { ArrowLeftIcon } from "../../../components/portal/icons";
 import { amberPill, card, dangerButton, greenPill, outlineButton, outlinePill, pageTitle, primaryButton, sectionTitle, textLink } from "../../../components/portal/styles";
 import { ApiError, apiFetch, SUPERADMIN_TOKEN_KEY } from "../../../lib/api";
+import { useQueryParam } from "../../../lib/queryParam";
 import { LoadingState, useApiResource } from "../../../lib/resource";
 import { count, Field, FormError, StatusBadge, TemporaryPassword } from "../../ui";
 
@@ -44,17 +45,8 @@ async function resetPassword(path: string, who: string, onIssued: (issued: Issue
   onIssued({ who, email: account?.email ?? "", password: result.temporaryPassword });
 }
 
-function subscribe() {
-  return () => {};
-}
-
-/** Id de la plaza en `?id=` (la exportación estática no admite rutas dinámicas). */
-function usePlazaId() {
-  return useSyncExternalStore(subscribe, () => new URLSearchParams(window.location.search).get("id") ?? "", () => "");
-}
-
 export default function SuperAdminPlazaDetailPage() {
-  const id = usePlazaId();
+  const id = useQueryParam("id");
   if (!id) return <p role="status" className="text-body-md text-lv-on-surface-variant">Cargando…</p>;
   return <PlazaDetailView key={id} id={id} />;
 }

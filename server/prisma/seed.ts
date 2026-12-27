@@ -33,6 +33,8 @@ async function main() {
   await prisma.assistantRun.deleteMany();
   await prisma.fraudAlertEvent.deleteMany();
   await prisma.fraudAlert.deleteMany();
+  await prisma.campaignInvitation.deleteMany();
+  await prisma.plazaCampaign.deleteMany();
   await prisma.promotionRedemption.deleteMany();
   await prisma.promotion.deleteMany();
   await prisma.retailer.deleteMany();
@@ -151,16 +153,49 @@ async function main() {
     },
   });
 
-  await prisma.promotion.create({
+  const spa = await prisma.promotion.create({
     data: {
       plazaId,
       retailerId: retailer.id,
       storeId: raizBienestar.id,
       title: "Sesión de spa con 20% de descuento",
       description: "Canjea tus puntos por una sesión de bienestar completa.",
+      type: "DISCOUNT",
+      value: "20%",
       pointsCost: 1500,
+      maxClaims: 60,
       expiresAt: inDays(60),
     },
+  });
+
+  // Campaigns of the plaza: one is on, with the retailer in it; the other waits for its answer.
+  const wellness = await prisma.plazaCampaign.create({
+    data: {
+      plazaId,
+      name: "Mes del bienestar",
+      description: "Date un respiro con beneficios de los locales de la plaza.",
+      request: "Un beneficio o descuento relacionado con el bienestar.",
+      startsAt: inDays(-3),
+      respondBy: inDays(-4),
+      endsAt: inDays(27),
+    },
+  });
+  const nextCampaign = await prisma.plazaCampaign.create({
+    data: {
+      plazaId,
+      name: "Aniversario de la plaza",
+      description: "Celebra con nosotros y aprovecha lo que cada local preparó.",
+      request: "Un descuento de al menos 15% o un beneficio sin compra mínima.",
+      startsAt: inDays(15),
+      respondBy: inDays(12),
+      endsAt: inDays(30),
+    },
+  });
+  await prisma.campaignInvitation.createMany({
+    data: [
+      { plazaId, campaignId: wellness.id, storeId: raizBienestar.id, status: "JOINED", promotionId: spa.id, respondedAt: inDays(-5) },
+      { plazaId, campaignId: nextCampaign.id, storeId: raizBienestar.id },
+    ],
   });
 
   const coupons = await prisma.$transaction([

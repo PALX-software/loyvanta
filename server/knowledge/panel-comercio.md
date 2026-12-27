@@ -7,8 +7,8 @@ roles: retailer, admin
 Es el portal web del locatario en /comercio. Permite:
 - Ver analíticas del local: visitas, clientes únicos, clientes recurrentes y tasa de recurrencia, puntos otorgados y canjeados, y visitas por día de la semana.
 - Validar los cupones de los socios en /comercio/dashboard/cupones.
-- Crear, pausar y reactivar promociones.
-- Editar el perfil del local: logo, lema y servicios destacados (por ejemplo, envío a domicilio). El porcentaje de perfil completo sube al llenar logo, portada, lema y ubicación.
+- En Campañas: crear promociones, ver cuántos cupones se obtuvieron y se usaron, y responder a las campañas de la plaza eligiendo con qué promoción participa.
+- Editar el perfil del local: logo, lema y servicios destacados (por ejemplo, envío a domicilio). Los socios los ven en el directorio de la plaza. El porcentaje de perfil completo sube al llenar logo, portada, lema y ubicación.
 
 # Cómo valido un cupón
 En «Validar cupón» escanea el QR que muestra el socio o escribe su código de seis caracteres. Verás qué beneficio es; al confirmar, el cupón queda usado y no se puede deshacer. El portal avisa si el código venció, si el cupón ya se usó o si es de otro local. Una pantalla que diga «Cupón usado» no es prueba: da el beneficio solo cuando tu portal lo confirme.

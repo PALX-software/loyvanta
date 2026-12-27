@@ -8,6 +8,8 @@ import { clearSession, loginPath, readSession, tokenKey, type Role } from "./ses
 
 export interface Resource<T> {
   data: T | null;
+  /** Lo último que se cargó: sigue ahí mientras se recarga o si la recarga falla. */
+  last: T | null;
   failed: boolean;
   /** Mensaje del servidor cuando la carga falló con una respuesta HTTP. */
   error: ApiError | null;
@@ -22,7 +24,7 @@ export interface Resource<T> {
 export function useApiResource<T>(role: Role, path: string, view = path): Resource<T> {
   const router = useRouter();
   const [attempt, setAttempt] = useState(0);
-  const [result, setResult] = useState<{ key: string; token: string; data: T | null; error: ApiError | null } | null>(null);
+  const [result, setResult] = useState<{ key: string; view: string; token: string; data: T | null; last: T | null; error: ApiError | null } | null>(null);
   const key = `${view}:${attempt}`;
 
   useEffect(() => {
@@ -38,7 +40,7 @@ export function useApiResource<T>(role: Role, path: string, view = path): Resour
       signal: AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]),
     })
       .then((data) => {
-        if (!controller.signal.aborted && readSession(role) === token) setResult({ key, token, data, error: null });
+        if (!controller.signal.aborted && readSession(role) === token) setResult({ key, view, token, data, last: data, error: null });
       })
       .catch((error) => {
         if (controller.signal.aborted || readSession(role) !== token) return;
@@ -47,14 +49,19 @@ export function useApiResource<T>(role: Role, path: string, view = path): Resour
           clearSession(role);
           return;
         }
-        setResult({ key, token, data: null, error: error instanceof ApiError ? error : null });
+        setResult((prev) => ({
+          key, view, token, data: null,
+          last: prev?.view === view && prev.token === token ? prev.last : null,
+          error: error instanceof ApiError ? error : null,
+        }));
       });
     return () => controller.abort();
-  }, [role, path, key, router]);
+  }, [role, path, view, key, router]);
 
   const current = result?.key === key ? result : null;
   return {
     data: current?.data ?? null,
+    last: result?.view === view ? result.last : null,
     failed: current?.data === null,
     error: current?.error ?? null,
     isCurrentSession: () => current?.token === readSession(role),
