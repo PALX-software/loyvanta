@@ -59,6 +59,9 @@ export interface Store {
   category: string;
   logoUrl: string | null;
   location: string | null;
+  tagline: string | null;
+  /** Una versión anterior de la API no lo envía. */
+  perks?: string[];
   pointsPerUnit: number;
   latitude: number | null;
   longitude: number | null;

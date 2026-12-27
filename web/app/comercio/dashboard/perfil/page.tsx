@@ -3,10 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 import { UploadIcon } from "../../../components/portal/icons";
 import PageHeader from "../../../components/portal/PageHeader";
+import StoreLogo from "../../../components/portal/StoreLogo";
 import { card, field, fieldLabel, outlineButton, page, primaryButton } from "../../../components/portal/styles";
 import { apiFetch, RETAILER_TOKEN_KEY } from "../../../lib/api";
 import { LoadingState } from "../../../lib/resource";
-import StoreCard, { StoreLogo } from "../StoreCard";
+import StoreCard from "../StoreCard";
 
 interface StoreData {
   name: string;
@@ -90,7 +91,7 @@ export default function BrandProfilePage() {
     }
   }
 
-  const header = <PageHeader title="Perfil de marca" description="Administra los datos de tu marca en Loyvanta." />;
+  const header = <PageHeader title="Perfil de marca" description="Tu logotipo, tu lema y tus servicios aparecen en el directorio que ven los socios." />;
 
   if (!store) {
     return <div className={page}>{header}<LoadingState resource={{ failed: loadFailed, reload: retry }} label="tu perfil" /></div>;
@@ -130,6 +131,7 @@ export default function BrandProfilePage() {
             Lema
             <input
               value={tagline}
+              maxLength={120}
               onChange={(e) => setTagline(e.target.value)}
               placeholder="Ej. Bienestar cotidiano, a tu ritmo y cerca de ti."
               className={field}
@@ -137,9 +139,10 @@ export default function BrandProfilePage() {
           </label>
 
           <label className={fieldLabel}>
-            Servicios destacados (separados por coma)
+            Servicios destacados (hasta 10, separados por coma)
             <input
               value={perks}
+              maxLength={300}
               onChange={(e) => setPerks(e.target.value)}
               placeholder="Envío a domicilio, Pago con tarjeta"
               className={field}

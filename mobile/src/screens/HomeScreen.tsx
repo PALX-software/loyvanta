@@ -5,7 +5,8 @@ import React, { useCallback, useRef, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { api } from "../api/client";
 import { Reward, Store, WalletData } from "../api/types";
-import { Button, Card, EmptyText, Initial, PageHeader, Pill, ProgressBar, ScreenState, SectionError, SectionHeader, TextLink } from "../components/ui";
+import { StoreLogo } from "../components/StoreLogo";
+import { Button, Card, EmptyText, PageHeader, Pill, ProgressBar, ScreenState, SectionError, SectionHeader, TextLink } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { performCheckin } from "../lib/checkin";
 import { notify } from "../lib/dialogs";
@@ -178,7 +179,7 @@ export default function HomeScreen() {
           <Card style={styles.list}>
             {stores.slice(0, 3).map((s, i) => (
               <View key={s.id} style={[styles.storeRow, i > 0 && styles.divider]}>
-                <Initial name={s.name} />
+                <StoreLogo name={s.name} logoUrl={s.logoUrl} load={stores} />
                 <View style={styles.flex}>
                   <Text style={styles.rowTitle}>{s.name}</Text>
                   <Text style={styles.rowMeta}>{[s.category, s.location].filter(Boolean).join(" · ")}</Text>

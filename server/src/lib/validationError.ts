@@ -32,6 +32,8 @@ const FIELD_LABELS: Record<string, string> = {
   maxClaims: "límite de cupones",
   minTier: "nivel de los socios",
   pointsPerUnit: "puntos por peso",
+  tagline: "lema",
+  perks: "servicios destacados",
   plazaSlug: "plaza",
   slug: "identificador de la plaza",
   currentPassword: "contraseña actual",

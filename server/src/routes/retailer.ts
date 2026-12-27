@@ -11,6 +11,8 @@ import { awardLedgerId, awardPoints, BalanceLimitError, InactiveStoreError, MAX_
 import { plazaOf, scoped, TenantClient } from "../lib/tenant";
 import { availablePromotion } from "../lib/campaigns";
 import { imageUrlSchema } from "../lib/imageStorage";
+import { MAX_PERKS, perkList } from "../lib/perks";
+import { safeText } from "../lib/safeText";
 import { requireImageUploads, saveUpload, upload } from "../lib/upload";
 import { AuthedRequest, requireRole, STORE_INACTIVE_BODY } from "../middleware/auth";
 
@@ -98,7 +100,7 @@ router.get("/analytics", async (req: AuthedRequest, res) => {
   res.json({
     storeName: store.name,
     tagline: store.tagline,
-    perks: store.perks ? store.perks.split(",").map((p) => p.trim()) : [],
+    perks: perkList(store.perks),
     rating: store.rating,
     reviewCount: store.reviewCount,
     logoUrl: store.logoUrl,
@@ -121,16 +123,25 @@ router.patch("/store", async (req: AuthedRequest, res) => {
   if (req.body && typeof req.body === "object" && "pointsPerUnit" in req.body) {
     return res.status(400).json({ error: "Solo la administración de la plaza puede cambiar la tasa de puntos" });
   }
+  const store = await getOwnStore(req);
+  // Los socios los leen en el directorio: cortos y en una línea. Lo que ya estaba guardado no se
+  // revisa de nuevo, para que un texto antiguo más largo no impida cambiar el logotipo.
+  const line = (field: "tagline" | "perks", max: number, message: string) =>
+    z.string()
+      .transform((v) => (v === store[field] ? v : v.trim()))
+      .refine((v) => v === store[field] || v.length <= max, message)
+      .refine((v) => v === store[field] || !v || safeText(v, false), "Usa solo texto en una línea");
   const schema = z.object({
-    tagline: z.string().optional(),
-    perks: z.string().optional(),
+    tagline: line("tagline", 120, "El lema puede tener hasta 120 caracteres").optional(),
+    perks: line("perks", 300, "Los servicios destacados pueden tener hasta 300 caracteres en total")
+      .refine((v) => v === store.perks || perkList(v).length <= MAX_PERKS, `Puedes mostrar hasta ${MAX_PERKS} servicios`)
+      .optional(),
     logoUrl: imageUrlSchema,
     coverUrl: imageUrlSchema,
   });
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json(validationErrorBody(parsed.error));
 
-  const store = await getOwnStore(req);
   const updated = await scoped(req).store.update({
     where: { id: store.id },
     data: parsed.data,
